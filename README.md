@@ -46,6 +46,7 @@ kar sako.
 | **4 personality modes** | Assistant, Mentor, Friend aur Guardian — har mode ka andaaz alag |
 | **Guardian tools** | Phishing link checker, password strength checker aur prompt-injection demo test |
 | **Quick actions** | YouTube, GitHub, portfolio, Gmail waghera ek tap par |
+| **Desktop app** | Browser ke baghair apni window mein khulta hai — `ARONIC.exe` bana kar Desktop par lagao, double click aur hazir |
 | **Windows autostart** | Laptop on hote hi ARONIC khud jaag jata hai (optional) |
 | **Privacy first** | Chat local Ollama ko jati hai, Guardian checks device par hote hain, memory browser mein rehti hai. Sirf neural awaz ke liye jawab ka text Microsoft ki voice service ko jata hai — Browser voice chuno to ye bhi nahi jata |
 
@@ -136,6 +137,40 @@ khul jayega.
 
 > Note: autostart tumhare ARONIC folder ki jagah yaad rakhta hai. Folder ko
 > kahin aur move karo to `INSTALL-AUTOSTART.bat` dobara chala lena.
+
+---
+
+## Desktop App — browser ke baghair, apni window mein
+
+Har dafa browser mein khulna pasand nahi? ARONIC ko asal app bana lo.
+Ek dafa build karna hai, phir roz sirf Desktop par double click.
+
+1. **`BUILD-APP.bat`** par double click karo. Ye zaroori packages
+   (pywebview, PyInstaller, edge-tts) khud install karke
+   `dist\ARONIC.exe` bana dega. Thora waqt lagega, pehli dafa internet
+   chahiye.
+2. **`INSTALL-APP.bat`** chalao. App Desktop par copy ho jayegi, Start
+   Menu mein bhi lag jayegi, aur poochhega ke laptop on hote hi khud
+   khule ya nahi.
+3. Ab Desktop par **ARONIC** par double click karo — apni window mein
+   khulega, browser ka koi chakkar nahi. Python ki bhi zaroorat nahi
+   rahegi.
+
+**Offline chalega?** Haan, zyada tar. Dimagh Ollama hai jo tumhare
+laptop ke andar chalta hai, to chat, memory, modes aur Guardian tools
+internet ke baghair chalte hain. Bas do cheezon ko internet chahiye:
+Asad/Uzma ki asal insani neural awaz (na ho to ARONIC khud browser
+voice par chala jata hai), aur mic se sunna (speech recognition).
+
+> Sachi baat: `ARONIC.exe` Windows par hi banta hai, is liye build wala
+> step tumhare laptop par hoga — ek dafa ka kaam hai. App ki window
+> Windows ke Edge WebView2 engine par chalti hai (Windows 11 mein pehle
+> se hota hai). Room mode ka mic app window mein WebView2 ki mic ijazat
+> par munhasir hai; agar wahan mic na chale to room mode ke liye browser
+> wala tareeqa (`START-ARONIC.bat`) istemal karo, baaki sab app mein
+> chalega. Ollama ka chal raha hona zaroori hai asal jawabon ke liye —
+> Ollama ki Windows app aam taur par khud background mein chalti rehti
+> hai.
 
 ---
 
@@ -344,7 +379,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **22 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **26 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -356,8 +391,11 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 22 tests
-├── requirements.txt        # edge-tts — asal insani neural awaz ke liye
+├── test_aronic.py          # 26 tests
+├── desktop.py              # Desktop app — apni native window, browser nahi
+├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
+├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
+├── requirements.txt        # edge-tts (neural awaz) + pywebview (app window)
 ├── START-ARONIC.bat        # Windows: ek click mein Ollama + ARONIC
 ├── INSTALL-AUTOSTART.bat   # Windows: login par khud jaagne ki setting
 ├── REMOVE-AUTOSTART.bat    # Windows: autostart band karna
@@ -367,9 +405,10 @@ aronic/
 └── README.md
 ```
 
-Launcher khud sirf Python ki standard library istemal karta hai. Sirf ek
-optional package hai: `edge-tts`, asal insani neural awaz ke liye. Wo na ho
-to bhi ARONIC chalta hai, bas awaz browser wali ho jati hai.
+Browser wala launcher sirf Python ki standard library istemal karta hai.
+Do optional packages hain: `edge-tts` asal insani neural awaz ke liye, aur
+`pywebview` desktop app ki window ke liye. Dono na hon to bhi ARONIC
+browser mein chalta hai, bas awaz browser wali ho jati hai.
 
 ---
 
@@ -383,8 +422,9 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
   ho, lekin ye khaas wake-word chip nahi — browser ki speech recognition
   musalsal chalti hai. Shor, band darwaza ya bohat door se naam miss ho
   sakta hai, aur recognition ke liye internet chahiye ho sakta hai.
-- **Desktop apps nahi khulta.** Browser page sirf websites khol sakta hai.
-  Native version mein apps bhi khulenge.
+- **Desktop apps nahi khulta.** ARONIC khud ab desktop app hai, lekin wo
+  tumhare laptop ki doosri apps abhi nahi kholta — quick actions sirf
+  websites kholte hain.
 - **Neural awaz ko internet chahiye.** Asad/Uzma awazein Microsoft ki voice
   service se banti hain, is liye jawab ka text wahan jata hai. Offline ho to
   browser voice chalti hai — wo robot jaisi lag sakti hai, ye system ki
@@ -405,7 +445,7 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 - [ ] Punjabi awaz
 - [ ] Desktop apps kholna
 - [ ] Subah ki briefing — ARONIC khud salaam kare aur din ka plan bataye
-- [ ] Native desktop version
+- [x] Native desktop version — `BUILD-APP.bat` se `ARONIC.exe` banta hai
 
 Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho
 jayegi.
