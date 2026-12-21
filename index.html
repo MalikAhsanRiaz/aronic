@@ -218,6 +218,13 @@ textarea{resize:vertical;min-height:78px}
   border-radius:14px;padding:13px 6px;transition:.2s;
 }
 .quick a:hover{border-color:var(--red);background:var(--red-soft);transform:translateY(-1px)}
+.pc-examples{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:13px;line-height:1.75}
+.pc-examples b{color:var(--text)}
+.mobile-box{border:1px solid var(--line);border-radius:16px;padding:13px;background:rgba(255,255,255,.03)}
+.mobile-url{font-weight:800;word-break:break-all;color:#fff}
+.mobile-pin{font-size:26px;font-weight:900;letter-spacing:6px;color:var(--red)}
+#mobileQr{width:150px;height:150px;background:#fff;border-radius:12px;padding:6px;margin-top:10px}
+.confirm-row{display:flex;gap:9px;margin-top:10px;flex-wrap:wrap}
 .tool{padding-top:18px;margin-top:18px;border-top:1px solid var(--line)}
 .tool:first-of-type{padding-top:4px;margin-top:6px;border-top:0}
 .result{
@@ -296,6 +303,31 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <button class="mode" data-mode="Guardian">Guardian<small>Security-first warnings</small></button>
       </div>
 
+      <div class="field">
+        <label for="moodSelect">ARONIC ka mood (core ka rang)</label>
+        <select id="moodSelect">
+          <option value="calm" selected>Calm — laal</option>
+          <option value="happy">Khush — sunahra</option>
+          <option value="guardian">Guardian — neela</option>
+          <option value="sleepy">Neend — jamni</option>
+          <option value="excited">Josh — narangi</option>
+        </select>
+      </div>
+      <details class="field">
+        <summary><b>Apni personality banao</b></summary>
+        <label for="customName">Character ka naam</label>
+        <input id="customName" type="text" placeholder="Misal: ARONIC">
+        <label for="customTone">Andaaz / tone</label>
+        <input id="customTone" type="text" placeholder="Misal: dost jaisa, thora mazahiya">
+        <label for="customInstructions">Khaas hidayat</label>
+        <textarea id="customInstructions" rows="3"
+          placeholder="Misal: Hamesha chhota jawab do, mujhe Malik bhai kaho"></textarea>
+        <div class="controls">
+          <button class="btn primary" id="saveCustom" type="button">Save personality</button>
+        </div>
+        <p class="small">Save karte hi yehi personality chalegi. Sirf is browser mein rehti hai.</p>
+      </details>
+
       <hr class="divider">
 
       <p class="eyebrow">Voice &amp; Brain</p>
@@ -346,6 +378,7 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <button class="btn" id="stopVoice" type="button">Stop voice</button>
         <button class="btn" id="refreshModels" type="button">Refresh models</button>
       </div>
+      <p class="small" id="hearingStatus">Sunna: Whisper check ho raha hai…</p>
       <p class="small">Voice input works best in Chrome or Edge. Asad/Uzma asal insani neural
       awazein hain — in ke liye internet chahiye. Internet na ho to ARONIC khud browser
       voice par chala jata hai. If Ollama is not running, demo replies still work.</p>
@@ -416,8 +449,84 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <a href="https://mail.google.com" target="_blank" rel="noopener">Gmail</a>
         <a href="https://www.fiverr.com" target="_blank" rel="noopener">Fiverr</a>
       </div>
-      <p class="small">A browser page can open websites. Opening desktop apps directly is on the roadmap
-      for a native version — ARONIC will not pretend otherwise.</p>
+      <p class="small">Neeche PC Control se bolo to apps bhi khul jati hain
+      (sirf allowed list wali: Notepad, Calculator, Explorer, Chrome, Spotify).</p>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">PC Control</p>
+      <h2>Bolo, ARONIC kar dega</h2>
+      <p class="small" style="margin:0">Awaz ya likh kar hukm do. Sirf yehi mehfooz kaam
+      hote hain — WhatsApp message kabhi khud send nahi hota, pehle tum confirm karte ho.</p>
+      <ul class="pc-examples">
+        <li><b>“YouTube par Atif Aslam ka gana chalao”</b></li>
+        <li><b>“WhatsApp kholo”</b> / <b>“Ali ko WhatsApp par message karo ke main aa raha hoon”</b></li>
+        <li><b>“WhatsApp par Ali ko call karo”</b> (chat khulegi, call button tum dabao ge)</li>
+        <li><b>“Google par mausam search karo”</b></li>
+        <li><b>“Notepad kholo”</b> · Calculator · Explorer · Chrome · Spotify</li>
+        <li><b>“Awaz barhao”</b> · “Awaz kam karo” · “Awaz band karo”</li>
+      </ul>
+      <div class="room-box" id="autoBox" style="margin-top:12px">
+        <div class="room-head">
+          <h3>Auto mode — bilkul hands-free</h3>
+          <button class="btn" id="autoModeToggle" type="button" aria-pressed="false">Auto: OFF</button>
+        </div>
+        <p class="small">Default <b>OFF</b> hai — message pehle tum confirm karte ho.
+        ON karo to WhatsApp message <b>khud send</b> ho jayega aur call par ARONIC
+        tumhari baat <b>khud bol</b> dega, door se sirf awaz se. Ghalat chat khuli ho
+        to ghalat banday ko ja sakta hai, is liye soch kar on karo.
+        Misal: <b>“Ali ko WhatsApp call karo aur bolo ke main late ho jaunga”</b></p>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">Mobile Remote</p>
+      <h2>Phone se ARONIC</h2>
+      <div class="mobile-box" id="mobileBox">
+        <p class="small" id="mobileInfo" style="margin:0">Mobile remote check ho raha hai…
+        PC par chalao: <b>python aronic.py --lan</b></p>
+        <div id="mobileDetails" hidden>
+          <p class="small" style="margin:8px 0 2px">Phone ko usi WiFi par rakho, browser mein ye kholo:</p>
+          <div class="mobile-url" id="mobileUrl"></div>
+          <p class="small" style="margin:8px 0 2px">PIN (phone par lagana hoga):</p>
+          <div class="mobile-pin" id="mobilePin"></div>
+          <img id="mobileQr" alt="Mobile URL QR code" src="/api/qr.svg"
+               onerror="this.style.display='none'">
+          <p class="small">QR scan karo ya URL likho. Ghar se bahir ho to PC aur phone
+          dono par <b>Tailscale</b> lagao, phir Tailscale wala IP istemal karo —
+          port internet par kabhi seedha mat kholo.</p>
+        </div>
+        <div class="field" id="pinField" hidden>
+          <label for="pinInput">PC wala PIN lagao</label>
+          <div class="key-row">
+            <input id="pinInput" type="password" inputmode="numeric" autocomplete="off"
+              placeholder="6 hindsay wala PIN">
+            <button class="btn primary" id="savePin" type="button">Save PIN</button>
+          </div>
+          <p class="small" id="pinStatus">PIN PC wali screen par dikh raha hoga.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">Roz Ka Saathi</p>
+      <h2>Briefing, reminder, timer</h2>
+      <div class="controls grid">
+        <button class="btn primary" id="briefingBtn" type="button">Morning briefing</button>
+        <button class="btn" id="newsBtn" type="button">Khabrain sunao</button>
+        <button class="btn" id="screenBtn" type="button">Screen dikhao</button>
+        <button class="btn" id="clipboardBtn" type="button">Clipboard parho</button>
+        <button class="btn" id="systemBtn" type="button">System info</button>
+        <button class="btn" id="timerBtn" type="button">5 minute timer</button>
+      </div>
+      <p class="small">Awaz se bhi: “subah ki briefing sunao”, “10 minute baad yaad
+      dilao ke paani peena hai”, “meri CV file dhoondo”, “battery kitni hai”,
+      “PC lock karo”. Band/restart hamesha pehle confirm maangega.</p>
+      <h3>Reminders</h3>
+      <div id="reminderList" class="memory-list"></div>
+      <p class="small" id="timerStatus"></p>
+      <img id="screenPreview" alt="Screen preview" hidden
+           style="width:100%;border-radius:12px;border:1px solid var(--line)">
     </section>
 
     <section class="card">
@@ -464,6 +573,7 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
 "use strict";
 const $ = id => document.getElementById(id);
 const OLLAMA = "http://localhost:11434";
+let ollamaViaProxy = false; // mobile par chat PC ke proxy se jati hai
 let coreState = "idle"; // idle | listening | thinking | speaking
 let mode = localStorage.getItem("aronic-mode") || "Friend";
 let speakReplies = true;
@@ -472,6 +582,30 @@ let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
 const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
+const MOOD_COLORS = {calm:"255,46,77", happy:"255,190,40",
+  guardian:"60,140,255", sleepy:"150,90,255", excited:"255,120,30"};
+let currentMood = localStorage.getItem("aronic-mood") || "calm";
+let customPersonality = JSON.parse(
+  localStorage.getItem("aronic-custom-personality") || "null");
+function timeGreeting(){
+  const hr = new Date().getHours();
+  if(hr < 5) return "Raat bohat ho gayi hai Malik";
+  if(hr < 12) return "Subah bakhair Malik";
+  if(hr < 17) return "Dopahar bakhair Malik";
+  if(hr < 21) return "Shaam bakhair Malik";
+  return "Raat bakhair Malik";
+}
+function systemPrompt(){
+  if(customPersonality && (customPersonality.name ||
+     customPersonality.tone || customPersonality.instructions)){
+    return ROMAN_URDU_RULE + " Tumhara naam " +
+      (customPersonality.name || "ARONIC") + " hai. Tumhara andaaz: " +
+      (customPersonality.tone || "dost jaisa") + ". Khaas hidayat: " +
+      (customPersonality.instructions || "koi khaas nahi") +
+      " Mode: " + mode + ".";
+  }
+  return PERSONALITIES[mode];
+}
 let memory = loadMemory();
 let history = [];
 
@@ -500,6 +634,7 @@ function drawCore(t){
   const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
   ctx.clearRect(0,0,w,h);
   const energy = {idle:.55, listening:1.15, thinking:.9, speaking:1.45}[coreState] || .55;
+  const moodRgb = MOOD_COLORS[currentMood] || MOOD_COLORS.calm;
   const pulse = 1 + Math.sin(t/420) * .045 * energy;
   const coreR = 72 * pulse * (coreState === "speaking" ? 1 + Math.sin(t/95)*.07 : 1);
 
@@ -507,7 +642,7 @@ function drawCore(t){
   for(let i=0;i<3;i++){
     ctx.beginPath();
     ctx.arc(cx,cy,(118+i*42)*pulse, t/2400*(i%2?-1:1)+i, t/2400*(i%2?-1:1)+i+Math.PI*1.45);
-    ctx.strokeStyle = `rgba(255,46,77,${.34-i*.08})`;
+    ctx.strokeStyle = `rgba(${moodRgb},${.34-i*.08})`;
     ctx.lineWidth = 2;
     ctx.stroke();
   }
@@ -517,14 +652,14 @@ function drawCore(t){
     const rr = p.r * pulse + Math.sin(t/600 + p.wobble) * 7 * energy;
     const x = cx + Math.cos(p.a)*rr, y = cy + Math.sin(p.a)*rr*.92;
     ctx.beginPath(); ctx.arc(x,y,p.size,0,Math.PI*2);
-    ctx.fillStyle = coreState === "listening" ? "rgba(46,230,168,.9)" : "rgba(255,92,116,.9)";
+    ctx.fillStyle = coreState === "listening" ? "rgba(46,230,168,.9)" : `rgba(${moodRgb},.9)`;
     ctx.fill();
   }
   // glowing heart
   const g = ctx.createRadialGradient(cx,cy,4,cx,cy,coreR*1.8);
   g.addColorStop(0,"rgba(255,255,255,.96)");
-  g.addColorStop(.24,"rgba(255,92,116,.95)");
-  g.addColorStop(.58,"rgba(193,18,31,.72)");
+  g.addColorStop(.24,`rgba(${moodRgb},.95)`);
+  g.addColorStop(.58,`rgba(${moodRgb},.55)`);
   g.addColorStop(1,"rgba(193,18,31,0)");
   ctx.beginPath(); ctx.arc(cx,cy,coreR*1.8,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
   ctx.beginPath(); ctx.arc(cx,cy,coreR*.48,0,Math.PI*2);
@@ -578,6 +713,183 @@ $("clearMemory").onclick = () => {
   memory = {}; saveMemory();
   addMsg("bot","Sab bhool gaya. Memory is browser se clear kar di hai.");
 };
+
+/* ---------- mobile remote PIN + server status ---------- */
+let serverStatus = null;
+function aronicPin(){ return localStorage.getItem("aronic-pin") || ""; }
+function apiHeaders(extra = {}){
+  const pin = aronicPin();
+  return pin ? {...extra, "X-Aronic-Pin": pin} : extra;
+}
+async function loadServerStatus(){
+  try{
+    const res = await fetch("/api/status");
+    if(!res.ok) throw new Error(res.status);
+    serverStatus = await res.json();
+  }catch(e){ serverStatus = null; }
+  const hs = $("hearingStatus");
+  if(hs) hs.textContent = !serverStatus
+    ? "Sunna: browser wali awaz-pehchan (Whisper ke liye ARONIC ko aronic.py se chalao)."
+    : serverStatus.whisper_available
+      ? "Sunna: Whisper (" + serverStatus.whisper_model + ") tayyar hai — Urdu/Roman Urdu local PC par samjhta hai, internet nahi chahiye."
+      : "Sunna: browser wali pehchan. Behtar sunne ke liye PC par chalao: pip install faster-whisper (pehli dafa model download hoga).";
+  const info = $("mobileInfo"), details = $("mobileDetails"), pinField = $("pinField");
+  if(!info) return;
+  if(serverStatus && serverStatus.mobile_url){
+    info.textContent = "Mobile remote ON hai.";
+    details.hidden = false;
+    $("mobileUrl").textContent = serverStatus.mobile_url;
+    $("mobilePin").textContent = serverStatus.pin || "";
+  } else if(serverStatus && serverStatus.pin_required){
+    info.textContent = "Tum mobile se aye ho. Chat aur PC control ke liye PIN lagao.";
+    pinField.hidden = false;
+    if(aronicPin()) $("pinStatus").textContent = "PIN save hai. Ghalat ho to naya lagao.";
+  } else if(serverStatus && serverStatus.lan){
+    info.textContent = "Mobile remote ON hai — URL aur PIN PC wali screen par dekho.";
+  } else {
+    info.innerHTML = "Mobile remote band hai. PC par chalao: <b>python aronic.py --lan</b> " +
+      "phir phone ko usi WiFi par rakho. Ghar se bahir ke liye Tailscale istemal karo.";
+  }
+}
+$("savePin").onclick = () => {
+  const v = $("pinInput").value.trim();
+  if(!v) return;
+  localStorage.setItem("aronic-pin", v);
+  $("pinInput").value = "";
+  $("pinStatus").textContent = "PIN save ho gaya. Ab baat karo ya hukm do.";
+  refreshModels();
+};
+
+/* ---------- PC control: hukm samajhna ---------- */
+/* Roman Urdu + English hukm. Sirf whitelist actions — server bhi yehi
+   list check karta hai, is se bahir kuch nahi chalta. */
+function cleanQuery(s){
+  return (s || "").replace(/\b(please|plz|zara|bhai|aronic)\b/gi, " ")
+    .replace(/[.!?]+$/g, "").replace(/\s+/g, " ").trim();
+}
+function parsePcCommand(raw){
+  const t = " " + (raw || "").toLowerCase().replace(/[.!?]+$/g, "").trim() + " ";
+  let m;
+  // Volume
+  if(/\b(awaz|volume|sound)\b/.test(t) && /\b(barhao|barha|zyada|tez|up|increase)\b/.test(t))
+    return {action:"volume", params:{direction:"up"}, label:"Awaz barhana"};
+  if(/\b(awaz|volume|sound)\b/.test(t) && /\b(kam|ghatao|slow|down|decrease|halki)\b/.test(t))
+    return {action:"volume", params:{direction:"down"}, label:"Awaz kam karna"};
+  if(/\b(awaz|volume|sound)\b/.test(t) && /\b(band|mute|chup|off)\b/.test(t))
+    return {action:"volume", params:{direction:"mute"}, label:"Awaz band karna"};
+  // WhatsApp message: "ali ko whatsapp par message karo ke main aa raha hoon"
+  m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+whatsapp\s*(?:par|pe|per)?\s*(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
+  if(m) return {action:"whatsapp_message", needsConfirm:true,
+    params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
+    label:"WhatsApp message " + cleanQuery(m[1]) + " ko"};
+  m = t.match(/whatsapp\s*(?:par|pe|per)?\s*(.+?)\s+ko\s+(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
+  if(m) return {action:"whatsapp_message", needsConfirm:true,
+    params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
+    label:"WhatsApp message " + cleanQuery(m[1]) + " ko"};
+  // WhatsApp call
+  m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per)?\s*)?call\s*(?:karo|kar do|lagao|mila do)(?:\s+aur\s+(?:bolo|kehna|keh do|bata do)\s*(?:ke|keh|:)?\s*(.+))?/);
+  if(m && /whatsapp|call/.test(t)){
+    const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
+    return {action:"whatsapp_call",
+            params:{contact:who, script:cleanQuery(m[2] || "")},
+            label:"WhatsApp call " + who + " ko"};
+  }
+  if(/\bwhatsapp\b/.test(t) && /\b(kholo|open|chalao|start)\b/.test(t))
+    return {action:"whatsapp_open", params:{}, label:"WhatsApp kholna"};
+  // YouTube
+  if(/\byoutube\b|\byt\b/.test(t)){
+    let q = t.replace(/\b(youtube|yt)\b/g, " ")
+      .replace(/\b(par|pe|per|mein|ma)\b/g, " ")
+      .replace(/\b(chalao|chala do|play|kholo|open|lagao|laga do|sunao|dikhao|search karo|search|dhoondo)\b/g, " ");
+    q = cleanQuery(q);
+    if(!q) return {action:"youtube_home", params:{}, label:"YouTube kholna"};
+    return {action:"youtube_search", params:{query:q, play:true},
+            label:"YouTube: " + q};
+  }
+  m = t.match(/^\s*(.+?)\s+(?:ka|ki|ke)?\s*(?:gana|song|video|naat|tilawat)\s+(?:chalao|chala do|lagao|laga do|sunao|play karo)\s*$/);
+  if(m) return {action:"youtube_search",
+    params:{query:cleanQuery(m[1]), play:true}, label:"YouTube: " + cleanQuery(m[1])};
+  // Google search
+  m = t.match(/google\s*(?:par|pe|per)?\s+(.+?)\s*(?:search karo|search|dhoondo|dekho)?\s*$/);
+  if(m && /google/.test(t) && /search|dhoondo/.test(t))
+    return {action:"google_search", params:{query:cleanQuery(m[1])},
+            label:"Google search: " + cleanQuery(m[1])};
+  m = t.match(/(?:search karo|dhoondo)\s+(.+)$/);
+  if(m) return {action:"google_search", params:{query:cleanQuery(m[1])},
+                label:"Google search: " + cleanQuery(m[1])};
+  // Apps (whitelist)
+  const apps = {notepad:"notepad", calculator:"calculator", calc:"calculator",
+    explorer:"explorer", "file explorer":"explorer", chrome:"chrome",
+    spotify:"spotify"};
+  for(const [name, app] of Object.entries(apps)){
+    if(new RegExp("\\b" + name + "\\b").test(t) &&
+       /\b(kholo|open|chalao|start|lagao)\b/.test(t))
+      return {action:"open_app", params:{app}, label:name + " kholna"};
+  }
+  return null;
+}
+let autoMode = localStorage.getItem("aronic-auto-mode") === "1";
+function renderAutoMode(){
+  const btn = $("autoModeToggle");
+  btn.textContent = "Auto: " + (autoMode ? "ON" : "OFF");
+  btn.classList.toggle("active", autoMode);
+  btn.setAttribute("aria-pressed", autoMode ? "true" : "false");
+  $("autoBox").classList.toggle("on", autoMode);
+}
+$("autoModeToggle").onclick = () => {
+  if(!autoMode){
+    const ok = confirm("Auto mode ON karun?\n\n" +
+      "WhatsApp message baghair confirm kiye khud SEND ho jayega aur " +
+      "call par ARONIC khud bol dega. Ghalat chat khuli ho to message " +
+      "ghalat banday ko ja sakta hai.\n\nPakka on karna hai?");
+    if(!ok) return;
+  }
+  autoMode = !autoMode;
+  localStorage.setItem("aronic-auto-mode", autoMode ? "1" : "0");
+  renderAutoMode();
+  addMsg("bot", autoMode
+    ? "Auto mode ON hai Malik. Ab door se bolo, main khud kar dunga — message send bhi, call par bolna bhi."
+    : "Auto mode OFF. Ab har WhatsApp message pehle tum confirm karo ge.");
+};
+async function executePcAction(cmd){
+  if(autoMode && (cmd.action === "whatsapp_message" ||
+                  cmd.action === "whatsapp_call"))
+    cmd = {...cmd, params:{...cmd.params, auto:true}};
+  try{
+    const res = await fetch("/api/action", {
+      method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({action:cmd.action, params:cmd.params})
+    });
+    const data = await res.json().catch(() => ({}));
+    if(res.status === 401){
+      addMsg("bot", "PIN chahiye Malik. Mobile Remote wale khane mein PC par dikha PIN lagao, phir dobara bolo.");
+      const pf = $("pinField"); if(pf) pf.hidden = false;
+      return;
+    }
+    if(!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    addMsg("bot", "✅ " + cmd.label + " — " + data.message);
+    enqueueSpeech(data.message);
+  }catch(e){
+    addMsg("bot", "Ye kaam nahi ho saka: " + e.message +
+      ". ARONIC aronic.py / app se chal raha ho to PC control chalta hai, sirf web page se nahi.");
+  }
+}
+function confirmPcAction(cmd){
+  const div = addMsg("bot", "WhatsApp message tayyar karun?\n" +
+    cmd.params.contact + " ko: “" + cmd.params.message + "”\n" +
+    "Main sirf draft kholunga — Send tum khud dabao ge.");
+  const row = document.createElement("div"); row.className = "confirm-row";
+  const yes = document.createElement("button");
+  yes.className = "btn primary"; yes.type = "button";
+  yes.textContent = "Haan, draft kholo";
+  const no = document.createElement("button");
+  no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
+  yes.onclick = () => { row.remove(); executePcAction(cmd); };
+  no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, message nahi bheja."); };
+  row.append(yes, no); div.appendChild(row);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
 
 /* ---------- chat ---------- */
 function addMsg(who, text){
@@ -648,14 +960,16 @@ async function askOllamaStream(text, onToken){
   const fastRule = fastMode ?
     " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
   const messages = [
-    {role:"system", content: PERSONALITIES[mode] + fastRule + memoryLine()},
+    {role:"system", content: systemPrompt() + fastRule + memoryLine()},
     ...history.slice(-8),
     {role:"user", content:text}
   ];
   const started = performance.now();
   let firstTokenMs = null;
-  const res = await fetch(OLLAMA + "/api/chat", {
-    method:"POST", headers:{"Content-Type":"application/json"},
+  const chatUrl = ollamaViaProxy ? "/api/ollama/chat" : OLLAMA + "/api/chat";
+  const res = await fetch(chatUrl, {
+    method:"POST",
+    headers: apiHeaders({"Content-Type":"application/json"}),
     body: JSON.stringify({model, messages, stream:true,
       options: fastMode
         ? {num_predict:120, temperature:0.6, num_ctx:2048}
@@ -696,6 +1010,30 @@ async function sendChat(text){
   chatBusy = true;
   try{
     addMsg("user", text);
+    const dailyCmd = parseDailyCommand(text);
+    if(dailyCmd){
+      await dailyCmd();
+      history.push({role:"user",content:text},
+                   {role:"assistant",content:"Roz ka kaam kar diya."});
+      await waitSpeechQueue();
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      resumeRoomListening();
+      return;
+    }
+    const pcCmd = parsePcCommand(text);
+    if(pcCmd){
+      setCoreState("thinking","Hukm par amal…");
+      if(pcCmd.needsConfirm && !autoMode) confirmPcAction(pcCmd);
+      else await executePcAction(pcCmd);
+      history.push({role:"user",content:text},
+                   {role:"assistant",content:"PC action: " + pcCmd.label});
+      await waitSpeechQueue();
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      resumeRoomListening();
+      return;
+    }
     setCoreState("thinking","Thinking…");
     const learned = learnFrom(text);
     const botDiv = addMsg("bot", learned ? learned + "\n\n" : "");
@@ -747,8 +1085,16 @@ $("chatForm").onsubmit = e => {
 async function refreshModels(){
   const sel = $("modelSelect");
   try{
-    const res = await fetch(OLLAMA + "/api/tags");
-    if(!res.ok) throw new Error(res.status);
+    let res;
+    try{
+      res = await fetch("/api/ollama/tags", {headers: apiHeaders()});
+      if(!res.ok) throw new Error(res.status);
+      ollamaViaProxy = true;
+    }catch(e){
+      ollamaViaProxy = false;
+      res = await fetch(OLLAMA + "/api/tags");
+      if(!res.ok) throw new Error(res.status);
+    }
     const data = await res.json();
     const models = (data.models || []).map(m => m.name).filter(Boolean);
     sel.innerHTML = "";
@@ -1214,13 +1560,111 @@ $("voiceLang").onchange = () => {
   if(roomMode && !roomPaused){ pauseRoomListening(); roomPaused = false; scheduleRoomRestart(300); }
 };
 
-$("micBtn").onclick = () => {
+/* ---------- Whisper sunna (local, behtar Urdu) ---------- */
+/* Mic dabao, bolo, khamoshi par khud ruk jayega. Recording PC par
+   Whisper ko jati hai (/api/transcribe). Whisper na ho to browser
+   wali pehchan chalti hai — ARONIC sunna band nahi karta. */
+let whisperRecorder = null;
+async function transcribeRecording(blob){
+  const res = await fetch("/api/transcribe", {
+    method:"POST",
+    headers: apiHeaders({"Content-Type": blob.type || "audio/webm"}),
+    body: blob
+  });
+  const data = await res.json().catch(() => ({}));
+  if(res.status === 501) throw new Error("whisper-missing");
+  if(res.status === 401) throw new Error("pin");
+  if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return (data.text || "").trim();
+}
+async function startWhisperListening(){
+  if(whisperRecorder){ whisperRecorder.stop(); return true; }
+  if(!navigator.mediaDevices || !window.MediaRecorder) return false;
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio: {
+      echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+  }catch(e){
+    addMsg("bot","Mic ki ijazat nahi mili. Browser mein mic Allow karo, phir dobara bolo.");
+    return true;
+  }
+  if(roomMode) pauseRoomListening();
+  const chunks = [];
+  const rec = new MediaRecorder(stream);
+  whisperRecorder = rec;
+  // Khamoshi pehchano: bolne ke baad 1.4s khamoshi = baat khatam
+  let audioCtx = null, silenceTimer = null, heardSpeech = false;
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioCtx.createAnalyser();
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const watch = setInterval(() => {
+      if(whisperRecorder !== rec){ clearInterval(watch); return; }
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for(const v of buf) sum += Math.abs(v - 128);
+      const level = sum / buf.length;
+      if(level > 3){
+        heardSpeech = true;
+        clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(() => { if(heardSpeech) rec.stop(); }, 1400);
+      }
+    }, 120);
+  }catch(e){ /* analyser na chale to waqt wala stop hai */ }
+  const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} }, 15000);
+  rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    clearTimeout(hardStop); clearTimeout(silenceTimer);
+    whisperRecorder = null;
+    stream.getTracks().forEach(t => t.stop());
+    if(audioCtx) audioCtx.close().catch(() => {});
+    const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
+    if(blob.size < 1200){
+      addMsg("bot","Awaz nahi ayi. Mic ke qareeb saaf bolo, phir dobara try karo.");
+      resumeRoomListening();
+      return;
+    }
+    setCoreState("thinking","Whisper sun raha hai…");
+    try{
+      const text = await transcribeRecording(blob);
+      if(!text){
+        addMsg("bot","Baat saaf samajh nahi ayi. Dobara bolo, thora saaf aur qareeb se.");
+        resumeRoomListening();
+        return;
+      }
+      $("chatInput").value = text;
+      sendChat(text);
+    }catch(e){
+      if(e.message === "whisper-missing"){
+        addMsg("bot","Whisper install nahi hai, browser wali pehchan se sun raha hoon. " +
+          "Behtar sunne ke liye PC par: pip install faster-whisper");
+        startBrowserListening();
+      } else if(e.message === "pin"){
+        addMsg("bot","PIN chahiye. Mobile Remote wale khane mein PC wala PIN lagao.");
+        const pf = $("pinField"); if(pf) pf.hidden = false;
+        resumeRoomListening();
+      } else {
+        addMsg("bot","Sunne mein masla aya: " + e.message + ". Browser wali pehchan try karta hoon.");
+        startBrowserListening();
+      }
+    }
+  };
+  rec.start();
+  setCoreState("listening","Sun raha hoon… bolo (Whisper)");
+  $("micBtn").textContent = "Ruko — baat khatam";
+  const resetBtn = () => { $("micBtn").textContent = "Talk to ARONIC"; };
+  rec.addEventListener("stop", resetBtn);
+  return true;
+}
+function startBrowserListening(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){
     addMsg("bot","Is browser mein voice input nahi hai. Chrome ya Edge mein kholo, ya type karke baat karo.");
+    resumeRoomListening();
     return;
   }
-  if(roomMode) pauseRoomListening(); // ek dafa ki baat, phir room mode wapis
+  if(roomMode) pauseRoomListening();
   const rec = new SR();
   rec.lang = $("voiceLang").value;
   rec.interimResults = false;
@@ -1243,7 +1687,334 @@ $("micBtn").onclick = () => {
     if(!chatBusy) resumeRoomListening();
   };
   rec.start();
+}
+$("micBtn").onclick = async () => {
+  // Whisper pehle (local, Urdu behtar), na chale to browser pehchan
+  if(serverStatus && !serverStatus.whisper_available){
+    startBrowserListening();
+    return;
+  }
+  const handled = await startWhisperListening();
+  if(!handled) startBrowserListening();
 };
+
+
+/* ---------- roz ka saathi: briefing/reminder/timer/news/screen ---------- */
+function speakAndShow(text){
+  addMsg("bot", text);
+  enqueueSpeech(text);
+}
+async function morningBriefing(){
+  const now = new Date();
+  let weather = "mausam ki maloomat nahi mil saki";
+  try{
+    let lat = 30.47, lon = 70.97, place = "Kot Addu"; // default
+    try{
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, {timeout:3000}));
+      lat = pos.coords.latitude; lon = pos.coords.longitude; place = "tumhari jagah";
+    }catch(e){ /* default sheher */ }
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" +
+      lat + "&longitude=" + lon +
+      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto");
+    const data = await res.json();
+    weather = place + " mein abhi " + Math.round(data.current.temperature_2m) +
+      " degree hai, aaj zyada se zyada " +
+      Math.round(data.daily.temperature_2m_max[0]) + " aur kam se kam " +
+      Math.round(data.daily.temperature_2m_min[0]) + " degree hoga";
+  }catch(e){ /* weather optional hai */ }
+  const todays = loadReminders().filter(r =>
+    new Date(r.at).toDateString() === now.toDateString());
+  const plan = todays.length
+    ? "Aaj ke reminder: " + todays.map(r => r.text).join("; ") + "."
+    : "Aaj koi reminder nahi hai.";
+  const note = memory.note ? " Yaad hai: " + memory.note + "." : "";
+  speakAndShow(timeGreeting() + ". Aaj " +
+    now.toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long"}) +
+    " hai, waqt " + now.toLocaleTimeString("en-GB",
+      {hour:"numeric", minute:"2-digit", hour12:true}) + ". Mausam: " +
+    weather + ". " + plan + note + " Batao, aaj kya karna hai?");
+}
+function loadReminders(){
+  try{ return JSON.parse(localStorage.getItem("aronic-reminders") || "[]"); }
+  catch(e){ return []; }
+}
+function saveReminders(list){
+  localStorage.setItem("aronic-reminders", JSON.stringify(list));
+  renderReminders();
+}
+function renderReminders(){
+  const box = $("reminderList"); if(!box) return;
+  const list = loadReminders();
+  box.innerHTML = list.length ? "" :
+    '<span class="small">Koi reminder nahi. Bolo: “10 minute baad yaad dilao ke…”</span>';
+  for(const r of list){
+    const chip = document.createElement("span"); chip.className = "chip";
+    chip.textContent = new Date(r.at).toLocaleString("en-GB",
+      {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) +
+      " — " + r.text;
+    box.appendChild(chip);
+  }
+}
+function addReminder(text, at){
+  const list = loadReminders();
+  list.push({text, at: at.getTime()});
+  list.sort((a,b) => a.at - b.at);
+  saveReminders(list);
+  speakAndShow("Reminder laga diya hai: " + text + " — " +
+    at.toLocaleString("en-GB", {day:"numeric", month:"short",
+      hour:"numeric", minute:"2-digit"}) + " par yaad dilaunga.");
+}
+setInterval(() => {
+  const now = Date.now();
+  const due = loadReminders().filter(r => r.at <= now);
+  if(!due.length) return;
+  saveReminders(loadReminders().filter(r => r.at > now));
+  for(const r of due) speakAndShow("⏰ Reminder Malik: " + r.text);
+}, 20000);
+let timerHandle = null;
+function startTimer(minutes, label){
+  clearInterval(timerHandle);
+  let left = Math.round(minutes * 60);
+  const show = () => { $("timerStatus").textContent =
+    "Timer: " + Math.floor(left/60) + ":" +
+    String(left%60).padStart(2,"0") + " baaki" +
+    (label ? " — " + label : ""); };
+  show();
+  speakAndShow(minutes + " minute ka timer laga diya hai" +
+    (label ? " — " + label : "") + ".");
+  timerHandle = setInterval(() => {
+    left--; show();
+    if(left <= 0){
+      clearInterval(timerHandle);
+      $("timerStatus").textContent = "Timer khatam!";
+      speakAndShow("⏰ Waqt ho gaya Malik" + (label ? " — " + label : "") + "!");
+    }
+  }, 1000);
+}
+async function readNews(){
+  try{
+    const res = await fetch("/api/news?feed=urdu", {headers: apiHeaders()});
+    const data = await res.json();
+    if(!res.ok || !data.headlines?.length) throw new Error(data.error || "khaali");
+    speakAndShow("Aaj ki bari khabrain: " +
+      data.headlines.map((t,i) => (i+1) + ". " + t).join(" "));
+  }catch(e){
+    speakAndShow("Khabrain nahi mil sakin. Internet aur ARONIC server check karo.");
+  }
+}
+async function systemInfo(){
+  try{
+    const res = await fetch("/api/system", {headers: apiHeaders()});
+    const d = await res.json();
+    let text = "System: " + d.system + ", CPU cores " + d.cpu_cores + ".";
+    if(d.battery_percent != null)
+      text += " Battery " + d.battery_percent + "% hai" +
+        (d.charging ? ", charge ho rahi hai." : ".");
+    if(d.cpu_percent != null)
+      text += " CPU " + Math.round(d.cpu_percent) + "%, RAM " +
+        Math.round(d.ram_percent) + "% istemal ho rahi hai.";
+    if(d.note) text += " " + d.note;
+    speakAndShow(text);
+  }catch(e){
+    speakAndShow("System info ke liye ARONIC server chahiye (aronic.py se chalao).");
+  }
+}
+async function searchMyFiles(query){
+  try{
+    const res = await fetch("/api/files/search?q=" +
+      encodeURIComponent(query), {headers: apiHeaders()});
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error || res.status);
+    if(!data.files.length){
+      speakAndShow("Downloads, Documents aur Desktop mein “" + query +
+        "” naam ki file nahi mili.");
+      return;
+    }
+    const div = addMsg("bot", data.files.length +
+      " file mili hain. Jo kholni hai us par click karo:");
+    const row = document.createElement("div"); row.className = "confirm-row";
+    for(const f of data.files.slice(0, 8)){
+      const b = document.createElement("button");
+      b.className = "btn"; b.type = "button";
+      b.textContent = f.name + " (" + f.folder + ")";
+      b.onclick = async () => {
+        const r = await fetch("/api/files/open", {method:"POST",
+          headers: apiHeaders({"Content-Type":"application/json"}),
+          body: JSON.stringify({path: f.path})});
+        const d = await r.json().catch(() => ({}));
+        addMsg("bot", d.message || d.error || "File khul gayi.");
+      };
+      row.appendChild(b);
+    }
+    div.appendChild(row);
+    enqueueSpeech(data.files.length + " file mili hain, list screen par hai.");
+  }catch(e){
+    speakAndShow("File search ke liye ARONIC server chahiye: " + e.message);
+  }
+}
+async function readClipboard(summarize){
+  try{
+    const text = await navigator.clipboard.readText();
+    if(!text.trim()){ speakAndShow("Clipboard khaali hai Malik."); return; }
+    if(summarize){
+      sendChat("Is clipboard text ka Roman Urdu mein chhota sa khulasa do:\n" +
+        text.slice(0, 4000));
+    } else {
+      speakAndShow("Clipboard mein ye hai: " + text.slice(0, 600));
+    }
+  }catch(e){
+    speakAndShow("Clipboard parhne ki ijazat nahi mili. Browser mein paste ki ijazat do, phir try karo.");
+  }
+}
+async function screenAwareness(){
+  if(!navigator.mediaDevices?.getDisplayMedia){
+    speakAndShow("Is browser mein screen share nahi chalta. Chrome ya Edge try karo.");
+    return;
+  }
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getDisplayMedia({video:true});
+  }catch(e){
+    speakAndShow("Screen ki ijazat nahi mili, koi baat nahi. Jab chaho tab dikhana.");
+    return;
+  }
+  const video = document.createElement("video");
+  video.srcObject = stream; await video.play();
+  const canvasEl = document.createElement("canvas");
+  canvasEl.width = Math.min(960, video.videoWidth || 960);
+  canvasEl.height = Math.round(canvasEl.width *
+    (video.videoHeight || 540) / (video.videoWidth || 960));
+  canvasEl.getContext("2d").drawImage(video, 0, 0,
+    canvasEl.width, canvasEl.height);
+  stream.getTracks().forEach(t => t.stop());
+  const img = $("screenPreview");
+  img.src = canvasEl.toDataURL("image/png"); img.hidden = false;
+  const models = [...$("modelSelect").options].map(o => o.value);
+  const vision = models.find(m => /llava|moondream|vision|bakllava/i.test(m));
+  if(!vision){
+    speakAndShow("Screen ki tasveer le li hai, neeche dikh rahi hai. Lekin use " +
+      "samajhne ke liye vision model chahiye — Command Prompt mein chalao: " +
+      "ollama pull llava. Phir main screen dekh kar bata sakunga.");
+    return;
+  }
+  setCoreState("thinking", "Screen dekh raha hoon…");
+  try{
+    const b64 = canvasEl.toDataURL("image/png").split(",")[1];
+    const url = ollamaViaProxy ? "/api/ollama/chat" : OLLAMA + "/api/chat";
+    const res = await fetch(url, {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({model: vision, stream:false, messages:[
+        {role:"system", content: systemPrompt()},
+        {role:"user", content:"Is screen par kya hai? Roman Urdu mein batao, " +
+          "aur agar koi error ya kaam ki cheez hai to wo bhi.",
+         images:[b64]}]})});
+    const data = await res.json();
+    speakAndShow(data?.message?.content ||
+      "Screen samajh nahi ayi, dobara try karo.");
+  }catch(e){
+    speakAndShow("Vision model se jawab nahi aya: " + e.message);
+  }
+  setCoreState("idle", "Idle — ready");
+}
+function confirmPower(action, label){
+  const div = addMsg("bot", "Pakka " + label + "? Ye kaam wapis nahi hoga.");
+  const row = document.createElement("div"); row.className = "confirm-row";
+  const yes = document.createElement("button");
+  yes.className = "btn primary"; yes.type = "button";
+  yes.textContent = "Haan, " + label;
+  const no = document.createElement("button");
+  no.className = "btn"; no.type = "button"; no.textContent = "Nahi";
+  yes.onclick = async () => {
+    row.remove();
+    try{
+      const res = await fetch("/api/power", {method:"POST",
+        headers: apiHeaders({"Content-Type":"application/json"}),
+        body: JSON.stringify({action, confirm:true})});
+      const d = await res.json().catch(() => ({}));
+      addMsg("bot", d.message || d.error || "Ho gaya.");
+      if(d.message) enqueueSpeech(d.message);
+    }catch(e){ addMsg("bot", "Power action fail: " + e.message); }
+  };
+  no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, kuch nahi kiya."); };
+  row.append(yes, no); div.appendChild(row);
+}
+/* Awaz wale roz ke hukm — PC control se pehle check hote hain */
+function parseDailyCommand(raw){
+  const t = " " + (raw || "").toLowerCase().trim() + " ";
+  let m;
+  if(/briefing|subah ki khabar|aaj ka plan/.test(t))
+    return () => morningBriefing();
+  if(/khabrain|khabren|news sunao|headlines/.test(t))
+    return () => readNews();
+  if(/battery|system info|cpu kitna|ram kitni/.test(t))
+    return () => systemInfo();
+  if(/screen (dikhao|dekho)|meri screen/.test(t))
+    return () => screenAwareness();
+  if(/clipboard/.test(t))
+    return () => readClipboard(/khulasa|summary|summarize/.test(t));
+  m = t.match(/(\d+)\s*(minute|min|second|sec|ghanta|hour)\s*(?:ka\s*)?timer/);
+  if(m){
+    const n = parseInt(m[1]);
+    const mins = /second|sec/.test(m[2]) ? n/60 :
+      /ghanta|hour/.test(m[2]) ? n*60 : n;
+    return () => startTimer(mins, "");
+  }
+  m = t.match(/(\d+)\s*(minute|min|ghanta|hour)\s*baad\s*(?:yaad dilao|reminder|yaad karana)\s*(?:ke|keh|:)?\s*(.+)/);
+  if(m){
+    const n = parseInt(m[1]) * (/ghanta|hour/.test(m[2]) ? 60 : 1);
+    const text = cleanQuery(m[3]);
+    return () => addReminder(text, new Date(Date.now() + n*60000));
+  }
+  m = t.match(/(?:kal|aaj)?\s*(\d{1,2})(?::(\d{2}))?\s*(baje|am|pm)\s*(?:yaad dilao|reminder lagao|reminder)\s*(?:ke|keh|:)?\s*(.+)/);
+  if(m){
+    let hr = parseInt(m[1]);
+    if(m[3] === "pm" && hr < 12) hr += 12;
+    const at = new Date(); at.setHours(hr, parseInt(m[2] || "0"), 0, 0);
+    if(/kal/.test(t) || at < new Date()) at.setDate(at.getDate() + 1);
+    const text = cleanQuery(m[4]);
+    return () => addReminder(text, at);
+  }
+  m = t.match(/(?:meri|mera)?\s*(.+?)\s*(?:file|document)\s*(?:dhoondo|dhundo|search karo|kholo)/);
+  if(m) { const q = cleanQuery(m[1]); return () => searchMyFiles(q); }
+  if(/\bpc\b.*\b(lock|band|restart|sleep)\b|\b(lock|restart|shutdown|sleep)\b.*\bpc\b|computer (band|lock|restart) karo/.test(t)){
+    if(/lock/.test(t)) return () => confirmPower("lock", "PC lock karun");
+    if(/restart/.test(t)) return () => confirmPower("restart", "PC restart karun");
+    if(/sleep/.test(t)) return () => confirmPower("sleep", "PC sleep par dalun");
+    return () => confirmPower("shutdown", "PC band karun");
+  }
+  return null;
+}
+$("briefingBtn").onclick = morningBriefing;
+$("newsBtn").onclick = readNews;
+$("screenBtn").onclick = screenAwareness;
+$("clipboardBtn").onclick = () => readClipboard(false);
+$("systemBtn").onclick = systemInfo;
+$("timerBtn").onclick = () => startTimer(5, "");
+$("moodSelect").value = currentMood;
+$("moodSelect").onchange = e => {
+  currentMood = e.target.value;
+  localStorage.setItem("aronic-mood", currentMood);
+  addMsg("bot", "Mood badal diya hai — core ka rang dekh lo.");
+};
+if(customPersonality){
+  $("customName").value = customPersonality.name || "";
+  $("customTone").value = customPersonality.tone || "";
+  $("customInstructions").value = customPersonality.instructions || "";
+}
+$("saveCustom").onclick = () => {
+  customPersonality = {
+    name: $("customName").value.trim(),
+    tone: $("customTone").value.trim(),
+    instructions: $("customInstructions").value.trim()
+  };
+  localStorage.setItem("aronic-custom-personality",
+    JSON.stringify(customPersonality));
+  speakAndShow("Personality save ho gayi hai. Ab main " +
+    (customPersonality.name || "ARONIC") + " hoon, " +
+    (customPersonality.tone || "apne andaaz") + " mein baat karunga.");
+};
+renderReminders();
 
 /* ---------- Guardian: phishing ---------- */
 function checkPhishing(raw){
@@ -1342,11 +2113,13 @@ $("checkInjection").onclick = () => {
 /* ---------- start ---------- */
 renderMemory();
 setMode(mode, false);
+loadServerStatus();
+renderAutoMode();
 refreshModels();
 if(localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
 addMsg("bot", memory.name
-  ? `Walaikum assalam ${memory.name}. ARONIC hazir hai — ${mode} mode mein. Bolo ya likho.`
-  : "Walaikum assalam. Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.");
+  ? `${timeGreeting()}. ARONIC hazir hai — ${mode} mode mein. Bolo ya likho, ya “subah ki briefing sunao” kaho.`
+  : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.");
 </script>
 </body>
 </html>

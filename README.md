@@ -45,6 +45,18 @@ kar sako.
 | **Memory** | Naam, sheher aur pasand yaad rakhta hai. Memory sirf tumhare browser mein rehti hai |
 | **4 personality modes** | Assistant, Mentor, Friend aur Guardian — har mode ka andaaz alag |
 | **Guardian tools** | Phishing link checker, password strength checker aur prompt-injection demo test |
+| **Whisper sunna** | Awaz local Whisper (faster-whisper) se samajhta hai — Urdu/Roman Urdu browser se behtar, offline. Na ho to browser pehchan fallback |
+| **PC control** | Bolo to YouTube par gana/video chala de, WhatsApp khole, Google search kare, Notepad/Calculator/Explorer/Chrome/Spotify khole, awaz barhaye/kam kare — sirf whitelist kaam |
+| **Auto mode (hands-free)** | Default OFF. ON karo to WhatsApp message khud send aur call par tumhari baat khud bol dega — warning ke saath |
+| **Mobile remote** | `--lan` se phone (usi WiFi) par ARONIC khulta hai, PIN ke saath. Bahir se Tailscale |
+| **Custom personality** | Naam, andaaz aur khaas hidayat khud likho |
+| **Mood + greeting** | Core ka rang mood se badalta hai, salaam waqt ke hisaab se |
+| **Morning briefing** | Waqt, tareekh, mausam (Open-Meteo, muft), aaj ke reminder aur plan |
+| **Reminders + timer** | Awaz se reminder/timer lagao, waqt par ARONIC bol kar yaad dilayega |
+| **Screen awareness** | Tum ijazat do to screen ki tasveer le kar vision model (llava) se samjhaye |
+| **File search** | Downloads/Documents/Desktop mein file dhoond kar khol de |
+| **Clipboard, news, system** | Clipboard parhe/khulasa kare, BBC Urdu khabrain sunaye, battery/CPU/RAM bataye |
+| **Power control** | PC lock/sleep/restart/band — hamesha pehle confirm |
 | **Quick actions** | YouTube, GitHub, portfolio, Gmail waghera ek tap par |
 | **Desktop app** | Browser ke baghair apni window mein khulta hai — `ARONIC.exe` bana kar Desktop par lagao, double click aur hazir |
 | **Windows autostart** | Laptop on hote hi ARONIC khud jaag jata hai (optional) |
@@ -434,6 +446,116 @@ andar, khamoshi mein, ye acha chalta hai; band darwazay ke peechay ya shor
 mein naam miss ho sakta hai. Chrome/Edge mein sab se behtar hai, aur
 recognition ke liye browser ko internet bhi chahiye ho sakta hai.
 
+### Whisper sunna — behtar Urdu pehchan
+
+Mic wala button ab pehle **Whisper** try karta hai: tumhari awaz record ho
+kar tumhare apne PC par faster-whisper model se text banti hai. Urdu aur
+Roman Urdu browser wali pehchan se kaafi behtar samajh ati hai, aur internet
+bhi nahi chahiye.
+
+- Pehli dafa model download hoga (small model, takreeban 500 MB), us ke baad
+  sab offline hai. `START-ARONIC.bat` faster-whisper khud install kar deta hai.
+- Bolo, khamoshi par recording khud ruk jayegi. Dobara mic dabao to bhi rukti hai.
+- Whisper install na ho to ARONIC khud browser wali pehchan par chala jata
+  hai — sunna band nahi hota. Upar "Sunna:" wali line batati hai konsa chal raha hai.
+- Room mode (door se "Aronic") abhi browser pehchan par hai, kyunke musalsal
+  sunna usi se hota hai. Hukm dene ke liye mic button Whisper wala hai.
+
+### PC control — bolo, ARONIC kar dega
+
+Awaz ya likh kar hukm do, chat mein har kaam ka log bhi ayega:
+
+| Bolo | Kya hoga |
+| --- | --- |
+| "YouTube par Atif Aslam ka gana chalao" | Pehli video dhoond kar chala dega |
+| "WhatsApp kholo" | WhatsApp Web khul jayega |
+| "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm maangega, phir draft khulega — **Send tum dabao ge** |
+| "WhatsApp par Ali ko call karo" | Chat khulegi, call button tum dabao ge (Auto mode mein khud click karega) |
+| "Google par mausam search karo" | Google search khul jayegi |
+| "Notepad kholo" | Notepad/Calculator/Explorer/Chrome/Spotify — sirf yehi apps |
+| "Awaz barhao / kam karo / band karo" | System volume badal jayega |
+
+**Hifazat:** sirf yehi whitelist kaam hote hain. Koi arbitrary command,
+koi bhi website, koi aur app — server refuse kar deta hai. WhatsApp message
+default mein **kabhi khud send nahi hota**.
+
+### Auto mode — bilkul hands-free (default OFF)
+
+PC Control wale khane mein **Auto mode** ka toggle hai. Default **OFF** hai.
+ON karne par pehle warning ayegi, kyunke phir:
+
+- WhatsApp message **baghair confirm kiye khud send** ho jayega
+  (pyautogui se Enter dabta hai — `pip install pyautogui`, START wali file
+  khud install kar deti hai).
+- "Ali ko WhatsApp call karo **aur bolo ke main late ho jaunga**" — call
+  button khud click karne ki koshish hogi aur tumhari baat Asad awaz mein
+  bol di jayegi.
+- Gana chalana pehle hi auto hai.
+
+**Sachi baatein, zaroor parho:**
+
+- Ghalat chat khuli ho to message **ghalat banday ko ja sakta hai**. Auto
+  mode sirf tab on karo jab WhatsApp Web sahi chat par ho.
+- Call button ki jagah WhatsApp layout par hai — kabhi miss ho sakta hai.
+  `docs/whatsapp-call.png` mein call button ki tasveer rakho to pehchan
+  behtar ho jati hai.
+- Call par tumhari awaz doosri taraf **saaf tabhi jayegi jab virtual cable**
+  lagi ho. Baghair cable ke mic speaker ki awaz pakrega — halki aur goonj
+  wali. Saaf awaz ke liye **VB-CABLE** lagao:
+  1. vb-audio.com/Cable se VB-CABLE download karke install karo, PC restart.
+  2. Windows Sound settings mein playback device **CABLE Input** rakho jab
+     call par bolna ho (ARONIC ki awaz cable mein jayegi).
+  3. WhatsApp call ki mic setting mein **CABLE Output** chuno.
+  4. Kaam ho jaye to playback wapis apne speaker par kar do.
+- WhatsApp automation un ki sharaait (ToS) ke khilaf ja sakti hai — ye tum
+  apne risk par istemal karte ho, is liye ye default OFF hai aur sirf tumhare
+  apne account par, tumhare kehne par chalta hai.
+- Mouse screen ke corner mein le jao to pyautogui ruk jata hai (failsafe).
+
+### Mobile remote — phone se ARONIC
+
+PC par chalao:
+
+```bash
+python aronic.py --lan
+```
+
+Console par mobile URL aur 6 hindsay wala **PIN** ayega. Wahi URL aur PIN
+PC wali ARONIC screen ke **Mobile Remote** khane mein QR code ke saath bhi
+dikhega. Phone ko **usi WiFi** par rakho, QR scan karo ya URL likho, PIN
+lagao — ab phone se chat, awaz aur PC control sab chalega. Chat PC ke
+Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
+
+- PIN ke baghair doosra device chat/action nahi kar sakta. PIN sirf PC
+  wali screen par dikhta hai, phone ko kabhi nahi bheja jata.
+- Desktop app mein bhi: `ARONIC.exe --lan` (ya `python desktop.py --lan`).
+- **Ghar se bahir** se istemal karna ho to PC aur phone dono par
+  **Tailscale** (muft) lagao aur Tailscale wala IP istemal karo.
+  Port ko internet par seedha kabhi mat kholo.
+
+### Roz ka saathi — briefing, reminder, screen, file
+
+- **Morning briefing:** "subah ki briefing sunao" — waqt, tareekh, mausam
+  (Open-Meteo, koi API key nahi; location na mile to Kot Addu), aaj ke
+  reminder aur yaad wali baat.
+- **Reminder:** "10 minute baad yaad dilao ke paani peena hai" ya
+  "kal 9 baje reminder lagao ke class hai" — waqt par bol kar yaad dilayega.
+  Browser/app khula rehna chahiye.
+- **Timer:** "5 minute ka timer lagao".
+- **Screen awareness:** "Screen dikhao" dabao, jo window chaho share karo.
+  Vision model ho (`ollama pull llava`) to screen samjha dega; na ho to
+  tasveer dikha kar saaf bata dega ke model chahiye. Bina ijazat kabhi nahi dekhta.
+- **File search:** "meri CV file dhoondo" — sirf Downloads, Documents aur
+  Desktop mein dhoondta hai, list mein se click karke kholo.
+- **Clipboard:** "clipboard parho" ya "clipboard ka khulasa karo".
+- **Khabrain:** "khabrain sunao" — BBC Urdu headlines.
+- **System:** "battery kitni hai" — battery/CPU/RAM (`pip install psutil`).
+- **Power:** "PC lock karo", "PC band karo" — band/restart/sleep hamesha
+  pehle confirm maangega.
+- **Custom personality:** left side "Apni personality banao" mein naam,
+  andaaz aur hidayat likh kar Save karo. Mood se core ka rang badalta hai,
+  aur salaam subah/dopahar/shaam/raat ke hisaab se hota hai.
+
 ### Personality modes
 
 | Mode | Kab istemal karo | Misal |
@@ -501,6 +623,7 @@ Ye numbers main ne khud chala kar liye hain, andazay se nahi likhe:
 ```bash
 python aronic.py --port 9000     # doosra port istemal karo
 python aronic.py --no-browser    # browser khud na khule
+python aronic.py --lan           # mobile remote (PIN ke saath)
 ```
 
 Default port `8765` hai. Agar wo busy ho to ARONIC khud khaali port dhoond
@@ -557,7 +680,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **33 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **56 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -569,7 +692,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 33 tests
+├── test_aronic.py          # 56 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -583,10 +706,10 @@ aronic/
 └── README.md
 ```
 
-Browser wala launcher sirf Python ki standard library istemal karta hai.
-Do optional packages hain: `edge-tts` asal insani neural awaz ke liye, aur
-`pywebview` desktop app ki window ke liye. Dono na hon to bhi ARONIC
-browser mein chalta hai, bas awaz browser wali ho jati hai.
+Optional packages: `edge-tts` neural awaz, `faster-whisper` behtar sunna,
+`pyautogui` Auto mode, `qrcode` mobile QR, `psutil` battery/CPU, aur
+`pywebview` desktop app window ke liye. Jo package na ho, wo feature
+saaf message de kar band rehta hai — ARONIC crash nahi karta.
 
 ---
 
@@ -600,14 +723,22 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
   ho, lekin ye khaas wake-word chip nahi — browser ki speech recognition
   musalsal chalti hai. Shor, band darwaza ya bohat door se naam miss ho
   sakta hai, aur recognition ke liye internet chahiye ho sakta hai.
-- **Desktop apps nahi khulta.** ARONIC khud ab desktop app hai, lekin wo
-  tumhare laptop ki doosri apps abhi nahi kholta — quick actions sirf
-  websites kholte hain.
+- **PC control sirf whitelist hai.** Notepad, Calculator, Explorer, Chrome,
+  Spotify, YouTube, WhatsApp, Google aur volume — is se bahir koi command
+  nahi chalti. WhatsApp call/message automation layout par munhasir hai,
+  kabhi miss ho sakti hai, aur WhatsApp ki sharaait ke khilaf ja sakti hai
+  (Auto mode is liye default OFF hai).
+- **Call par awaz ke liye VB-CABLE chahiye** saaf sunai dene ke liye,
+  warna mic speaker se halki awaz pakrega.
+- **Screen awareness vision model mangti hai** (`ollama pull llava`) aur
+  har dafa tumhari ijazat se screen share hoti hai.
+- **Mobile remote usi WiFi par hai.** Bahir se sirf Tailscale jaisay mehfooz
+  tareeqay se — port internet par seedha mat kholo.
 - **Neural awaz ko internet chahiye.** Asad/Uzma awazein Microsoft ki voice
   service se banti hain, is liye jawab ka text wahan jata hai. Offline ho to
   browser voice chalti hai — wo robot jaisi lag sakti hai, ye system ki
-  voices par munhasir hai. Mic se sunna bhi browser par hai, Chrome/Edge
-  mein sab se acha chalta hai.
+  voices par munhasir hai. Mic se sunna Whisper (local) ya browser par hai;
+  Room mode ka musalsal sunna abhi browser par hai.
 - **Model tumhara, jawab usi ke.** Chhota model chhoti baat karega.
   Bara model lagao ge to ARONIC zyada samajhdar hoga.
 - **Guardian tools madad hain, guarantee nahi.** 0 score ka matlab ye nahi ke
@@ -618,11 +749,16 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 
 ## Roadmap
 
-- [ ] Screen awareness — tumhari ijazat se screen dekh kar madad
+- [x] Screen awareness — ijazat se screen dekh kar madad (llava model ke saath)
 - [x] Wake word — Room mode: “Aronic” bolo aur ARONIC jaag jaye
+- [x] Whisper sunna — local, behtar Urdu pehchan
+- [x] PC control — YouTube, WhatsApp, apps, volume (whitelist)
+- [x] Auto mode — hands-free message/call (default OFF, warning ke saath)
+- [x] Mobile remote — phone se PIN ke saath, Tailscale se bahir se bhi
+- [x] Subah ki briefing — mausam, reminder aur plan
+- [x] Custom personality, mood, reminders, timer, file search, news, system info
 - [ ] Punjabi awaz
-- [ ] Desktop apps kholna
-- [ ] Subah ki briefing — ARONIC khud salaam kare aur din ka plan bataye
+- [ ] Room mode mein bhi Whisper (musalsal local sunna)
 - [x] Native desktop version — `BUILD-APP.bat` se `ARONIC.exe` banta hai
 
 Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho

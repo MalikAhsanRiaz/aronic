@@ -1,2 +1,6 @@
 edge-tts>=7.0
 pywebview>=5.0
+faster-whisper>=1.0
+qrcode>=7.4
+pyautogui>=0.9
+psutil>=5.9

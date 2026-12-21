@@ -233,7 +233,7 @@ class DesktopAppTests(unittest.TestCase):
 
     def test_build_and_install_scripts(self):
         build = self.read_file("BUILD-APP.bat")
-        for marker in ("pip install pywebview pyinstaller edge-tts",
+        for marker in ("pip install pywebview pyinstaller edge-tts faster-whisper qrcode pyautogui psutil",
                        "PyInstaller --onefile --windowed --name ARONIC",
                        '--add-data "index.html;."', "dist\\ARONIC.exe"):
             self.assertIn(marker, build)
@@ -294,6 +294,307 @@ class FastStreamingTests(unittest.TestCase):
         for marker in ('id="speedPill"', 'id="speedValue"',
                        "firstTokenMs", "pehla lafz"):
             self.assertIn(marker, self.html)
+
+
+class WhisperHearingTests(unittest.TestCase):
+    """POST /api/transcribe — local Whisper sunna, fallback ke saath."""
+
+    def setUp(self):
+        self.server = aronic.make_server(0)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self._real = aronic.transcribe_audio
+
+    def tearDown(self):
+        aronic.transcribe_audio = self._real
+        self.server.shutdown(); self.server.server_close()
+
+    def post_audio(self, data=b"fake-webm", ctype="audio/webm"):
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/api/transcribe" % self.port,
+            data=data, headers={"Content-Type": ctype}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read())
+
+    def test_transcribe_returns_text(self):
+        aronic.transcribe_audio = lambda data, suffix=".webm": "youtube chalao"
+        status, body = self.post_audio()
+        self.assertEqual(status, 200)
+        self.assertEqual(body["text"], "youtube chalao")
+
+    def test_transcribe_501_without_whisper(self):
+        def missing(data, suffix=".webm"):
+            raise ImportError("No module named faster_whisper")
+        aronic.transcribe_audio = missing
+        status, body = self.post_audio()
+        self.assertEqual(status, 501)
+        self.assertIn("faster-whisper", body["hint"])
+
+    def test_whisper_ui_and_fallback(self):
+        html = read_index()
+        for marker in ("MediaRecorder", "/api/transcribe",
+                       "startWhisperListening", "startBrowserListening",
+                       "whisper-missing", "hearingStatus",
+                       "pip install faster-whisper"):
+            self.assertIn(marker, html)
+
+
+class PcControlTests(unittest.TestCase):
+    """Whitelist PC actions — is se bahir kuch nahi chalta."""
+
+    def test_youtube_play_first_video(self):
+        opened = []
+        r = aronic.perform_action(
+            "youtube_search", {"query": "atif aslam gana", "play": True},
+            opener=opened.append,
+            youtube_fetcher=lambda u: '"videoId":"dQw4w9WgXcQ"')
+        self.assertTrue(r["ok"])
+        self.assertEqual(opened, ["https://www.youtube.com/watch?"
+                                  "v=dQw4w9WgXcQ&autoplay=1"])
+
+    def test_youtube_fallback_search_page(self):
+        opened = []
+        r = aronic.perform_action(
+            "youtube_search", {"query": "lofi beats"},
+            opener=opened.append,
+            youtube_fetcher=lambda u: (_ for _ in ()).throw(OSError()))
+        self.assertIn("results?search_query=lofi+beats", opened[0])
+        self.assertIn("search kar diya", r["message"])
+
+    def test_whatsapp_message_draft_never_autosend(self):
+        opened = []
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "main aa raha hoon"},
+            opener=opened.append)
+        self.assertTrue(r["needs_confirm"])
+        self.assertIn("web.whatsapp.com/send?text=", opened[0])
+        self.assertIn("khud Send dabao", r["message"])
+        opened2 = []
+        aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "phone": "+92 300 1234567",
+             "message": "salaam"}, opener=opened2.append)
+        self.assertTrue(opened2[0].startswith(
+            "https://wa.me/923001234567?text="))
+
+    def test_whatsapp_call_opens_chat_only(self):
+        opened = []
+        r = aronic.perform_action("whatsapp_call", {"contact": "Ali"},
+                                  opener=opened.append)
+        self.assertEqual(opened, ["https://web.whatsapp.com"])
+        self.assertIn("call wala button dabao", r["message"])
+
+    def test_google_and_apps_and_volume(self):
+        opened, ran = [], []
+        aronic.perform_action("google_search", {"query": "mausam"},
+                              opener=opened.append)
+        self.assertIn("google.com/search?q=mausam", opened[0])
+        aronic.perform_action("open_app", {"app": "notepad"},
+                              runner=ran.append)
+        aronic.perform_action("volume", {"direction": "up"},
+                              runner=ran.append)
+        self.assertEqual(len(ran), 2)
+        self.assertIsInstance(ran[0], list)  # shell string kabhi nahi
+
+    def test_whitelist_refuses_everything_else(self):
+        for action, params in [
+                ("run_shell", {"cmd": "del /s"}),
+                ("open_url", {"url": "https://evil.example"}),
+                ("open_app", {"app": "cmd"}),
+                ("volume", {"direction": "max"}),
+                ("youtube_search", {"query": ""})]:
+            with self.assertRaises(ValueError):
+                aronic.perform_action(action, params,
+                                      opener=lambda u: None,
+                                      runner=lambda c: None)
+
+    def test_pc_parser_in_page(self):
+        html = read_index()
+        for marker in ("parsePcCommand", "executePcAction",
+                       "confirmPcAction", "needsConfirm",
+                       "Haan, draft kholo", "/api/action",
+                       "YouTube par Atif Aslam ka gana chalao",
+                       "Awaz barhao"):
+            self.assertIn(marker, html)
+
+
+class MobileRemoteTests(unittest.TestCase):
+    """LAN mode, PIN hifazat, mobile URL/QR."""
+
+    def test_pin_logic(self):
+        cfg = aronic.ServerConfig(lan=True, pin="123456")
+        self.assertTrue(aronic.check_pin(cfg, "127.0.0.1", None))
+        self.assertTrue(aronic.check_pin(cfg, "192.168.1.5", "123456"))
+        self.assertFalse(aronic.check_pin(cfg, "192.168.1.5", "000000"))
+        self.assertFalse(aronic.check_pin(cfg, "192.168.1.5", None))
+        off = aronic.ServerConfig(lan=False)
+        self.assertTrue(aronic.check_pin(off, "192.168.1.5", None))
+        self.assertIsNone(off.pin)
+
+    def test_lan_server_status_shows_url_and_pin_locally(self):
+        server = aronic.make_server(0, lan=True, pin="654321")
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/api/status" % port,
+                    timeout=5) as res:
+                body = json.loads(res.read())
+            self.assertTrue(body["lan"])
+            self.assertEqual(body["pin"], "654321")
+            self.assertIn(":%d/" % port, body["mobile_url"])
+            self.assertIn("youtube_search", body["actions"])
+        finally:
+            server.shutdown(); server.server_close()
+
+    def test_action_endpoint_and_pin_guard(self):
+        # LAN off: apna PC action kar sakta hai (whitelist phir bhi)
+        server = aronic.make_server(0, lan=True, pin="111111")
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/api/action" % port,
+                data=json.dumps({"action": "run_shell",
+                                 "params": {}}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST")
+            try:
+                urllib.request.urlopen(req, timeout=5)
+                self.fail("whitelist se bahir action chal gaya")
+            except urllib.error.HTTPError as err:
+                self.assertEqual(err.code, 400)
+        finally:
+            server.shutdown(); server.server_close()
+
+    def test_mobile_ui_and_instructions(self):
+        html = read_index()
+        for marker in ('id="mobileUrl"', 'id="mobilePin"',
+                       'id="mobileQr"', 'id="pinInput"',
+                       "aronic-pin", "X-Aronic-Pin", "Tailscale",
+                       "python aronic.py --lan", "/api/ollama/chat",
+                       "ollamaViaProxy"):
+            self.assertIn(marker, html)
+
+    def test_lan_flag_in_launcher_and_desktop(self):
+        with open(os.path.join(HERE, "aronic.py"), encoding="utf-8") as f:
+            self.assertIn('"--lan"', f.read())
+        with open(os.path.join(HERE, "desktop.py"), encoding="utf-8") as f:
+            self.assertIn('"--lan" in sys.argv', f.read())
+        with open(os.path.join(HERE, "requirements.txt"),
+                  encoding="utf-8") as f:
+            req = f.read()
+        self.assertIn("faster-whisper", req)
+        self.assertIn("qrcode", req)
+
+
+class AutoModeTests(unittest.TestCase):
+    """Hands-free Auto mode — default OFF, warning ke saath ON."""
+
+    def test_auto_message_sends_via_automator(self):
+        opened, sent = [], []
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam", "auto": True},
+            opener=opened.append, automator=lambda: sent.append(True))
+        self.assertTrue(r["auto_sent"])
+        self.assertEqual(sent, [True])
+
+    def test_confirm_mode_still_default(self):
+        r = aronic.perform_action(
+            "whatsapp_message", {"contact": "Ali", "message": "salaam"},
+            opener=lambda u: None,
+            automator=lambda: self.fail("auto send ho gaya baghair auto ke"))
+        self.assertTrue(r["needs_confirm"])
+
+    def test_auto_call_clicks_and_speaks_script(self):
+        opened, clicked, spoken = [], [], []
+        r = aronic.perform_action(
+            "whatsapp_call",
+            {"contact": "Ali", "script": "main late ho jaunga",
+             "auto": True},
+            opener=opened.append,
+            automator=lambda: clicked.append(True) or "coordinate",
+            speaker=spoken.append)
+        self.assertEqual(clicked, [True])
+        self.assertEqual(spoken, ["main late ho jaunga"])
+        self.assertTrue(r["spoken"])
+        self.assertIn("VB-CABLE", r["message"])
+
+    def test_auto_ui_default_off_with_warning(self):
+        html = read_index()
+        for marker in ('id="autoModeToggle"', "Auto: OFF",
+                       "aronic-auto-mode", "khud SEND ho jayega",
+                       "confirm(", "needsConfirm && !autoMode",
+                       "aur bolo ke main late ho jaunga",
+                       "script:cleanQuery"):
+            self.assertIn(marker, html)
+
+
+class DailyCompanionTests(unittest.TestCase):
+    """Briefing, reminders, screen, files, news, system, power."""
+
+    def test_file_search_whitelist_only(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = os.path.join(tmp, "Downloads")
+            os.makedirs(downloads)
+            with open(os.path.join(downloads, "Malik-CV.pdf"), "w") as f:
+                f.write("cv")
+            found = aronic.search_files("cv", roots=[downloads])
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["name"], "Malik-CV.pdf")
+            opened = []
+            aronic.open_file(found[0]["path"], opener=opened.append,
+                             roots=[downloads])
+            self.assertEqual(opened, [found[0]["path"]])
+            with self.assertRaises(ValueError):
+                aronic.open_file("/etc/passwd", roots=[downloads])
+
+    def test_system_info_and_news(self):
+        info = aronic.system_info()
+        self.assertTrue(info["ok"])
+        self.assertIn("cpu_cores", info)
+        titles = aronic.fetch_news(
+            "urdu",
+            fetcher=lambda u: b"<rss><channel>"
+                              b"<item><title>Khabar 1</title></item>"
+                              b"<item><title>Khabar 2</title></item>"
+                              b"</channel></rss>")
+        self.assertEqual(titles, ["Khabar 1", "Khabar 2"])
+        with self.assertRaises(ValueError):
+            aronic.fetch_news("https://evil.example/feed")
+
+    def test_power_needs_confirm(self):
+        with self.assertRaises(ValueError):
+            aronic.perform_power("shutdown", confirm=False)
+        with self.assertRaises(ValueError):
+            aronic.perform_power("format", confirm=True)
+        ran = []
+        r = aronic.perform_power("lock", confirm=True, runner=ran.append)
+        self.assertTrue(r["ok"])
+        self.assertEqual(len(ran), 1)
+
+    def test_daily_ui_markers(self):
+        html = read_index()
+        for marker in ('id="briefingBtn"', 'id="reminderList"',
+                       'id="screenBtn"', 'id="clipboardBtn"',
+                       'id="moodSelect"', 'id="customName"',
+                       'id="saveCustom"', "MOOD_COLORS", "timeGreeting",
+                       "morningBriefing", "api.open-meteo.com",
+                       "aronic-reminders", "getDisplayMedia",
+                       "ollama pull llava", "parseDailyCommand",
+                       "confirmPower", "/api/files/search",
+                       "/api/system", "/api/news"):
+            self.assertIn(marker, html)
 
 
 if __name__ == "__main__":

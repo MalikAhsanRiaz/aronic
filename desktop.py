@@ -39,18 +39,21 @@ def resource_dir():
     return getattr(sys, "_MEIPASS", HERE)
 
 
-def start_server():
+def start_server(lan=False):
     """Local server ek background thread mein chalao.
 
     Wapis (server, url) milta hai. Port 8765 busy ho to agla khaali
     port khud dhoond leta hai, bilkul browser wale launcher ki tarah.
+    lan=True ho to mobile remote bhi on ho jata hai (PIN ke saath,
+    URL/PIN app ke Mobile Remote khane mein dikhta hai).
     """
     directory = resource_dir()
     try:
-        server = aronic.make_server(aronic.DEFAULT_PORT, directory=directory)
+        server = aronic.make_server(aronic.DEFAULT_PORT,
+                                    directory=directory, lan=lan)
     except OSError:
         port = aronic.find_free_port(aronic.DEFAULT_PORT + 1)
-        server = aronic.make_server(port, directory=directory)
+        server = aronic.make_server(port, directory=directory, lan=lan)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, "http://127.0.0.1:%d/" % server.server_address[1]
@@ -67,7 +70,7 @@ def main():
         print("index.html nahi mila — desktop.py ko ARONIC folder mein rakho.")
         return 1
 
-    server, url = start_server()
+    server, url = start_server(lan="--lan" in sys.argv)
     try:
         webview.create_window(
             WINDOW_TITLE,

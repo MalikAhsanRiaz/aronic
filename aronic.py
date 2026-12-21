@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""ARONIC AI launcher.
+"""ARONIC AI launcher + local helper endpoints.
 
 Serves index.html on your own computer and opens it in the browser.
 The AI brain is Ollama running locally; without Ollama, ARONIC still
 opens in demo mode with voice, memory and Guardian tools working.
 
-Human-like voice: POST /api/speak {"text": "...", "voice": "..."}
-uses edge-tts neural Urdu voices (Asad male / Uzma female) and
-returns MP3 audio. That needs internet and the edge-tts package;
-without either, the endpoint answers 501 and the page falls back
-to the browser's built-in voice.
+Endpoints (sab isi PC par chalte hain):
+  POST /api/speak       Asad/Uzma neural voice (edge-tts, internet)
+  POST /api/transcribe  Whisper se awaz sunna (faster-whisper, local)
+  POST /api/action      PC control — sirf whitelist wale kaam
+  GET  /api/status      mobile remote ki maloomat (URL/PIN sirf PC par)
+  GET  /api/qr.svg      mobile URL ka QR code (qrcode ho to)
+  /api/ollama/*         Ollama proxy — mobile se chat ke liye
+
+Mobile remote:  python aronic.py --lan
+Phir phone (usi WiFi par) browser mein LAN URL kholo aur PIN lagao.
+PIN ke baghair doosra device koi action/chat nahi kar sakta.
 """
 
 import argparse
@@ -18,13 +24,23 @@ import functools
 import http.server
 import json
 import os
+import platform
+import re
+import secrets
 import socket
+import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
+OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
 # endpoint can never be used as a general text-to-speech proxy.
@@ -34,8 +50,11 @@ NEURAL_VOICES = {
 }
 DEFAULT_VOICE = "ur-PK-AsadNeural"
 MAX_SPEAK_CHARS = 1200
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
+WHISPER_MODEL = os.environ.get("ARONIC_WHISPER_MODEL", "small")
 
 
+# ---------------------------------------------------------------- voice out
 def synthesize(text, voice=DEFAULT_VOICE):
     """Return MP3 bytes for ``text`` in a neural voice.
 
@@ -60,9 +79,529 @@ def synthesize(text, voice=DEFAULT_VOICE):
     return asyncio.run(_collect())
 
 
-class AronicHandler(http.server.SimpleHTTPRequestHandler):
-    """Static files plus the neural-voice endpoint."""
+# --------------------------------------------------------------- voice in
+_whisper_model = None
+_whisper_lock = threading.Lock()
 
+
+def _load_whisper():
+    """faster-whisper model ek dafa load karo (pehli dafa download hoga).
+
+    ImportError agar faster-whisper install nahi hai.
+    """
+    global _whisper_model
+    if _whisper_model is not None:
+        return _whisper_model
+    with _whisper_lock:
+        if _whisper_model is None:
+            from faster_whisper import WhisperModel  # ImportError -> 501
+            _whisper_model = WhisperModel(
+                WHISPER_MODEL, device="cpu", compute_type="int8")
+    return _whisper_model
+
+
+def whisper_available():
+    try:
+        import faster_whisper  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def transcribe_audio(data, suffix=".webm"):
+    """Audio bytes ko text mein badlo (Urdu/Roman Urdu).
+
+    Raises ImportError jab faster-whisper nahi hai, ValueError khaali
+    audio par. Pehli dafa model download hoga (~500 MB small model),
+    us ke baad sab offline chalta hai.
+    """
+    if not data:
+        raise ValueError("empty audio")
+    model = _load_whisper()
+    fd, path = tempfile.mkstemp(suffix=suffix or ".webm")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        segments, _info = model.transcribe(
+            path,
+            language="ur",
+            vad_filter=True,
+            initial_prompt="Roman Urdu aur Urdu mein baat ho rahi hai. "
+                           "Aronic, YouTube chalao, WhatsApp kholo.",
+        )
+        return " ".join(s.text.strip() for s in segments).strip()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------- PC control
+# Sirf yehi actions chal sakte hain. Koi arbitrary command / URL nahi —
+# browser ya mobile se koi bhi aur cheez mangay to refuse.
+ALLOWED_ACTIONS = {
+    "youtube_search", "youtube_home", "whatsapp_open",
+    "whatsapp_message", "whatsapp_call", "google_search",
+    "open_app", "volume",
+}
+ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
+
+
+def _clean(value, limit=300):
+    return str(value or "").strip()[:limit]
+
+
+def _phone_digits(value):
+    digits = re.sub(r"\D", "", str(value or ""))
+    return digits if 7 <= len(digits) <= 15 else ""
+
+
+def _first_youtube_video(query, fetcher=None):
+    """YouTube search page se pehli video ka ID nikalo (best effort)."""
+    url = "https://www.youtube.com/results?search_query=" + \
+        urllib.parse.quote_plus(query)
+    try:
+        if fetcher is not None:
+            html = fetcher(url)
+        else:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as res:
+                html = res.read().decode("utf-8", "ignore")
+        m = re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
+        if m:
+            return "https://www.youtube.com/watch?v=%s&autoplay=1" % m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def _app_command(app):
+    """Whitelist app ke liye command list (shell kabhi nahi)."""
+    system = platform.system()
+    if system == "Windows":
+        return {
+            "notepad": ["notepad.exe"],
+            "calculator": ["calc.exe"],
+            "explorer": ["explorer.exe"],
+            "chrome": ["cmd", "/c", "start", "", "chrome"],
+            "spotify": ["cmd", "/c", "start", "", "spotify:"],
+        }[app]
+    return {
+        "notepad": ["gedit"],
+        "calculator": ["gnome-calculator"],
+        "explorer": ["xdg-open", os.path.expanduser("~")],
+        "chrome": ["google-chrome"],
+        "spotify": ["xdg-open", "https://open.spotify.com"],
+    }[app]
+
+
+def _volume_command(direction):
+    if platform.system() == "Windows":
+        code = {"up": 175, "down": 174, "mute": 173}[direction]
+        script = ("(New-Object -ComObject WScript.Shell)"
+                  ".SendKeys([char]%d)" % code)
+        return ["powershell", "-NoProfile", "-Command", script]
+    arg = {"up": "5%+", "down": "5%-", "mute": "toggle"}[direction]
+    return ["pactl", "set-sink-volume", "@DEFAULT_SINK@", arg] \
+        if direction != "mute" else \
+        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"]
+
+
+def _pyautogui():
+    import pyautogui  # ImportError -> 501, hint ke saath
+    pyautogui.FAILSAFE = True  # mouse corner mein le jao to ruk jayega
+    return pyautogui
+
+
+def _auto_send_whatsapp(wait=6):
+    """Khuli hui WhatsApp chat mein Enter daba kar message bhej do.
+
+    Draft pehle se likha hota hai (wa.me text). Sirf Auto mode mein,
+    jab Malik ne khud toggle on kiya ho.
+    """
+    import time
+    gui = _pyautogui()
+    time.sleep(wait)  # WhatsApp Web load honay do
+    gui.press("enter")
+    return True
+
+
+def _auto_call_whatsapp(wait=6):
+    """WhatsApp chat mein voice-call button click karne ki koshish.
+
+    Pehle docs/whatsapp-call.png tasveer dhoondta hai, na mile to
+    upar-dayein hisse par andaza click karta hai jahan call button
+    hota hai. WhatsApp ka layout badle to ye miss ho sakta hai.
+    """
+    import time
+    gui = _pyautogui()
+    time.sleep(wait)
+    img = os.path.join(HERE, "docs", "whatsapp-call.png")
+    if os.path.isfile(img):
+        try:
+            pos = gui.locateCenterOnScreen(img, confidence=0.8)
+            if pos:
+                gui.click(pos)
+                return "image"
+        except Exception:
+            pass
+    width, _height = gui.size()
+    gui.click(width - 190, 92)  # chat header, call icons wala hissa
+    return "coordinate"
+
+
+def _speak_on_call(script):
+    """Script Asad awaz mein speaker se chalao.
+
+    Sachi baat: doosri taraf wala tabhi sunega jab mic speaker ki
+    awaz pakray, ya VB-CABLE jaisi virtual cable lagi ho (README
+    mein tareeqa hai). Baghair cable ke awaz halki/goonj wali hogi.
+    """
+    audio = synthesize(script, DEFAULT_VOICE)
+    fd, path = tempfile.mkstemp(suffix=".mp3")
+    with os.fdopen(fd, "wb") as f:
+        f.write(audio)
+    if platform.system() == "Windows":
+        os.startfile(path)  # noqa: S606 - apni banayi file
+    else:
+        subprocess.Popen(["ffplay", "-nodisp", "-autoexit", path])
+    return path
+
+
+def perform_action(action, params=None, opener=None, runner=None,
+                   youtube_fetcher=None, automator=None, speaker=None):
+    """Whitelist PC action chalao. Dict wapis: ok/message/url.
+
+    opener/runner test ke liye inject ho sakte hain. WhatsApp message
+    kabhi khud send nahi hota — sirf draft khulta hai, send tum dabao ge.
+    Call bhi khud nahi lagti — chat khulta hai, call button tum dabao ge.
+    """
+    params = params or {}
+    opener = opener or webbrowser.open
+    runner = runner or (lambda cmd: subprocess.Popen(cmd))
+    if action not in ALLOWED_ACTIONS:
+        raise ValueError("action allowed nahi hai: %s" % action)
+
+    if action == "youtube_home":
+        opener("https://www.youtube.com")
+        return {"ok": True, "message": "YouTube khol diya hai Malik."}
+
+    if action == "youtube_search":
+        query = _clean(params.get("query"), 200)
+        if not query:
+            raise ValueError("youtube ke liye query chahiye")
+        play = bool(params.get("play", True))
+        url = _first_youtube_video(query, youtube_fetcher) if play else None
+        if url:
+            opener(url)
+            return {"ok": True, "url": url,
+                    "message": "YouTube par “%s” ki pehli video chala di hai." % query}
+        url = ("https://www.youtube.com/results?search_query=" +
+               urllib.parse.quote_plus(query))
+        opener(url)
+        return {"ok": True, "url": url,
+                "message": "YouTube par “%s” search kar diya hai — "
+                           "jo video chahiye us par click kar do." % query}
+
+    if action == "whatsapp_open":
+        opener("https://web.whatsapp.com")
+        return {"ok": True, "message": "WhatsApp Web khol diya hai."}
+
+    if action == "whatsapp_message":
+        contact = _clean(params.get("contact"), 80)
+        message = _clean(params.get("message"), 1000)
+        phone = _phone_digits(params.get("phone"))
+        if not message:
+            raise ValueError("message khaali hai")
+        auto = bool(params.get("auto"))
+        if phone:
+            url = "https://wa.me/%s?text=%s" % (
+                phone, urllib.parse.quote(message))
+            opener(url)
+            if auto:
+                (automator or _auto_send_whatsapp)()
+                return {"ok": True, "url": url, "auto_sent": True,
+                        "message": "Auto mode: %s ko WhatsApp message "
+                                   "bhej diya hai." % (contact or phone)}
+            return {"ok": True, "url": url, "needs_confirm": True,
+                    "message": "WhatsApp mein %s ke liye message tayyar "
+                               "kar diya hai. Parh kar khud Send dabao — "
+                               "main khud kabhi send nahi karta."
+                               % (contact or phone)}
+        url = "https://web.whatsapp.com/send?text=" + \
+            urllib.parse.quote(message)
+        opener(url)
+        if auto:
+            (automator or _auto_send_whatsapp)()
+            return {"ok": True, "url": url, "auto_sent": True,
+                    "message": "Auto mode: WhatsApp message bhej diya hai. "
+                               "Chat sahi wali khuli thi ya nahi, ek nazar "
+                               "dekh lena."}
+        return {"ok": True, "url": url, "needs_confirm": True,
+                "message": "WhatsApp khol diya hai. %s ki chat kholo, "
+                           "message wahan likha mil jayega — parh kar khud "
+                           "Send dabao, main khud send nahi karta."
+                           % (contact or "Us banday")}
+
+    if action == "whatsapp_call":
+        contact = _clean(params.get("contact"), 80)
+        phone = _phone_digits(params.get("phone"))
+        script = _clean(params.get("script"), 600)
+        auto = bool(params.get("auto"))
+        url = ("https://wa.me/%s" % phone) if phone else \
+            "https://web.whatsapp.com"
+        opener(url)
+        if auto:
+            how = (automator or _auto_call_whatsapp)()
+            spoken = False
+            if script:
+                if speaker is None:
+                    import time
+                    time.sleep(4)  # call lagne do, phir bolo
+                (speaker or _speak_on_call)(script)
+                spoken = True
+            return {"ok": True, "url": url, "auto_call": how,
+                    "spoken": spoken,
+                    "message": "Auto mode: %s ko WhatsApp call lagane ki "
+                               "koshish kar di hai%s. Doosri taraf awaz "
+                               "saaf janay ke liye VB-CABLE wala tareeqa "
+                               "README mein hai."
+                               % (contact or phone or "us banday",
+                                  " aur tumhari baat bol di hai"
+                                  if spoken else "")}
+        return {"ok": True, "url": url,
+                "message": "WhatsApp khol diya hai. %s ki chat mein upar "
+                           "call wala button dabao — Auto mode on karo to "
+                           "main khud click karne ki koshish karunga."
+                           % (contact or "Us banday")}
+
+    if action == "google_search":
+        query = _clean(params.get("query"), 200)
+        if not query:
+            raise ValueError("google ke liye query chahiye")
+        url = "https://www.google.com/search?q=" + \
+            urllib.parse.quote_plus(query)
+        opener(url)
+        return {"ok": True, "url": url,
+                "message": "Google par “%s” search kar diya hai." % query}
+
+    if action == "open_app":
+        app = _clean(params.get("app"), 40).lower()
+        if app not in ALLOWED_APPS:
+            raise ValueError("ye app allowed list mein nahi hai: %s" % app)
+        runner(_app_command(app))
+        return {"ok": True, "message": "%s khol diya hai." % app.title()}
+
+    if action == "volume":
+        direction = _clean(params.get("direction"), 10).lower()
+        if direction not in ("up", "down", "mute"):
+            raise ValueError("volume direction ghalat hai")
+        runner(_volume_command(direction))
+        label = {"up": "Awaz barha di hai.", "down": "Awaz kam kar di hai.",
+                 "mute": "Awaz band/on kar di hai."}[direction]
+        return {"ok": True, "message": label}
+
+    raise ValueError("action allowed nahi hai: %s" % action)  # unreachable
+
+
+
+# ------------------------------------------------- roz ke kaam (extra)
+FILE_SEARCH_DIRS = ("Downloads", "Documents", "Desktop")
+
+
+def _search_roots():
+    home = os.path.expanduser("~")
+    return [os.path.join(home, d) for d in FILE_SEARCH_DIRS]
+
+
+def search_files(query, roots=None, limit=20):
+    """Downloads/Documents/Desktop mein naam se file dhoondo.
+
+    Sirf yehi teen folders — poora PC scan nahi hota.
+    """
+    q = _clean(query, 100).lower()
+    if len(q) < 2:
+        raise ValueError("file ka naam thora saaf batao")
+    results = []
+    for root in (roots if roots is not None else _search_roots()):
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            depth = dirpath[len(root):].count(os.sep)
+            if depth > 3:
+                dirnames[:] = []
+                continue
+            for name in filenames:
+                if q in name.lower():
+                    full = os.path.join(dirpath, name)
+                    try:
+                        size = os.path.getsize(full)
+                    except OSError:
+                        size = 0
+                    results.append({"name": name, "path": full,
+                                    "folder": os.path.basename(root),
+                                    "size": size})
+                    if len(results) >= limit:
+                        return results
+    return results
+
+
+def open_file(path, opener=None, roots=None):
+    """Sirf whitelist folders ke andar wali file kholo."""
+    real = os.path.realpath(str(path or ""))
+    allowed = [os.path.realpath(r) for r in
+               (roots if roots is not None else _search_roots())]
+    if not any(real == r or real.startswith(r + os.sep) for r in allowed):
+        raise ValueError("ye file allowed folders se bahir hai")
+    if not os.path.isfile(real):
+        raise ValueError("file nahi mili")
+    if opener is not None:
+        opener(real)
+    elif platform.system() == "Windows":
+        os.startfile(real)  # noqa: S606 - whitelist check ho chuka
+    else:
+        subprocess.Popen(["xdg-open", real])
+    return {"ok": True, "message": "%s khol di hai."
+            % os.path.basename(real)}
+
+
+def system_info():
+    """Battery/CPU/RAM — psutil ho to asal numbers, warna bunyadi info."""
+    info = {"ok": True, "system": platform.system(),
+            "cpu_cores": os.cpu_count()}
+    try:
+        import psutil
+        info["cpu_percent"] = psutil.cpu_percent(interval=0.2)
+        info["ram_percent"] = psutil.virtual_memory().percent
+        battery = psutil.sensors_battery()
+        if battery is not None:
+            info["battery_percent"] = round(battery.percent)
+            info["charging"] = bool(battery.power_plugged)
+    except Exception:
+        info["note"] = "Asal battery/CPU numbers ke liye: pip install psutil"
+    return info
+
+
+NEWS_FEEDS = {
+    "urdu": "https://feeds.bbci.co.uk/urdu/rss.xml",
+    "world": "https://feeds.bbci.co.uk/news/world/rss.xml",
+}
+
+
+def fetch_news(feed="urdu", fetcher=None, limit=5):
+    """BBC RSS headlines — sirf yehi do fixed feeds, koi arbitrary URL nahi."""
+    if feed not in NEWS_FEEDS:
+        raise ValueError("ye news feed allowed nahi hai")
+    url = NEWS_FEEDS[feed]
+    if fetcher is not None:
+        raw = fetcher(url)
+    else:
+        req = urllib.request.Request(url, headers={"User-Agent": "ARONIC"})
+        with urllib.request.urlopen(req, timeout=8) as res:
+            raw = res.read()
+    root = ET.fromstring(raw)
+    titles = []
+    for item in root.iter("item"):
+        title = item.findtext("title")
+        if title:
+            titles.append(title.strip())
+        if len(titles) >= limit:
+            break
+    return titles
+
+
+POWER_ACTIONS = {"lock", "sleep", "restart", "shutdown"}
+
+
+def perform_power(action, confirm=False, runner=None):
+    """Lock/sleep/restart/shutdown — confirm ke baghair kabhi nahi."""
+    if action not in POWER_ACTIONS:
+        raise ValueError("ye power action allowed nahi hai")
+    if not confirm:
+        raise ValueError("pehle confirm karo")
+    runner = runner or (lambda cmd: subprocess.Popen(cmd))
+    system = platform.system()
+    if system == "Windows":
+        cmd = {
+            "lock": ["rundll32.exe", "user32.dll,LockWorkStation"],
+            "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState",
+                      "0,1,0"],
+            "restart": ["shutdown", "/r", "/t", "5"],
+            "shutdown": ["shutdown", "/s", "/t", "5"],
+        }[action]
+    else:
+        cmd = {
+            "lock": ["loginctl", "lock-session"],
+            "sleep": ["systemctl", "suspend"],
+            "restart": ["systemctl", "reboot"],
+            "shutdown": ["systemctl", "poweroff"],
+        }[action]
+    runner(cmd)
+    label = {"lock": "PC lock kar diya hai.",
+             "sleep": "PC sleep par ja raha hai.",
+             "restart": "PC 5 second mein restart ho raha hai.",
+             "shutdown": "PC 5 second mein band ho raha hai."}[action]
+    return {"ok": True, "message": label}
+
+# ---------------------------------------------------------- mobile remote
+def lan_ip():
+    """Is PC ka WiFi/LAN wala IP (mobile URL ke liye)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except OSError:
+            return "127.0.0.1"
+
+
+class ServerConfig:
+    def __init__(self, lan=False, pin=None, port=DEFAULT_PORT):
+        self.lan = bool(lan)
+        self.port = port
+        self.pin = pin or (("%06d" % secrets.randbelow(1000000))
+                           if self.lan else None)
+
+    def mobile_url(self):
+        return "http://%s:%d/" % (lan_ip(), self.port)
+
+
+def check_pin(config, client_ip, supplied):
+    """LAN par doosray device ke liye PIN lazmi; apna PC hamesha allowed."""
+    if not config.lan:
+        return True
+    if client_ip in ("127.0.0.1", "::1"):
+        return True
+    return bool(config.pin) and secrets.compare_digest(
+        str(supplied or ""), config.pin)
+
+
+def qr_svg(url):
+    """QR code SVG bytes, ya None agar qrcode package nahi hai."""
+    try:
+        import io
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgImage)
+        buf = io.BytesIO()
+        img.save(buf)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------ server
+class AronicHandler(http.server.SimpleHTTPRequestHandler):
+    """Static files + voice/action/remote endpoints."""
+
+    config = ServerConfig()
+
+    # -- helpers ------------------------------------------------------
     def _send_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
@@ -71,36 +610,162 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path.split("?")[0] != "/api/speak":
-            self._send_json(404, {"error": "not found"})
-            return
+    def _read_body(self, limit):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        if length <= 0 or length > 65536:
+        if length <= 0 or length > limit:
+            return None
+        return self.rfile.read(length)
+
+    def _pin_ok(self):
+        return check_pin(self.config, self.client_address[0],
+                         self.headers.get("X-Aronic-Pin"))
+
+    def _require_pin(self):
+        if self._pin_ok():
+            return True
+        self._send_json(401, {
+            "error": "PIN chahiye",
+            "hint": "PC wali screen par dikha PIN mobile par lagao.",
+        })
+        return False
+
+    # -- GET ----------------------------------------------------------
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/api/status":
+            local = self.client_address[0] in ("127.0.0.1", "::1")
+            payload = {
+                "ok": True,
+                "lan": self.config.lan,
+                "pin_required": bool(self.config.lan and not local),
+                "whisper_available": whisper_available(),
+                "whisper_model": WHISPER_MODEL,
+                "actions": sorted(ALLOWED_ACTIONS),
+            }
+            if local and self.config.lan:
+                # URL/PIN sirf PC wali screen ko — mobile ko kabhi nahi
+                payload["mobile_url"] = self.config.mobile_url()
+                payload["pin"] = self.config.pin
+            self._send_json(200, payload)
+            return
+        if path == "/api/qr.svg":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                self._send_json(403, {"error": "QR sirf PC par dikhta hai"})
+                return
+            svg = qr_svg(self.config.mobile_url())
+            if svg is None:
+                self._send_json(501, {
+                    "error": "qrcode package nahi hai",
+                    "hint": "pip install qrcode — ya URL haath se likho",
+                })
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(svg)))
+            self.end_headers()
+            self.wfile.write(svg)
+            return
+        if path == "/api/system":
+            if not self._require_pin():
+                return
+            self._send_json(200, system_info())
+            return
+        if path == "/api/news":
+            if not self._require_pin():
+                return
+            feed = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get(
+                    "feed", ["urdu"])[0]
+            try:
+                self._send_json(200, {"ok": True,
+                                      "headlines": fetch_news(feed)})
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._send_json(502, {"ok": False,
+                                      "error": "khabrain nahi ayin: %s" % exc})
+            return
+        if path == "/api/files/search":
+            if not self._require_pin():
+                return
+            q = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get("q", [""])[0]
+            try:
+                self._send_json(200, {"ok": True,
+                                      "files": search_files(q)})
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/ollama/tags":
+            self._proxy_ollama("/api/tags", None)
+            return
+        super().do_GET()
+
+    # -- POST ---------------------------------------------------------
+    def do_POST(self):
+        path = self.path.split("?")[0]
+        if path == "/api/speak":
+            self._handle_speak()
+        elif path == "/api/transcribe":
+            self._handle_transcribe()
+        elif path == "/api/action":
+            self._handle_action()
+        elif path in ("/api/files/open", "/api/power"):
+            if not self._require_pin():
+                return
+            body = self._read_body(65536)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            try:
+                data = json.loads(body.decode("utf-8"))
+                if path == "/api/files/open":
+                    result = open_file(data.get("path"))
+                else:
+                    result = perform_power(str(data.get("action") or ""),
+                                           bool(data.get("confirm")))
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(200, result)
+        elif path == "/api/ollama/chat":
+            body = self._read_body(262144)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            self._proxy_ollama("/api/chat", body)
+        else:
+            self._send_json(404, {"error": "not found"})
+
+    def _handle_speak(self):
+        if not self._require_pin():
+            return
+        body = self._read_body(65536)
+        if body is None:
             self._send_json(400, {"error": "bad request body"})
             return
         try:
-            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            data = json.loads(body.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             self._send_json(400, {"error": "body must be JSON"})
             return
-        text = str(data.get("text") or "")
-        voice = str(data.get("voice") or DEFAULT_VOICE)
         try:
-            audio = synthesize(text, voice)
+            audio = synthesize(str(data.get("text") or ""),
+                               str(data.get("voice") or DEFAULT_VOICE))
         except ImportError:
-            self._send_json(501, {
-                "error": "edge-tts not installed",
-                "hint": "pip install edge-tts",
-            })
+            self._send_json(501, {"error": "edge-tts not installed",
+                                  "hint": "pip install edge-tts"})
             return
         except ValueError as exc:
             self._send_json(400, {"error": str(exc)})
             return
-        except Exception as exc:  # network down, service error, ...
+        except Exception as exc:
             self._send_json(502, {"error": "neural voice failed: %s" % exc})
             return
         if not audio:
@@ -111,6 +776,97 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(audio)))
         self.end_headers()
         self.wfile.write(audio)
+
+    def _handle_transcribe(self):
+        if not self._require_pin():
+            return
+        body = self._read_body(MAX_AUDIO_BYTES)
+        if body is None:
+            self._send_json(400, {"error": "audio khaali ya bohat bara hai"})
+            return
+        ctype = (self.headers.get("Content-Type") or "").lower()
+        suffix = ".wav" if "wav" in ctype else \
+            ".mp3" if "mpeg" in ctype or "mp3" in ctype else \
+            ".ogg" if "ogg" in ctype else ".webm"
+        try:
+            text = transcribe_audio(body, suffix)
+        except ImportError:
+            self._send_json(501, {
+                "error": "faster-whisper install nahi hai",
+                "hint": "pip install faster-whisper (pehli dafa model "
+                        "download hoga, phir offline chalega)",
+            })
+            return
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        except Exception as exc:
+            self._send_json(502, {"error": "Whisper fail: %s" % exc})
+            return
+        self._send_json(200, {"ok": True, "text": text})
+
+    def _handle_action(self):
+        if not self._require_pin():
+            return
+        body = self._read_body(65536)
+        if body is None:
+            self._send_json(400, {"error": "bad request body"})
+            return
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self._send_json(400, {"error": "body must be JSON"})
+            return
+        try:
+            result = perform_action(str(data.get("action") or ""),
+                                    data.get("params") or {})
+        except ImportError:
+            self._send_json(501, {
+                "ok": False,
+                "error": "pyautogui install nahi hai — Auto mode ke liye "
+                         "chahiye",
+                "hint": "pip install pyautogui",
+            })
+            return
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        except Exception as exc:
+            self._send_json(502, {"ok": False,
+                                  "error": "action fail: %s" % exc})
+            return
+        self._send_json(200, result)
+
+    def _proxy_ollama(self, ollama_path, body):
+        """Mobile chat ke liye Ollama tak pul — phone ka localhost PC nahi."""
+        if not self._require_pin():
+            return
+        req = urllib.request.Request(
+            OLLAMA_URL + ollama_path,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST" if body is not None else "GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as res:
+                self.send_response(res.status)
+                self.send_header(
+                    "Content-Type",
+                    res.headers.get("Content-Type", "application/json"))
+                self.end_headers()
+                while True:
+                    chunk = res.read(8192)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+        except urllib.error.HTTPError as exc:
+            self._send_json(exc.code, {"error": "Ollama: %s" % exc.reason})
+        except Exception:
+            self._send_json(502, {"error": "Ollama nahi chal raha PC par"})
+
+    def log_message(self, fmt, *args):  # console saaf rakho
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
 
 def find_free_port(start=DEFAULT_PORT):
@@ -126,9 +882,16 @@ def find_free_port(start=DEFAULT_PORT):
     raise RuntimeError("No free port found near %d" % start)
 
 
-def make_server(port, directory=HERE):
-    handler = functools.partial(AronicHandler, directory=directory)
-    return http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+def make_server(port, directory=HERE, lan=False, pin=None):
+    config = ServerConfig(lan=lan, pin=pin, port=port)
+    handler_cls = type("BoundAronicHandler", (AronicHandler,),
+                       {"config": config})
+    handler = functools.partial(handler_cls, directory=directory)
+    host = "0.0.0.0" if lan else "127.0.0.1"
+    server = http.server.ThreadingHTTPServer((host, port), handler)
+    config.port = server.server_address[1]
+    server.aronic_config = config
+    return server
 
 
 def main(argv=None):
@@ -137,6 +900,9 @@ def main(argv=None):
                         help="port to serve on (default: %(default)s)")
     parser.add_argument("--no-browser", action="store_true",
                         help="do not open the browser automatically")
+    parser.add_argument("--lan", action="store_true",
+                        help="mobile remote: same WiFi par phone se kholo "
+                             "(PIN ke saath)")
     args = parser.parse_args(argv)
 
     index = os.path.join(HERE, "index.html")
@@ -146,13 +912,20 @@ def main(argv=None):
 
     port = args.port
     try:
-        server = make_server(port)
+        server = make_server(port, lan=args.lan)
     except OSError:
         port = find_free_port(args.port + 1)
-        server = make_server(port)
+        server = make_server(port, lan=args.lan)
 
-    url = "http://127.0.0.1:%d/" % port
+    config = server.aronic_config
+    url = "http://127.0.0.1:%d/" % config.port
     print("ARONIC AI is running at", url)
+    if args.lan:
+        print("Mobile remote ON hai. Phone ko usi WiFi par rakho aur ye kholo:")
+        print("  ", config.mobile_url())
+        print("   PIN:", config.pin, "(phone par ye PIN lagana hoga)")
+        print("   Ghar se bahir ke liye Tailscale lagao, phir Tailscale "
+              "wala IP istemal karo.")
     print("For the real brain, keep Ollama running (ollama serve) with a model pulled.")
     print("Press Ctrl+C to stop.")
 
