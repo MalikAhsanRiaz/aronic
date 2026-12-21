@@ -596,7 +596,7 @@ def _first_youtube_video(query, fetcher=None):
         else:
             req = urllib.request.Request(
                 url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=6) as res:
+            with urllib.request.urlopen(req, timeout=3) as res:
                 html = res.read().decode("utf-8", "ignore")
         m = re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
         if m:
@@ -652,7 +652,7 @@ def _pyautogui():
             pass
     import pyautogui  # ImportError -> 501, hint ke saath
     pyautogui.FAILSAFE = True  # mouse corner mein le jao to ruk jayega
-    pyautogui.PAUSE = 0.12
+    pyautogui.PAUSE = 0.03
     return pyautogui
 
 
@@ -773,7 +773,7 @@ def _paste_visible(gui, text, sleeper):
     if not _clipboard_set(text, gui):
         return False
     gui.hotkey("ctrl", "v")
-    sleeper(0.35)
+    sleeper(0.15)
     return True
 
 
@@ -783,9 +783,9 @@ def _field_text(gui, sleeper):
     if before is None:
         return None
     gui.hotkey("ctrl", "a")
-    sleeper(0.15)
+    sleeper(0.06)
     gui.hotkey("ctrl", "c")
-    sleeper(0.2)
+    sleeper(0.08)
     text = _clipboard_get(gui)
     gui.press("end")  # selection khatam, cursor aakhir par
     if before is not None:
@@ -803,7 +803,7 @@ def _type_and_verify(gui, text, sleeper, steps, what="text",
     """
     expected = (existing + text) if existing else text
     _type_visible(gui, text)
-    sleeper(0.3)
+    sleeper(0.12)
     got = _field_text(gui, sleeper)
     if got is None:
         _log_step(steps, "%s type kar diya (focus check mumkin nahi "
@@ -817,9 +817,9 @@ def _type_and_verify(gui, text, sleeper, steps, what="text",
                 "try kar raha hon." % (what, (got or "")[:60]))
     # Khana saaf karke paste karo (purana draft tha to wo bhi wapis)
     gui.hotkey("ctrl", "a")
-    sleeper(0.15)
+    sleeper(0.06)
     gui.press("backspace")
-    sleeper(0.2)
+    sleeper(0.08)
     if _paste_visible(gui, expected, sleeper):
         got = _field_text(gui, sleeper)
         if got is not None and got.strip() == expected.strip():
@@ -836,7 +836,7 @@ def _click_visible(gui, x, y):
     """Mouse insaan ki tarah ahista wahan le ja kar click karo —
     Malik ko cursor chalta hua dikhe, achanak teleport na ho."""
     try:
-        gui.moveTo(int(x), int(y), duration=0.45)
+        gui.moveTo(int(x), int(y), duration=0.18)
     except Exception:
         pass
     gui.click(int(x), int(y))
@@ -996,7 +996,7 @@ def _minimize_aronic(gui, sleeper, target_parts=()):
                 hwnd = _window_hwnd(window)
                 if hwnd:
                     ctypes.windll.user32.ShowWindow(hwnd, 6)
-            sleeper(0.4)
+            sleeper(0.15)
             _visual_log("ARONIC window peeche kar di.")
             return True
     except Exception as exc:
@@ -1017,7 +1017,7 @@ def _is_foreground(window):
     return bool(active) if isinstance(active, bool) else None
 
 
-def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12,
+def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=8,
                         required=False):
     """App ki window dhoondo, saamne lao, bari (maximize) karo.
 
@@ -1032,20 +1032,20 @@ def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12,
     """
     parts = [p.lower() for p in title_parts if p]
     _minimize_aronic(gui, sleeper, parts)
-    for _attempt in range(max(1, int(wait_s / 0.7))):
+    for _attempt in range(max(1, int(wait_s / 0.35))):
         window = _find_window(parts, gui)
         if window is not None:
             try:
                 if getattr(window, "isMinimized", False):
                     window.restore()
-                    sleeper(0.4)
+                    sleeper(0.15)
                 window.activate()
-                sleeper(0.5)
+                sleeper(0.2)
                 try:
                     window.maximize()
                 except Exception:
                     pass
-                sleeper(0.5)
+                sleeper(0.2)
                 if _is_foreground(window) is False:
                     # Saamne nahi ayi — ctypes se zor laga kar dekho,
                     # phir bhi na aye to agli koshish, type nahi
@@ -1053,12 +1053,12 @@ def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12,
                         if platform.system() == "Windows" else None
                     if win is not None:
                         win.restore(); win.activate(); win.maximize()
-                        sleeper(0.5)
+                        sleeper(0.2)
                         window = win
                     if _is_foreground(window) is False:
                         _visual_log("Window saamne nahi ayi: %r" %
                                     getattr(window, "title", ""))
-                        sleeper(0.7)
+                        sleeper(0.35)
                         continue
                 rect = _window_rect(window)
                 _log_step(steps, "Window saamne la kar bari kar di.")
@@ -1072,14 +1072,14 @@ def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12,
                     if win is not None:
                         try:
                             win.restore(); win.activate(); win.maximize()
-                            sleeper(0.5)
+                            sleeper(0.2)
                             if _is_foreground(win) is not False:
                                 _log_step(steps, "Window saamne la kar "
                                                  "bari kar di.")
                                 return win
                         except Exception:
                             pass
-        sleeper(0.7)
+        sleeper(0.35)
     if required:
         _screenshot_on_failure(gui, steps)
         raise VisualActionError(
@@ -1330,7 +1330,7 @@ def _windows_start_apps():
         out = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              "Get-StartApps | ConvertTo-Json -Compress"],
-            capture_output=True, text=True, timeout=10)
+            capture_output=True, text=True, timeout=4)
         data = json.loads(out.stdout or "[]")
         if isinstance(data, dict):
             data = [data]
@@ -1468,7 +1468,7 @@ def launch_installed_app(name, apps=None, opener=None, runner=None):
     return app
 
 
-def _type_visible(gui, text, interval=0.045):
+def _type_visible(gui, text, interval=0.02):
     """Aankhon ke saamne ahista type karo taake Malik dekh sakay."""
     text = str(text or "")
     if not text:
@@ -1517,17 +1517,17 @@ def _focus_search_and_type(gui, text, sleeper, steps, positions,
     for label, target in attempts:
         try:
             gui.press("escape")
-            sleeper(0.3)
+            sleeper(0.1)
             if isinstance(target, tuple) and len(target) == 2 and \
                     all(isinstance(v, (int, float)) for v in target):
                 _click_visible(gui, target[0], target[1])
             else:
                 gui.hotkey(*target)
-            sleeper(0.6)
+            sleeper(0.3)
             gui.hotkey("ctrl", "a")
-            sleeper(0.15)
+            sleeper(0.06)
             gui.press("backspace")
-            sleeper(0.2)
+            sleeper(0.08)
             _type_and_verify(gui, text, sleeper, steps,
                              what="%s search" % what)
             _visual_log("Search focus ho gaya (%s)." % label)
@@ -1595,7 +1595,7 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
     steps = steps if steps is not None else []
     window = _bring_window_front(["whatsapp"], gui, sleeper, steps,
                                  required=True)
-    sleeper(1.5)  # app load / chat list anay do
+    sleeper(0.9)  # app load / chat list anay do
     rect = _window_rect(window) or (0, 0) + gui.size()
     left, top, right, bottom = rect
     width, height = right - left, bottom - top
@@ -1606,7 +1606,7 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
             gui, contact, sleeper, steps, positions,
             shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam",
             shortcuts_first=True)
-        sleeper(1.8)  # natayej anay do
+        sleeper(1.1)  # natayej anay do
         ocr = _ocr_screen_text(gui)
         if ocr:
             _visual_log("Screen par parha: " + ocr.replace("\n", " ")[:200])
@@ -1764,6 +1764,9 @@ def _chrome_user_data_dir():
                         "google-chrome")
 
 
+_profile_scan_cache = {"at": 0, "profiles": []}
+
+
 def scan_chrome_profiles(user_data_dir=None):
     """Browser profiles ke sirf NAAM parho — password kabhi nahi.
 
@@ -1774,6 +1777,10 @@ def scan_chrome_profiles(user_data_dir=None):
     profile picker khol deta tha.
     """
     base = user_data_dir or _chrome_user_data_dir()
+    import time
+    if user_data_dir is None and _profile_scan_cache["profiles"] and \
+            time.time() - _profile_scan_cache["at"] < 120:
+        return [dict(x) for x in _profile_scan_cache["profiles"]]
     found = {}
     try:
         with open(os.path.join(base, "Local State"),
@@ -1808,7 +1815,18 @@ def scan_chrome_profiles(user_data_dir=None):
             prof["name"] = "%s (%s)" % (prof["name"], prof["id"])
     _visual_log("Profiles mile: %s" %
                 [(x["id"], x["name"]) for x in profiles])
+    if user_data_dir is None:
+        _profile_scan_cache.update(
+            at=time.time(), profiles=[dict(x) for x in profiles])
     return profiles
+
+
+def _default_profile(profiles):
+    """Default account: 'Default' folder, warna pehla profile."""
+    for prof in profiles or []:
+        if prof.get("id") == "Default":
+            return prof
+    return profiles[0] if profiles else None
 
 
 def _chrome_exe():
@@ -1850,24 +1868,14 @@ def _launch_browser_profile(profile_id, profiles=None, runner=None,
 
 
 def _browser_profile_choice(params, profiles):
-    """Kai profiles hon aur chuna hua na ho/ghalat ho to pehle poochho.
+    """Profile choice ab launch kabhi nahi rokti.
 
-    Ye server wala pakka check hai: page kisi wajah se na poochh
-    sakay tab bhi Chrome picker nahi khulega — pehle Malik chunay ga.
-    Ek hi profile ho to sawal nahi, wahi khulega.
+    Page pehle poochhta hai (jawab na aye to 10 second baad default
+    account). Server tak baghair chune aye to bhi default account
+    se khulega — pehle needs_choice wapis jata tha aur ask
+    fail/timeout ho jaye to YouTube/site kuch khulta hi nahi tha.
     """
-    known = profiles if profiles is not None else scan_chrome_profiles()
-    if len(known) < 2:
-        return None
-    chosen = str((params or {}).get("profile") or "")
-    if any(x["id"] == chosen for x in known):
-        return None
-    return {"ok": True, "needs_choice": True,
-            "choice_kind": "profile",
-            "choices": [x["name"] for x in known],
-            "choice_ids": [x["id"] for x in known],
-            "message": "Malik, laptop par %d account/profile mile "
-                       "hain. Konsa istemal karun?" % len(known)}
+    return None
 
 
 # Site search: sirf yehi sites, har ek ka search khana kahan hota hai.
@@ -1913,31 +1921,31 @@ VISUAL_SITES = {
 
 
 def _visual_browser(gui, sleeper, runner=None, opener=None,
-                    profile=None, profiles=None, steps=None, url=None):
-    """Browser saamne kholo — profile seedha, picker kabhi nahi.
+                    profile=None, profiles=None, steps=None, url=None,
+                    require_window=True):
+    """Browser saamne kholo — foran, picker kabhi nahi, rukna kabhi nahi.
 
-    Kai profiles hon aur chuna hua na ho/ghalat ho to browser kholta
-    hi nahi, saaf error deta hai — pehle baghair profile ke Chrome
-    khul jata tha aur wahi picker aa jata tha jis se bachna tha.
-    Window wapis milti hai taake click uske rect ke hisaab se hon.
+    Chuna hua profile ho to wahi; na ho/ghalat ho to default
+    account se seedha URL khul jata hai aur step mein bata bhi
+    deta hai. Window saamne na aye aur require_window False ho
+    (sirf kholna hai, type nahi karna) to bhi kamyabi hai —
+    browser to khul gaya. Window wapis milti hai (rect ke liye)
+    ya False.
     """
     steps = steps if steps is not None else []
     known = profiles if profiles is not None else scan_chrome_profiles()
     chosen = profile
     if not any(x["id"] == chosen for x in known):
-        if len(known) > 1:
-            raise VisualActionError(
-                "Malik, laptop par %d account/profile hain aur chuna "
-                "hua koi nahi, is liye browser nahi khola — pehle "
-                "batao konsa account istemal karun." % len(known),
-                steps)
-        chosen = known[0]["id"] if known else None
+        fallback = _default_profile(known)
+        chosen = fallback["id"] if fallback else None
+        if fallback and len(known) > 1:
+            _log_step(steps, "Account ka jawab nahi aya Malik, "
+                             "default account (%s) se khol raha hon."
+                             % fallback["name"])
     if chosen:
         _launch_browser_profile(chosen, profiles=known,
                                 runner=runner, url=url)
     elif url:
-        # Koi profile mila hi nahi (Chrome naya hai) — phir bhi
-        # chrome.exe seedha URL ke saath, shortcut se khaali nahi
         (runner or (lambda c: subprocess.Popen(c)))(
             [_chrome_exe(), "--no-first-run",
              "--no-default-browser-check", url])
@@ -1948,7 +1956,8 @@ def _visual_browser(gui, sleeper, runner=None, opener=None,
             (runner or (lambda c: subprocess.Popen(c)))(
                 _app_command("chrome"))
     return _bring_window_front(["chrome", "google chrome"], gui,
-                               sleeper, steps, required=True)
+                               sleeper, steps,
+                               required=require_window)
 
 
 def _visual_goto(gui, sleeper, steps, domain):
@@ -1956,12 +1965,12 @@ def _visual_goto(gui, sleeper, steps, domain):
     _bring_window_front(["chrome", "google chrome"], gui, sleeper, steps,
                         wait_s=4, required=True)
     gui.hotkey("ctrl", "l")
-    sleeper(0.5)
+    sleeper(0.25)
     gui.hotkey("ctrl", "a")
     sleeper(0.15)
     _type_and_verify(gui, domain, sleeper, steps, what="site ka naam")
     gui.press("enter")
-    sleeper(3.0)
+    sleeper(1.2)
     _log_step(steps, "%s khol di hai." % domain)
 
 
@@ -1982,11 +1991,12 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
     steps = []
     window = _visual_browser(gui, sleeper, runner, opener, profile,
                              profiles, steps,
-                             url="https://" + info["domain"])
-    sleeper(2.5)  # site load honay do
+                             url="https://" + info["domain"],
+                             require_window=bool(query))
+    sleeper(0.7)  # site load honay do
     _log_step(steps, "%s khol di hai." % info["domain"])
     if not query:
-        return steps
+        return steps  # sirf kholna tha — ho gaya
     rect = _window_rect(window) or (0, 0) + gui.size()
     left, top, right, bottom = rect
     width, height = right - left, bottom - top
@@ -1996,9 +2006,9 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
                           top + int(height * y) if y < 2 else top + int(y)))
     _focus_search_and_type(gui, query, sleeper, steps, positions,
                            shortcuts=info["search_keys"], what="search")
-    sleeper(0.6)
+    sleeper(0.25)
     gui.press("enter")
-    sleeper(2.5)
+    sleeper(1.0)
     _log_step(steps, "“%s” search kar diya hai." % query)
     if choice_id and re.fullmatch(r"[A-Za-z0-9_-]{11}", choice_id):
         # Malik ne jo video chuni thi wahi kholo — natayej ki list
@@ -2012,7 +2022,7 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
         idx = max(0, min(int(choice_index or 0), len(results) - 1))
         x, y = results[idx]
         _click_visible(gui, left + width * x, top + height * y)
-        sleeper(1.5)
+        sleeper(0.4)
         _log_step(steps, "Pehla natija khol diya hai, saamne dekho.")
     return steps
 
@@ -2052,6 +2062,34 @@ def _visual_settings(topic, gui, sleeper, opener=None):
         _log_step(steps, "Settings mein “%s” search kar diya hai." % topic)
     else:
         _log_step(steps, "Settings khol di hai.")
+    return steps
+
+
+def _open_url_fast(url, profile=None, profiles=None, runner=None,
+                   opener=None, steps=None):
+    """URL foran kholo — chuna/default profile, warna default browser.
+
+    Visual rasta ruk jaye (window focus na mile waghera) to ye
+    fallback hai: site har haal mein khulegi, khamosh rukna nahi.
+    """
+    steps = steps if steps is not None else []
+    known = profiles if profiles is not None else scan_chrome_profiles()
+    chosen = profile if any(x["id"] == profile for x in known) else None
+    if chosen is None:
+        fallback = _default_profile(known)
+        chosen = fallback["id"] if fallback else None
+    try:
+        if chosen:
+            _launch_browser_profile(chosen, profiles=known,
+                                    runner=runner, url=url)
+        elif runner is not None:
+            runner([_chrome_exe(), "--no-first-run",
+                    "--no-default-browser-check", url])
+        else:
+            (opener or webbrowser.open)(url)
+    except Exception:
+        (opener or webbrowser.open)(url)
+    _log_step(steps, "Seedha khol diya hai, saamne dekho.")
     return steps
 
 
@@ -2116,13 +2154,28 @@ def perform_action(action, params=None, opener=None, runner=None,
                                    "hain. Konsa chalun?" % query}
         vgui = visual_gui()
         if vgui is not None:
-            steps = _visual_youtube(
-                query, vgui, sleeper, runner, opener,
-                params.get("profile"), profiles,
-                int(params.get("choice_index") or 0),
-                choice_id=choice_id)
-            return {"ok": True, "visual": True, "steps": steps,
-                    "message": steps[-1]}
+            try:
+                steps = _visual_youtube(
+                    query, vgui, sleeper, runner, opener,
+                    params.get("profile"), profiles,
+                    int(params.get("choice_index") or 0),
+                    choice_id=choice_id)
+                return {"ok": True, "visual": True, "steps": steps,
+                        "message": steps[-1]}
+            except VisualActionError as exc:
+                # Window focus na mile to bhi video/site khulegi —
+                # pehle pura action ruk jata tha, kuch khulta hi nahi tha
+                url = ("https://www.youtube.com/watch?v=%s&autoplay=1"
+                       % choice_id) if choice_id else \
+                    "https://www.youtube.com/results?search_query=" + \
+                    urllib.parse.quote_plus(query) if query else \
+                    "https://www.youtube.com"
+                steps = _open_url_fast(url, params.get("profile"),
+                                       profiles, runner, opener,
+                                       list(exc.steps))
+                return {"ok": True, "visual": True, "fallback": True,
+                        "steps": steps, "url": url,
+                        "message": "Video khol di hai Malik, saamne dekho."}
         # Visual mumkin na ho (pyautogui nahi) to purana rasta, sach ke saath
         if not query:
             opener("https://www.youtube.com")
@@ -2233,13 +2286,32 @@ def perform_action(action, params=None, opener=None, runner=None,
             raise ValueError("ye site allowed nahi hai: %s" % site)
         vgui = visual_gui()
         if vgui is not None:
-            steps = _visual_site_search(
-                site, query, vgui, sleeper, runner, opener,
-                params.get("profile"), profiles,
-                int(params.get("choice_index") or 0),
-                click_result=bool(params.get("click_result", True)))
-            return {"ok": True, "visual": True, "steps": steps,
-                    "message": steps[-1]}
+            try:
+                steps = _visual_site_search(
+                    site, query, vgui, sleeper, runner, opener,
+                    params.get("profile"), profiles,
+                    int(params.get("choice_index") or 0),
+                    click_result=bool(params.get("click_result", True)))
+                return {"ok": True, "visual": True, "steps": steps,
+                        "message": steps[-1]}
+            except VisualActionError as exc:
+                domain = VISUAL_SITES[site]["domain"]
+                url = "https://" + domain
+                if query and site == "youtube":
+                    url += "/results?search_query=" + \
+                        urllib.parse.quote_plus(query)
+                elif query and site == "google":
+                    url += "/search?q=" + urllib.parse.quote_plus(query)
+                elif query and site == "facebook":
+                    url += "/search/top/?q=" + \
+                        urllib.parse.quote_plus(query)
+                steps = _open_url_fast(url, params.get("profile"),
+                                       profiles, runner, opener,
+                                       list(exc.steps))
+                return {"ok": True, "visual": True, "fallback": True,
+                        "steps": steps, "url": url,
+                        "message": "%s khol di hai Malik, saamne dekho."
+                                   % VISUAL_SITES[site]["label"]}
         url = "https://" + VISUAL_SITES[site]["domain"]
         opener(url)
         return {"ok": True, "url": url,
@@ -2256,8 +2328,9 @@ def perform_action(action, params=None, opener=None, runner=None,
                 vgui, sleeper, runner, opener,
                 params.get("profile"), profiles, steps,
                 url="https://mail.google.com"
-                if action == "open_mail" else "https://www.google.com")
-            sleeper(2.0)
+                if action == "open_mail" else "https://www.google.com",
+                require_window=False)
+            sleeper(0.8)
             label = "Mail" if action == "open_mail" else "Search"
             _log_step(steps, label + " saamne khol diya hai.")
             return {"ok": True, "visual": True, "steps": steps,
@@ -2272,10 +2345,22 @@ def perform_action(action, params=None, opener=None, runner=None,
             raise ValueError("search ke liye lafz chahiye")
         vgui = visual_gui()
         if vgui is not None:
-            steps = _visual_search(query, vgui, sleeper, runner, opener,
-                                   params.get("profile"), profiles)
-            return {"ok": True, "visual": True, "steps": steps,
-                    "message": steps[-1]}
+            try:
+                steps = _visual_search(query, vgui, sleeper, runner,
+                                       opener, params.get("profile"),
+                                       profiles)
+                return {"ok": True, "visual": True, "steps": steps,
+                        "message": steps[-1]}
+            except VisualActionError as exc:
+                url = ("https://www.google.com/search?q=" +
+                       urllib.parse.quote_plus(query))
+                steps = _open_url_fast(url, params.get("profile"),
+                                       profiles, runner, opener,
+                                       list(exc.steps))
+                return {"ok": True, "visual": True, "fallback": True,
+                        "steps": steps, "url": url,
+                        "message": "“%s” search kar diya hai, saamne "
+                                   "dekho." % query}
         url = ("https://www.google.com/search?q=" +
                urllib.parse.quote_plus(query))
         opener(url)
@@ -2307,11 +2392,13 @@ def perform_action(action, params=None, opener=None, runner=None,
             vgui = visual_gui()
             if vgui is not None:
                 _visual_browser(vgui, sleeper, runner, opener,
-                                params.get("profile"), profiles, steps)
+                                params.get("profile"), profiles, steps,
+                                require_window=False)
                 _log_step(steps, "Browser saamne khol diya hai.")
-            elif params.get("profile"):
-                _launch_browser_profile(params["profile"],
-                                        profiles=profiles, runner=runner)
+            elif True:
+                _open_url_fast("https://www.google.com",
+                               params.get("profile"), profiles,
+                               runner, opener, steps)
             else:
                 (runner or (lambda c: subprocess.Popen(c)))(
                     _app_command("chrome"))
@@ -2641,6 +2728,33 @@ def _host_allowed(host_header, lan):
         return False
 
 
+def _origin_allowed(origin, host_header, client_ip):
+    """Origin check — CSRF band, lekin apni app kabhi na rukay.
+
+    Desktop WebView kabhi Origin: null bhejta hai aur page
+    localhost par ho to fetch 127.0.0.1 se bhi aa sakta hai —
+    pehle ye dono 403 ho jate thay aur koi action chalta hi
+    nahi tha. Asal website (https://...) ka Origin ab bhi band
+    hai, chahe client loopback hi kyun na ho.
+    """
+    origin = (origin or "").strip().lower()
+    if not origin:
+        return True
+    host = (host_header or "").strip().lower()
+    if origin in ("null", "file://"):
+        return client_ip in ("127.0.0.1", "::1")
+    netloc = urllib.parse.urlparse(origin).netloc.lower()
+    if netloc == host:
+        return True
+    def loopback(value):
+        name = value.rsplit(":", 1)[0] if ":" in value else value
+        return name in ("localhost", "127.0.0.1", "[::1]", "::1")
+    def port(value):
+        return value.rsplit(":", 1)[1] if ":" in value else ""
+    return loopback(netloc) and loopback(host) and \
+        port(netloc) == port(host)
+
+
 class AronicHandler(http.server.SimpleHTTPRequestHandler):
     """Static files + voice/action/remote endpoints."""
 
@@ -2671,11 +2785,11 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(403, {"error": "host allowed nahi hai"})
             return False
         origin = self.headers.get("Origin")
-        if origin:
-            netloc = urllib.parse.urlparse(origin).netloc.lower()
-            if netloc != (self.headers.get("Host") or "").lower():
-                self._send_json(403, {"error": "origin allowed nahi hai"})
-                return False
+        if origin and not _origin_allowed(
+                origin, self.headers.get("Host"),
+                self.client_address[0]):
+            self._send_json(403, {"error": "origin allowed nahi hai"})
+            return False
         return True
 
     def _pin_ok(self):
@@ -3073,6 +3187,21 @@ class _AronicHTTPServer(http.server.ThreadingHTTPServer):
         super().server_bind()
 
 
+def warm_caches_async():
+    """App/profile scan peeche pehle se garam rakho — pehla hukm
+    PowerShell scan (kai second) par na rukay."""
+    def warm():
+        try:
+            scan_installed_apps()
+        except Exception:
+            pass
+        try:
+            scan_chrome_profiles()
+        except Exception:
+            pass
+    threading.Thread(target=warm, daemon=True).start()
+
+
 def make_server(port, directory=HERE, lan=False, pin=None):
     config = ServerConfig(lan=lan, pin=pin, port=port)
     handler_cls = type("BoundAronicHandler", (AronicHandler,),
@@ -3120,6 +3249,7 @@ def main(argv=None):
     print("For the real brain, keep Ollama running (ollama serve) with a model pulled.")
     print("Press Ctrl+C to stop.")
     preload_ollama_async()  # local model garam rakho, pehla jawab fori
+    warm_caches_async()  # app/profile scan bhi pehle se tayyar
 
     if not args.no_browser:
         threading.Timer(0.6, webbrowser.open, args=(url,)).start()

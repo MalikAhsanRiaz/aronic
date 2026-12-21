@@ -991,26 +991,32 @@ class VisualDesktopTests(unittest.TestCase):
             self.assertIn(marker, html)
 
     def test_profile_choice_before_launch_no_picker(self):
-        # Kai profiles, chuna hua nahi: pehle poochho, browser na kholo
+        # Regression fix: page pehle poochhta hai (10s timeout ->
+        # default), lekin server tak baghair choice aye to bhi
+        # default account se foran khulta hai — pehle needs_choice
+        # par atka rehta tha aur kuch khulta hi nahi tha
         profiles = [{"id": "Default", "name": "Malik Personal"},
                     {"id": "Profile 1", "name": "Malik Kaam"}]
         ran = []
         r = aronic.perform_action(
             "youtube_home", {}, gui=FakeGui(), runner=ran.append,
             sleeper=lambda s: None, profiles=profiles)
-        self.assertTrue(r["needs_choice"])
-        self.assertEqual(r["choice_kind"], "profile")
-        self.assertEqual(r["choice_ids"], ["Default", "Profile 1"])
-        self.assertEqual(ran, [])  # picker/Chrome abhi nahi khula
-        # Ghalat saved profile par bhi poochho
+        self.assertTrue(r["visual"])
+        self.assertIn("--profile-directory=Default", ran[0])
+        self.assertIn("https://youtube.com", ran[0])
+        self.assertTrue(any("default account" in step
+                            for step in r["steps"]))
+        # Ghalat saved profile par bhi default se khulta hai, rukta nahi
+        ran.clear()
         r2 = aronic.perform_action(
             "site_search", {"site": "youtube", "query": "gana",
                             "profile": "Profile 99"},
             gui=FakeGui(), runner=ran.append,
             sleeper=lambda s: None, profiles=profiles)
-        self.assertTrue(r2["needs_choice"])
-        self.assertEqual(ran, [])
+        self.assertTrue(r2["visual"])
+        self.assertIn("--profile-directory=Default", ran[0])
         # Chuna hua profile: seedha URL ke saath, picker bypass
+        ran.clear()
         gui = FakeGui()
         r3 = aronic.perform_action(
             "youtube_home", {"profile": "Profile 1"}, gui=gui,
@@ -1150,24 +1156,84 @@ class VisualDesktopTests(unittest.TestCase):
         self.assertEqual(gui.fields.get("search"), "Ali Raza")
 
     def test_profile_picker_never_launched_without_choice(self):
-        # Kai profiles, chuna hua nahi: browser khulta hi nahi
+        # Baghair choice ke bhi picker nahi khulta — default account
+        # seedha URL ke saath khulta hai (rukna regression tha)
         profiles = [{"id": "Default", "name": "Personal"},
                     {"id": "Profile 1", "name": "Kaam"}]
         ran = []
-        with self.assertRaises(aronic.VisualActionError):
-            aronic._visual_browser(FakeGui(), lambda s: None,
-                                   runner=ran.append,
-                                   profiles=profiles,
-                                   url="https://youtube.com")
-        self.assertEqual(ran, [])
-        # "google chrome" naam par bhi profile sawal pehle
+        aronic._visual_browser(FakeGui(), lambda s: None,
+                               runner=ran.append,
+                               profiles=profiles,
+                               url="https://youtube.com")
+        self.assertIn("--profile-directory=Default", ran[0])
+        self.assertIn("--no-first-run", ran[0])
+        # "google chrome" naam par bhi foran khulta hai
+        ran.clear()
         r = aronic.perform_action(
             "open_app", {"app": "google chrome"}, gui=FakeGui(),
             runner=ran.append, sleeper=lambda s: None,
             profiles=profiles)
-        self.assertTrue(r["needs_choice"])
-        self.assertEqual(r["choice_kind"], "profile")
-        self.assertEqual(ran, [])
+        self.assertTrue(r["ok"])
+        self.assertTrue(ran)
+
+    def test_window_focus_fail_still_opens_youtube(self):
+        # Window saamne na aye to bhi site khulegi (direct URL
+        # fallback) — pehle pura action abort ho jata tha
+        class NoWindowGui(FakeGui):
+            def getAllWindows(self):
+                return []
+        ran = []
+        r = aronic.perform_action(
+            "youtube_search", {"query": "atif aslam"},
+            gui=NoWindowGui(), runner=ran.append,
+            sleeper=lambda s: None, profiles=[],
+            opener=lambda u: None)
+        self.assertTrue(r["ok"])
+        self.assertTrue(any("youtube.com" in str(c) for c in ran))
+
+    def test_origin_check_never_blocks_own_app(self):
+        # Desktop WebView ka Origin: null aur localhost<->127.0.0.1
+        # local action na rokay; asal website ka origin band rahe
+        self.assertTrue(aronic._origin_allowed(
+            "null", "127.0.0.1:8765", "127.0.0.1"))
+        self.assertTrue(aronic._origin_allowed(
+            "http://localhost:8765", "127.0.0.1:8765", "127.0.0.1"))
+        self.assertTrue(aronic._origin_allowed(
+            "http://127.0.0.1:8765", "127.0.0.1:8765", "127.0.0.1"))
+        self.assertFalse(aronic._origin_allowed(
+            "https://evil.example", "127.0.0.1:8765", "127.0.0.1"))
+        self.assertFalse(aronic._origin_allowed(
+            "null", "127.0.0.1:8765", "192.168.1.50"))
+
+    def test_choice_timeout_and_instant_ack_in_page(self):
+        html = read_index()
+        for marker in ("CHOICE_TIMEOUT_MS = 10000",
+                       "Jawab nahi aya Malik, default",
+                       "savedFast", "chromeProfilesCache",
+                       "_acked", "deadline = Date.now() + 15000"):
+            self.assertIn(marker, html)
+
+    def test_visual_youtube_sleep_budget_fast(self):
+        # Timing: visual YouTube ke kul sleeper waits napo — pehle
+        # ~7s+ thay, ab budget ke andar honay chahiye
+        waits = []
+        aronic.perform_action(
+            "youtube_search", {"query": "atif aslam gana"},
+            gui=FakeGui(), runner=lambda c: None,
+            sleeper=waits.append, profiles=[],
+            opener=lambda u: None)
+        self.assertLess(sum(waits), 4.0)
+
+    def test_profile_scan_cached(self):
+        import time as _time
+        aronic._profile_scan_cache.update(
+            at=_time.time(),
+            profiles=[{"id": "Default", "name": "Cached"}])
+        try:
+            got = aronic.scan_chrome_profiles()
+            self.assertEqual(got[0]["name"], "Cached")
+        finally:
+            aronic._profile_scan_cache.update(at=0, profiles=[])
 
     def test_song_choice_id_opens_chosen_video(self):
         html = ('"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":'

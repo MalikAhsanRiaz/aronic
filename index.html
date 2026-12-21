@@ -1422,7 +1422,9 @@ function reportTaskDone(label, message){
 /* Kai choice hon to pehle poochho — awaz + chat, number ya naam se
    jawab, pasand yaad. Account/app/file/gana sab isi se chalta hai. */
 let pendingChoice = null;
-function askChoice(title, options, rememberKey = ""){
+const CHOICE_TIMEOUT_MS = 10000;
+function askChoice(title, options, rememberKey = "",
+                   timeoutMs = CHOICE_TIMEOUT_MS){
   // options: [{id, label}] — yaad wali pasand ho to baghair poochhe wahi
   if(rememberKey){
     const saved = localStorage.getItem(rememberKey) || "";
@@ -1434,10 +1436,29 @@ function askChoice(title, options, rememberKey = ""){
   // ke liye atka rehta tha (chatBusy kabhi khatam nahi hota tha)
   if(pendingChoice){
     const old = pendingChoice; pendingChoice = null;
+    clearTimeout(old.timer);
     old.resolve(null);
   }
   return new Promise(resolve => {
-    pendingChoice = {options, resolve, rememberKey};
+    // Jawab na aye to 10 second baad default (pehli) choice se kaam
+    // aage barh jata hai — pehle sawal hamesha ke liye atka rehta
+    // tha aur kuch khulta hi nahi tha
+    const timer = setTimeout(() => {
+      if(!pendingChoice || pendingChoice.resolve !== resolve) return;
+      const pick = options.find(o => String(o.id) === "Default") ||
+        options[0];
+      pendingChoice = null;
+      const row = document.querySelector(".confirm-row:last-of-type");
+      if(row) row.remove();
+      addMsg("bot", "Jawab nahi aya Malik, default " + pick.label +
+        " se khol raha hon.");
+      if(!geminiLiveActive)
+        enqueueSpeech("Jawab nahi aya Malik, default se khol raha hon.");
+      if(rememberKey)
+        localStorage.setItem(rememberKey, String(pick.id));
+      resolve(pick);
+    }, timeoutMs);
+    pendingChoice = {options, resolve, rememberKey, timer};
     const list = options.map((o, i) => (i + 1) + ". " + o.label).join("\n");
     const div = addMsg("bot", title + " Number ya naam bolo:\n" + list);
     const row = document.createElement("div");
@@ -1481,6 +1502,7 @@ function answerChoice(text){
   if(!pick) return false;
   if(pendingChoice.rememberKey)
     localStorage.setItem(pendingChoice.rememberKey, String(pick.id));
+  clearTimeout(pendingChoice.timer);
   const resolve = pendingChoice.resolve;
   pendingChoice = null;
   addMsg("bot", "Theek hai Malik, " + pick.label + " wala chun liya.");
@@ -1489,14 +1511,23 @@ function answerChoice(text){
   resolve(pick);
   return true;
 }
+let chromeProfilesCache = null;
 async function chooseChromeProfile(force = false){
-  let profiles = [];
-  try{
-    const res = await fetchWithTimeout("/api/chrome-profiles",
-                            {headers: apiHeaders()}, 8000);
-    const data = await res.json().catch(() => ({}));
-    profiles = data.profiles || [];
-  }catch(e){ profiles = []; }
+  // Yaad wala account ho to foran wahi — har hukm par server se
+  // profile list mangwana hi susti thi. Ghalat ho jaye to server
+  // default account se khol deta hai, kaam rukta nahi.
+  const savedFast = localStorage.getItem("aronic-chrome-profile") || "";
+  if(savedFast && !force) return savedFast;
+  let profiles = chromeProfilesCache || [];
+  if(!profiles.length){
+    try{
+      const res = await fetchWithTimeout("/api/chrome-profiles",
+                              {headers: apiHeaders()}, 3000);
+      const data = await res.json().catch(() => ({}));
+      profiles = data.profiles || [];
+      chromeProfilesCache = profiles;
+    }catch(e){ profiles = []; }
+  }
   if(profiles.length < 2) return profiles[0] ? profiles[0].id : "";
   if(force) localStorage.removeItem("aronic-chrome-profile");
   const saved = localStorage.getItem("aronic-chrome-profile") || "";
@@ -1513,6 +1544,14 @@ async function chooseChromeProfile(force = false){
   return pick ? pick.id : "";
 }
 async function executePcAction(cmd){
+  // Instant ack: pehla step foran bolo/dikhao, profile/gana choice
+  // ke intezar se pehle — warna khamoshi mein lagta tha kuch ho hi
+  // nahi raha
+  if(!cmd._acked){
+    const _stepsNow = pcActionSteps(cmd);
+    if(_stepsNow.length) narrateStep(_stepsNow[0]);
+    cmd = {...cmd, _acked:true};
+  }
   if(autoMode && (cmd.action === "whatsapp_message" ||
                   cmd.action === "whatsapp_call"))
     cmd = {...cmd, params:{...cmd.params, auto:true}};
@@ -1536,10 +1575,8 @@ async function executePcAction(cmd){
     const profile = await chooseChromeProfile();
     if(profile) cmd = {...cmd, params:{...cmd.params, profile}};
   }
-  // Sirf pehla step pehle bolo — baaki asal steps server se aane
-  // par dikhenge, pehle se saaray bolna jhooti report thi
-  const _firstSteps = pcActionSteps(cmd);
-  if(_firstSteps.length) narrateStep(_firstSteps[0]);
+  // Pehla step upar foran bol diya tha; baaki asal steps server
+  // se aane par dikhenge
   try{
     const res = await fetchWithTimeout("/api/action", {
       method:"POST",
@@ -1566,18 +1603,23 @@ async function executePcAction(cmd){
         data.choices.map((label, i) => ({
           id: data.choice_ids ? data.choice_ids[i] : i, label})),
         rememberKey);
-      if(!pick) return;
+      const chosen = pick || {
+        id: data.choice_ids ? data.choice_ids[0] : 0,
+        label: data.choices[0]};
+      if(!pick)
+        narrateStep("Jawab nahi aya Malik, default " + chosen.label +
+                    " se khol raha hon.");
       if(data.choice_kind === "profile")
-        localStorage.setItem("aronic-chrome-profile-name", pick.label);
+        localStorage.setItem("aronic-chrome-profile-name", chosen.label);
       const next = data.choice_kind === "profile"
-        ? {...cmd, params:{...cmd.params, profile:String(pick.id)}}
+        ? {...cmd, params:{...cmd.params, profile:String(chosen.id)}}
         : data.choice_kind === "song"
         ? {...cmd, params:{...cmd.params, ask_choice:false,
-                           choice_id:String(pick.id).length === 11
-                             ? String(pick.id) : "",
-                           choice_index:String(pick.id).length === 11
-                             ? null : Number(pick.id)}}
-        : {...cmd, params:{...cmd.params, app_id:pick.label}};
+                           choice_id:String(chosen.id).length === 11
+                             ? String(chosen.id) : "",
+                           choice_index:String(chosen.id).length === 11
+                             ? null : Number(chosen.id)}}
+        : {...cmd, params:{...cmd.params, app_id:chosen.label}};
       await executePcAction(next);
       return;
     }
@@ -1695,7 +1737,7 @@ function geminiLiveScheduleCommandCheck(){
       geminiLiveScheduleCommandCheck(); return;
     }
     if(seen) geminiLiveMaybeCommand(seen);
-  }, 900);
+  }, 450);
 }
 /* Kaam ho jaye to model ko khabar do — lekin us ki tasdeeq wali
    awaz kat na jaye, is liye bolna khatam honay ka intezar karo. */
@@ -1704,7 +1746,7 @@ function geminiLiveReportDone(label){
   const check = () => {
     if(!geminiLiveActive) return;
     if(geminiLiveSources.length && waited < 8000){
-      waited += 500; setTimeout(check, 500); return;
+      waited += 200; setTimeout(check, 200); return;
     }
     geminiLiveSendText("[System note: kaam ho gaya hai — " + label +
       ". Malik ko ek chhote jumlay mein Roman Urdu mein bata do ke " +
@@ -2133,7 +2175,7 @@ function geminiLiveTryConnect(key, model, keyIndex){
         if(geminiLiveWs === ws) geminiLiveCleanupSocket();
         done({ok:false, reason:"timeout"});
       }
-    }, 8000);
+    }, 5000);
     ws.onopen = () => {
       try{ ws.send(JSON.stringify(geminiLiveSetupMessage(model))); }
       catch(e){ clearTimeout(timer); done({ok:false, reason:"network"}); }
@@ -2249,7 +2291,7 @@ async function startGeminiLive(isReconnect){
   // koshishen aur 2 minute tak lag sakte thay, aur har key bina
   // wajah cooldown par chali jati thi. Ab wajah dekh kar faisla:
   // quota/auth = agli key, model = agla model, network = ruk jao.
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 15000;
   let attempts = 0, networkFails = 0, abortAll = false;
   outer:
   for(const {key, index} of keyOrder){
@@ -2258,7 +2300,7 @@ async function startGeminiLive(isReconnect){
       let retriedWithoutHandle = false;
       let keyDone = false;
       while(true){
-        if(attempts >= 8 || Date.now() > deadline) break outer;
+        if(attempts >= 6 || Date.now() > deadline) break outer;
         attempts++;
         const hadHandle = !!geminiLiveResumeHandle;
         const result = await geminiLiveTryConnect(key, model, index);

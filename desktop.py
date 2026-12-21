@@ -169,6 +169,7 @@ def start_server(lan=False):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     aronic.preload_ollama_async()  # local model garam, pehla jawab fori
+    aronic.warm_caches_async()  # app/profile scan pehle se tayyar
     return server, "http://127.0.0.1:%d/" % server.server_address[1]
 
 
