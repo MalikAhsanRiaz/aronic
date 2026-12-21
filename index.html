@@ -343,11 +343,26 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 <div class="field">
         <label for="voicePicker">Awaz</label>
         <select id="voicePicker">
+          <optgroup label="Urdu">
           <option value="ur-PK-AsadNeural" selected>Asad</option>
-          <option value="ur-PK-UzmaNeural">Uzma</option>
+          <option value="ur-PK-UzmaNeural">Uzma ★</option>
+          <option value="ur-IN-GulNeural">Gul</option>
+          <option value="ur-IN-SalmanNeural">Salman</option>
+          </optgroup>
+          <optgroup label="Hindi">
+          <option value="hi-IN-SwaraNeural">Swara</option>
+          <option value="hi-IN-MadhurNeural">Madhur</option>
+          </optgroup>
+          <optgroup label="Gemini">
           <option value="gemini-charon">Charon</option>
+          <option value="gemini-puck">Puck</option>
+          <option value="gemini-kore">Kore</option>
+          <option value="gemini-fenrir">Fenrir</option>
+          <option value="gemini-aoede">Aoede</option>
+          </optgroup>
           <option value="browser">Browser</option>
         </select>
+        <div class="controls"><button class="btn" id="testVoice" type="button">▶ Suno</button></div>
       </div>
       <div class="field">
         <label for="brainPicker">Dimagh</label>
@@ -375,9 +390,9 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn active" id="fastToggle" type="button" aria-pressed="true">Fast: ON</button></div>
       </div>
       <div class="field">
-        <label for="geminiKey">Gemini key</label>
+        <label for="geminiKey">Gemini keys</label>
         <div class="key-row">
-          <input id="geminiKey" type="password" autocomplete="off" placeholder="Key">
+          <input id="geminiKey" type="password" autocomplete="off" placeholder="Key, key, key">
           <button class="btn" id="saveGeminiKey" type="button">Save</button>
         </div>
         <div class="controls"><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Key banao</a><button class="btn" id="clearGeminiKey" type="button">Key hatao</button></div>
@@ -545,7 +560,8 @@ let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
 /* Gemini model har key/region par ek jaisa nahi milta — 404 aye to
    agla model try karo, jo chal jaye wo yaad rakh lo. */
-const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash", "gemini-flash-latest",
+const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash",
+  "gemini-flash-latest",
   "gemini-2.0-flash", "gemini-3-flash-preview"];
 const GEMINI_TTS_MODELS = ["gemini-2.5-flash-preview-tts",
   "gemini-2.5-pro-preview-tts"];
@@ -557,6 +573,127 @@ function geminiModelOrder(models, storageKey){
 }
 function rememberGeminiModel(storageKey, model){
   try{ localStorage.setItem(storageKey, model); }catch(e){}
+}
+/* API limit sambhalna: ek se zyada keys comma se lag sakti hain.
+   429 aye to us key par cooldown, agli key khud try hoti hai; sab
+   keys thandi hon to Gemini ko bar bar nahi bulaya jata — dimagh
+   local Ollama par aur awaz Asad par chali jati hai. */
+const GEMINI_COOLDOWN_MS = 15 * 60 * 1000;
+function geminiKeys(){
+  return [...new Set((localStorage.getItem("aronic-gemini-key") || "")
+    .split(/[\s,;]+/).map(k => k.trim()).filter(Boolean))];
+}
+function hasGeminiKey(){ return geminiKeys().length > 0; }
+function geminiCooldowns(){
+  try{ return JSON.parse(
+    localStorage.getItem("aronic-gemini-cooldowns") || "{}"); }
+  catch(e){ return {}; }
+}
+function geminiKeyOrder(){
+  const keys = geminiKeys();
+  const cool = geminiCooldowns();
+  const now = Date.now();
+  const cursor = parseInt(
+    localStorage.getItem("aronic-gemini-key-index") || "0", 10) || 0;
+  return keys.map((key, index) => ({key, index}))
+    .filter(({index}) => (cool[index] || 0) <= now)
+    .sort((a, b) =>
+      ((a.index - cursor + keys.length) % keys.length) -
+      ((b.index - cursor + keys.length) % keys.length));
+}
+function geminiAvailable(){ return geminiKeyOrder().length > 0; }
+function markGeminiCooldown(index, res){
+  let waitMs = GEMINI_COOLDOWN_MS;
+  const retryAfter = res && res.headers &&
+    res.headers.get && res.headers.get("retry-after");
+  if(retryAfter){
+    const secs = parseInt(retryAfter, 10);
+    const when = Date.parse(retryAfter);
+    if(!isNaN(secs)) waitMs = secs * 1000;
+    else if(!isNaN(when)) waitMs = when - Date.now();
+  }
+  waitMs = Math.max(60 * 1000, Math.min(waitMs, 24 * 60 * 60 * 1000));
+  const cool = geminiCooldowns();
+  cool[index] = Date.now() + waitMs;
+  try{
+    localStorage.setItem("aronic-gemini-cooldowns", JSON.stringify(cool));
+    const total = Math.max(geminiKeys().length, 1);
+    localStorage.setItem("aronic-gemini-key-index",
+      String((index + 1) % total)); // agli dafa agli key pehle
+  }catch(e){}
+}
+let geminiLimitNoteAt = 0;
+function noteGeminiLimitOnce(service){
+  const now = Date.now();
+  if(now - geminiLimitNoteAt < GEMINI_COOLDOWN_MS) return;
+  geminiLimitNoteAt = now;
+  addMsg("bot", "Gemini limit aa gayi hai Malik — " +
+    (service === "awaz"
+      ? "awaz Asad se chalegi, kaam nahi rukega."
+      : "dimagh local Ollama par hai, kaam nahi rukega."));
+}
+/* Aam jumlon ke Gemini jawab cache: dobara wohi salaam/haal poochho
+   to API call hi nahi hoti, quota bachta hai. */
+const COMMON_PHRASE_RE =
+  /^(assalam|salam|salaam|hello|hi|hey|kaisay ho|kaise ho|kya haal|tum kon ho|tum kaun ho|shukriya|thanks|allah hafiz|kya kar sakte ho|kia kar sakte ho)\b/;
+function commonPhraseKey(text){
+  const norm = String(text || "").toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  return norm && norm.length <= 60 && COMMON_PHRASE_RE.test(norm)
+    ? mode + "|" + norm : "";
+}
+function geminiReplyCacheGet(text){
+  const key = commonPhraseKey(text);
+  if(!key) return "";
+  try{
+    const cache = JSON.parse(
+      localStorage.getItem("aronic-gemini-reply-cache") || "{}");
+    const hit = cache[key];
+    if(hit && Date.now() - hit.at < 24 * 60 * 60 * 1000) return hit.reply;
+  }catch(e){}
+  return "";
+}
+function geminiReplyCacheSet(text, reply){
+  const key = commonPhraseKey(text);
+  if(!key || !reply) return;
+  try{
+    const cache = JSON.parse(
+      localStorage.getItem("aronic-gemini-reply-cache") || "{}");
+    cache[key] = {reply, at: Date.now()};
+    const keys = Object.keys(cache);
+    while(keys.length > 40) delete cache[keys.shift()];
+    localStorage.setItem("aronic-gemini-reply-cache", JSON.stringify(cache));
+  }catch(e){}
+}
+const ACK_PHRASE = "Abhi kar ke deta hon Malik.";
+function acknowledgeCommand(){
+  // Hukm sunte hi fori tasdeeq, hamesha Asad awaz mein (cache se)
+  addMsg("bot", "Sun liya Malik. " + ACK_PHRASE);
+  enqueueSpeech(ACK_PHRASE,
+    {voice:"ur-PK-AsadNeural", cache:true, priority:true});
+}
+/* Har step bol kar aur chat mein batao — user ko pata chale kaam
+   kahan tak pohancha. Chhote jumlay, Asad awaz, cache se tez. */
+function narrateStep(text){
+  addMsg("bot", "• " + text);
+  enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
+}
+function pcActionSteps(cmd){
+  const q = cmd.params.query || "";
+  const who = cmd.params.contact || "us banday";
+  return {
+    youtube_search:["YouTube khol raha hon.",
+      "“" + q + "” dhoond raha hon."],
+    youtube_home:["YouTube khol raha hon."],
+    whatsapp_open:["WhatsApp khol raha hon."],
+    whatsapp_message:["WhatsApp khol raha hon.",
+      who + " ke liye message tayyar kar raha hon."],
+    whatsapp_call:["WhatsApp khol raha hon.",
+      who + " ki chat la raha hon."],
+    google_search:["Google par “" + q + "” dhoond raha hon."],
+    open_app:[cmd.label.replace(" kholna", "") + " khol raha hon."],
+    volume:["Awaz theek kar raha hon."]
+  }[cmd.action] || [cmd.label + " — kar raha hon."];
 }
 let brainChoice = localStorage.getItem("aronic-brain") || "auto";
 /* Har jawab ka waqt teen hisso mein: sunna (awaz->text), sochna
@@ -578,15 +715,17 @@ function markSpeakingStarted(){
   }
 }
 function effectiveBrain(){
-  const hasKey = !!localStorage.getItem("aronic-gemini-key");
-  if(brainChoice === "gemini") return hasKey ? "gemini" : "ollama";
   if(brainChoice === "ollama") return "ollama";
-  return hasKey ? "gemini" : "ollama"; // auto: key ho to cloud, warna local fast
+  // key ho aur cooldown par na ho to cloud, warna local (429 par
+  // Gemini ko bar bar nahi bulana)
+  return geminiAvailable() ? "gemini" : "ollama";
 }
 function renderBrain(){
   const el = $("brainStatus"); if(!el) return;
-  const hasKey = !!localStorage.getItem("aronic-gemini-key");
-  el.textContent = effectiveBrain() === "gemini"
+  const hasKey = hasGeminiKey();
+  el.textContent = hasKey && !geminiAvailable()
+    ? "Dimagh: Local Ollama — Gemini limit cooldown par hai."
+    : effectiveBrain() === "gemini"
     ? "Dimagh: Gemini Flash cloud — fori jawab (internet lazmi, baat Google ko jati hai)."
     : hasKey
       ? "Dimagh: Local Ollama — offline, data tumhare PC par."
@@ -753,6 +892,7 @@ async function loadServerStatus(){
     if(!res.ok) throw new Error(res.status);
     serverStatus = await res.json();
   }catch(e){ serverStatus = null; }
+  if(serverStatus) prewarmAckVoice(); // tasdeeq awaz pehle se cache
   const hs = $("hearingStatus");
   if(hs) hs.textContent = !serverStatus
     ? "Sunna: Browser"
@@ -884,6 +1024,7 @@ async function executePcAction(cmd){
   if(autoMode && (cmd.action === "whatsapp_message" ||
                   cmd.action === "whatsapp_call"))
     cmd = {...cmd, params:{...cmd.params, auto:true}};
+  for(const step of pcActionSteps(cmd)) narrateStep(step);
   try{
     const res = await fetch("/api/action", {
       method:"POST",
@@ -897,6 +1038,16 @@ async function executePcAction(cmd){
       return;
     }
     if(!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if(cmd.action === "youtube_search")
+      narrateStep(data.url && data.url.includes("/watch?")
+        ? "Gana mil gaya, chala diya hai."
+        : "Search khul gayi hai, video chun lo.");
+    if(cmd.action === "whatsapp_message")
+      narrateStep(data.auto_sent ? "Message bhej diya hai."
+                                 : "Message tayyar hai.");
+    if(cmd.action === "whatsapp_call")
+      narrateStep(data.auto_call ? "Call laga di hai."
+                                 : "Chat khul gayi hai.");
     reportTaskDone(cmd.label, data.message);
   }catch(e){
     addMsg("bot", "Ye kaam nahi ho saka: " + e.message +
@@ -913,7 +1064,7 @@ function confirmPcAction(cmd){
   yes.textContent = "Haan, draft kholo";
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
-  yes.onclick = () => { row.remove(); executePcAction(cmd); };
+  yes.onclick = () => { row.remove(); acknowledgeCommand(); executePcAction(cmd); };
   no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, message nahi bheja."); };
   row.append(yes, no); div.appendChild(row);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -985,8 +1136,10 @@ function setSpeed(firstMs, totalMs){
 async function askOllamaStream(text, onToken){
   const model = $("modelSelect").value;
   if(!model) return null;
-  const fastRule = fastMode ?
-    " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
+  const fastRule = liveMode
+    ? " LIVE MODE: jawab sirf 1-2 chhote jumlay, bilkul guftagu jaisa."
+    : fastMode
+    ? " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
   const messages = [
     {role:"system", content: systemPrompt() + fastRule + memoryLine()},
     ...history.slice(-8),
@@ -1000,7 +1153,9 @@ async function askOllamaStream(text, onToken){
     headers: apiHeaders({"Content-Type":"application/json"}),
     body: JSON.stringify({model, messages, stream:true,
       keep_alive:"30m", // model garam rakho, har dafa load na ho
-      options: fastMode
+      options: liveMode
+        ? {num_predict:60, temperature:0.6, num_ctx:2048}
+        : fastMode
         ? {num_predict:80, temperature:0.6, num_ctx:2048}
         : {num_predict:400, temperature:0.7, num_ctx:2048}})
   });
@@ -1008,6 +1163,7 @@ async function askOllamaStream(text, onToken){
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let full = "";
   while(true){
     const {done, value} = await reader.read();
     if(done) break;
@@ -1039,81 +1195,99 @@ async function askOllamaStream(text, onToken){
    Charon awaz ke liye lagi hai; jawab stream hota hai aur pehla
    mukammal jumla foran bolna shuru ho jata hai. */
 async function askGeminiStream(text, onToken){
-  const key = localStorage.getItem("aronic-gemini-key") || "";
-  if(!key) throw new Error("Gemini key nahi lagi");
-  const fastRule = fastMode ?
-    " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
+  const cached = geminiReplyCacheGet(text);
+  if(cached){ onToken(cached, cached); return cached; }
+  const keyOrder = geminiKeyOrder();
+  if(!keyOrder.length)
+    throw new Error(hasGeminiKey()
+      ? "Gemini limit cooldown" : "Gemini key nahi lagi");
+  const fastRule = liveMode
+    ? " LIVE MODE: jawab sirf 1-2 chhote jumlay, bilkul guftagu jaisa."
+    : fastMode
+    ? " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2 jumlay, seedha matlab ki baat." : "";
   const contents = [
-    ...history.slice(-8).map(m => ({
+    ...history.slice(-4).map(m => ({ // kam history = kam tokens
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{text: m.content}]})),
-    {role:"user", parts:[{text}]}
+      parts: [{text: m.content.slice(0, 500)}]})),
+    {role:"user", parts:[{text: text.slice(0, 2000)}]}
   ];
   const started = performance.now();
   let firstTokenMs = null;
   const triedModels = [];
   let lastError = null;
   let full = "";
-  for(const model of geminiModelOrder(
+  for(const {key, index} of keyOrder){
+   let keyLimited = false;
+   for(const model of geminiModelOrder(
       GEMINI_BRAIN_MODELS, "aronic-gemini-brain-model")){
-   triedModels.push(model);
-   try{
-    const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-      model + ":streamGenerateContent?alt=sse",
-    {method:"POST",
-     headers:{"Content-Type":"application/json", "x-goog-api-key": key},
-     body: JSON.stringify({
-       systemInstruction:{parts:[{text:
-         systemPrompt() + fastRule + memoryLine()}]},
-       contents,
-       generationConfig:{
-         temperature: fastMode ? 0.6 : 0.7,
-         maxOutputTokens: fastMode ? 160 : 600}
-     })});
-  if(!res.ok || !res.body) throw new Error("Gemini HTTP " + res.status);
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const handleLine = line => {
-    line = line.trim();
-    if(!line.startsWith("data:")) return;
-    const payload = line.slice(5).trim();
-    if(!payload || payload === "[DONE]") return;
+    if(!triedModels.includes(model)) triedModels.push(model);
     try{
-      const data = JSON.parse(payload);
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const piece = parts.map(p => p.text || "").join("");
-      if(piece){
-        if(firstTokenMs === null){
-          firstTokenMs = performance.now() - started;
-          setSpeed(firstTokenMs, null);
-        }
-        full += piece;
-        onToken(piece, full);
-      }
-    }catch(e){ /* adhoori line, agli dafa */ }
-  };
-  while(true){
-    const {done, value} = await reader.read();
-    if(done) break;
-    buffer += decoder.decode(value, {stream:true});
-    let nl;
-    while((nl = buffer.indexOf("\n")) >= 0){
-      handleLine(buffer.slice(0, nl));
-      buffer = buffer.slice(nl + 1);
+     const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        model + ":streamGenerateContent?alt=sse",
+      {method:"POST",
+       headers:{"Content-Type":"application/json", "x-goog-api-key": key},
+       body: JSON.stringify({
+         systemInstruction:{parts:[{text:
+           systemPrompt() + fastRule + memoryLine()}]},
+         contents,
+         generationConfig:{
+           temperature: fastMode ? 0.6 : 0.7,
+           maxOutputTokens: liveMode ? 70 : fastMode ? 100 : 350}
+       })});
+     if(res.status === 429){
+       markGeminiCooldown(index, res); // is key ko thanda karo, agli key
+       lastError = new Error("Gemini HTTP 429");
+       keyLimited = true;
+       break;
+     }
+     if(!res.ok || !res.body) throw new Error("Gemini HTTP " + res.status);
+     const reader = res.body.getReader();
+     const decoder = new TextDecoder();
+     let buffer = "";
+     const handleLine = line => {
+       line = line.trim();
+       if(!line.startsWith("data:")) return;
+       const payload = line.slice(5).trim();
+       if(!payload || payload === "[DONE]") return;
+       try{
+         const data = JSON.parse(payload);
+         const parts = data?.candidates?.[0]?.content?.parts || [];
+         const piece = parts.map(p => p.text || "").join("");
+         if(piece){
+           if(firstTokenMs === null){
+             firstTokenMs = performance.now() - started;
+             setSpeed(firstTokenMs, null);
+           }
+           full += piece;
+           onToken(piece, full);
+         }
+       }catch(e){ /* adhoori line, agli dafa */ }
+     };
+     while(true){
+       const {done, value} = await reader.read();
+       if(done) break;
+       buffer += decoder.decode(value, {stream:true});
+       let nl;
+       while((nl = buffer.indexOf("\n")) >= 0){
+         handleLine(buffer.slice(0, nl));
+         buffer = buffer.slice(nl + 1);
+       }
+     }
+     if(buffer.trim()) handleLine(buffer);
+     if(!full.trim()) throw new Error("Gemini khaali jawab");
+     rememberGeminiModel("aronic-gemini-brain-model", model);
+     geminiReplyCacheSet(text, full.trim());
+     setSpeed(firstTokenMs, performance.now() - started);
+     return full.trim();
+    }catch(e){
+     lastError = e;
+     if(full) throw e; // aadha jawab bol chuka, dobara nahi
+     // 404/model na mile to agla model, wohi key
     }
-  }
-  if(buffer.trim()) handleLine(buffer);
-  if(!full.trim()) throw new Error("Gemini khaali jawab");
-  rememberGeminiModel("aronic-gemini-brain-model", model);
-  setSpeed(firstTokenMs, performance.now() - started);
-  return full.trim();
-   }catch(e){
-    lastError = e;
-    if(full) throw e; // aadha jawab bol chuka, doosra model nahi
-    // 404/model na mile to agla model try karo
    }
+   if(keyLimited) continue; // agli key try karo
+   if(full) break;
   }
   throw new Error((lastError ? lastError.message : "Gemini fail") +
     " — try kiye models: " + triedModels.join(", "));
@@ -1130,8 +1304,10 @@ async function askBrainStream(text, onToken){
       });
     }catch(e){
       if(emitted) throw e; // aadha jawab bol chuka, dobara shuru nahi
-      addMsg("bot","Gemini cloud nahi mila (" + e.message +
+      if(/429|limit|cooldown/i.test(e.message)) noteGeminiLimitOnce("dimagh");
+      else addMsg("bot","Gemini cloud nahi mila (" + e.message +
         "), local Ollama se jawab de raha hoon.");
+      renderBrain();
     }
   }
   return askOllamaStream(text, onToken);
@@ -1181,6 +1357,8 @@ async function sendChat(text){
     addMsg("user", text);
     const dailyCmd = parseDailyCommand(text);
     if(dailyCmd){
+      if(!/\b(pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(pc|computer)\b/i.test(text))
+        acknowledgeCommand(); // awaz aur kaam saath saath (parallel)
       await dailyCmd();
       history.push({role:"user",content:text},
                    {role:"assistant",content:"Roz ka kaam kar diya."});
@@ -1194,7 +1372,7 @@ async function sendChat(text){
     if(pcCmd){
       setCoreState("thinking","Hukm par amal…");
       if(pcCmd.needsConfirm && !autoMode) confirmPcAction(pcCmd);
-      else await executePcAction(pcCmd);
+      else { acknowledgeCommand(); await executePcAction(pcCmd); }
       history.push({role:"user",content:text},
                    {role:"assistant",content:"PC action: " + pcCmd.label});
       await waitSpeechQueue();
@@ -1257,7 +1435,7 @@ async function sendChat(text){
       const next = pendingLiveText; pendingLiveText = "";
       setTimeout(() => sendChat(next), 150);
     } else if(liveMode && liveConversation){
-      scheduleLiveListening(350); // jawab ke baad khud sunna shuru
+      scheduleLiveListening(150); // jawab ke baad khud sunna shuru
     }
   }
 }
@@ -1344,11 +1522,62 @@ function waitSpeechQueue(){
   if(!speechPlaying && !speechQueue.length) return Promise.resolve();
   return new Promise(r => speechQueueWaiters.push(r));
 }
-function enqueueSpeech(text){
+/* Roman Urdu talafuz: mukhaffaf kholo, punctuation par pause,
+   emoji/URL hatao — awaz saaf aur qudrati lagegi. */
+function prepareTtsText(text){
+  let t = String(text || "")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}☀-➿✅⏰•*_#`>]/gu, " ");
+  const expansions = [
+    [/\bARONIC\b/gi, "Aronic"], [/\bWhatsApp\b/gi, "Whats App"],
+    [/\bYouTube\b/gi, "You Tube"], [/\bAPI\b/g, "A P I"],
+    [/\bPIN\b/g, "pin"], [/\bPC\b/g, "P C"],
+    [/\bGB\b/g, "giga byte"], [/\bMB\b/g, "mega byte"],
+    [/\bRs\.?\s*/g, "rupees "], [/\bDr\.?\s+/g, "Doctor "],
+    [/\bhon\b/gi, "hoon"], [/\bnhi\b/gi, "nahi"],
+    [/\bkia\b/gi, "kya"], [/\bkr\b/gi, "kar"],
+    [/\bma\b/gi, "mein"]
+  ];
+  for(const [re, repl] of expansions) t = t.replace(re, repl);
+  return t.replace(/;/g, ", ").replace(/:/g, ", ")
+    .replace(/\.{3,}/g, "... ").replace(/\s+/g, " ").trim();
+}
+function enqueueSpeech(text, opts = {}){
   if(!speakReplies) return;
-  const clean = String(text).replace(/[*_#`>]/g,"").trim().slice(0, 600);
-  if(clean) speechQueue.push(clean);
+  const clean = prepareTtsText(text).slice(0, 600);
+  if(!clean) return;
+  const item = {text:clean, voice:opts.voice || "", cache:!!opts.cache};
+  // Tasdeeq (ack) hamesha line ke aage — hukm sunte hi awaz aye
+  if(opts.priority) speechQueue.unshift(item);
+  else speechQueue.push(item);
   processSpeechQueue();
+}
+/* TTS audio cache: aam jumlay (tasdeeq, salaam, ho gaya) ek dafa
+   banein, phir cache se bajen — API/network dobara nahi lagta. */
+const ttsAudioCache = new Map();
+function ttsCacheKey(voice, text){
+  return voice + "|" + text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+function ttsCacheGet(voice, text){
+  const key = ttsCacheKey(voice, text);
+  const blob = ttsAudioCache.get(key);
+  if(blob){ ttsAudioCache.delete(key); ttsAudioCache.set(key, blob); }
+  return blob || null;
+}
+function ttsCacheSet(voice, text, blob){
+  if(!blob) return;
+  ttsAudioCache.set(ttsCacheKey(voice, text), blob);
+  while(ttsAudioCache.size > 40)
+    ttsAudioCache.delete(ttsAudioCache.keys().next().value);
+}
+let ackPrewarmed = false;
+async function prewarmAckVoice(){
+  if(ackPrewarmed || ttsCacheGet("ur-PK-AsadNeural", ACK_PHRASE)) return;
+  ackPrewarmed = true;
+  try{
+    const blob = await fetchNeuralBlob(ACK_PHRASE, "ur-PK-AsadNeural");
+    ttsCacheSet("ur-PK-AsadNeural", ACK_PHRASE, blob);
+  }catch(e){ ackPrewarmed = false; /* server na ho to pehli dafa ban jayegi */ }
 }
 /* Barge-in: ARONIC bol raha ho aur user bolna shuru kare to ARONIC
    chup karke sunta hai — asal guftagu jaisa. Mic ki awaz naapi jati
@@ -1402,8 +1631,8 @@ async function processSpeechQueue(){
   startBargeMonitor();
   try{
     while(speechQueue.length && speakReplies){
-      const sentence = speechQueue.shift();
-      await speakOne(sentence);
+      const item = speechQueue.shift();
+      await speakOne(item.text, item);
     }
   } finally {
     stopBargeMonitor();
@@ -1461,37 +1690,49 @@ function pcmToWavBlob(base64, sampleRate = 24000){
   new Uint8Array(buffer,44).set(pcm);
   return new Blob([buffer], {type:"audio/wav"});
 }
-let geminiTtsErrorShown = false;
-async function geminiSpeak(clean, seq){
-  const key = localStorage.getItem("aronic-gemini-key") || "";
-  if(!key) throw new Error("Gemini key nahi lagi");
+const GEMINI_VOICES = {"gemini-charon":"Charon", "gemini-puck":"Puck",
+  "gemini-kore":"Kore", "gemini-fenrir":"Fenrir", "gemini-aoede":"Aoede"};
+async function geminiTtsBlob(clean, voice = "gemini-charon"){
+  const keyOrder = geminiKeyOrder();
+  if(!keyOrder.length)
+    throw new Error(hasGeminiKey()
+      ? "Gemini TTS limit cooldown" : "Gemini key nahi lagi");
   const triedModels = [];
   let lastError = null;
-  for(const model of geminiModelOrder(
+  for(const {key, index} of keyOrder){
+   let keyLimited = false;
+   for(const model of geminiModelOrder(
       GEMINI_TTS_MODELS, "aronic-gemini-tts-model")){
-   triedModels.push(model);
-   try{
-    const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-      model + ":generateContent",
-    {method:"POST",
-     headers:{"Content-Type":"application/json", "x-goog-api-key": key},
-     body: JSON.stringify({
-       contents:[{parts:[{text:
-         "Say this in a natural, warm Pakistani Roman Urdu voice: " + clean}]}],
-       generationConfig:{
-         responseModalities:["AUDIO"],
-         speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Charon"}}}
-       }})});
-  if(!res.ok) throw new Error("Gemini TTS " + res.status);
-  const data = await res.json();
-  const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
-  if(!part) throw new Error("Gemini audio nahi aya");
-  const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
-  rememberGeminiModel("aronic-gemini-tts-model", model);
-  geminiTtsErrorShown = false;
-  return playAudioBlob(pcmToWavBlob(part.inlineData.data, rate), seq);
-   }catch(e){ lastError = e; /* agla TTS model try karo */ }
+    if(!triedModels.includes(model)) triedModels.push(model);
+    try{
+     const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        model + ":generateContent",
+      {method:"POST",
+       headers:{"Content-Type":"application/json", "x-goog-api-key": key},
+       body: JSON.stringify({
+         contents:[{parts:[{text:
+           "Say naturally in Roman Urdu: " + clean}]}],
+         generationConfig:{
+           responseModalities:["AUDIO"],
+           speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:GEMINI_VOICES[voice] || "Charon"}}}
+         }})});
+     if(res.status === 429){
+       markGeminiCooldown(index, res);
+       lastError = new Error("Gemini TTS 429");
+       keyLimited = true;
+       break; // agli key, is key ke doosray model par quota zaya nahi
+     }
+     if(!res.ok) throw new Error("Gemini TTS " + res.status);
+     const data = await res.json();
+     const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+     if(!part) throw new Error("Gemini audio nahi aya");
+     const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
+     rememberGeminiModel("aronic-gemini-tts-model", model);
+     return pcmToWavBlob(part.inlineData.data, rate);
+    }catch(e){ lastError = e; /* agla TTS model try karo */ }
+   }
+   if(keyLimited) continue;
   }
   throw new Error((lastError ? lastError.message : "Gemini TTS fail") +
     " — try kiye models: " + triedModels.join(", "));
@@ -1515,34 +1756,46 @@ function playAudioBlob(blob, seq){
     audio.play().catch(err => { finishSpeaking(seq); reject(err); });
   });
 }
-async function neuralSpeak(clean, voice, seq){
+async function fetchNeuralBlob(clean, voice){
   const res = await fetch("/api/speak", {
     method:"POST",
     headers:apiHeaders({"Content-Type":"application/json"}),
     body:JSON.stringify({text:clean, voice})
   });
   if(!res.ok) throw new Error("speak " + res.status);
-  return playAudioBlob(await res.blob(), seq);
+  return res.blob();
 }
-async function speakOne(clean){
+async function speakOne(clean, opts = {}){
   if(!speakReplies || !clean.trim()) return;
   const seq = speakSeq;
-  const voice = $("voicePicker").value;
+  const voice = opts.voice || $("voicePicker").value;
   setCoreState("thinking","Awaz tayyar ho rahi hai…");
   try{
-    if(voice === "gemini-charon"){
-      try{ await geminiSpeak(clean, seq); return; }
-      catch(e){
+    const cached = ttsCacheGet(voice, clean);
+    if(cached){ await playAudioBlob(cached, seq); return; }
+    if(GEMINI_VOICES[voice]){
+      try{
+        const blob = await geminiTtsBlob(clean, voice);
+        ttsCacheSet(voice, clean, blob);
+        await playAudioBlob(blob, seq); return;
+      }catch(e){
         if(seq !== speakSeq) return;
-        if(!geminiTtsErrorShown){
-          geminiTtsErrorShown = true;
-          addMsg("bot","Charon awaz nahi mili (" + e.message +
-            "), Asad awaz se bol raha hoon.");
-        }
+        if(/429|limit|cooldown/i.test(e.message))
+          noteGeminiLimitOnce("awaz"); // short note, sirf ek dafa
+        else addMsg("bot","Gemini awaz nahi mili (" + e.message +
+          "), Asad awaz se bol raha hoon.");
       }
-      await neuralSpeak(clean, "ur-PK-AsadNeural", seq); return;
+      const asadCached = ttsCacheGet("ur-PK-AsadNeural", clean);
+      if(asadCached){ await playAudioBlob(asadCached, seq); return; }
+      const asadBlob = await fetchNeuralBlob(clean, "ur-PK-AsadNeural");
+      ttsCacheSet("ur-PK-AsadNeural", clean, asadBlob);
+      await playAudioBlob(asadBlob, seq); return;
     }
-    if(voice !== "browser"){ await neuralSpeak(clean, voice, seq); return; }
+    if(voice !== "browser"){
+      const blob = await fetchNeuralBlob(clean, voice);
+      ttsCacheSet(voice, clean, blob);
+      await playAudioBlob(blob, seq); return;
+    }
     throw new Error("browser voice");
   }catch(e){
     if(seq !== speakSeq) return;
@@ -1556,14 +1809,23 @@ async function speak(text){
 $("voicePicker").value = localStorage.getItem("aronic-voice") || "ur-PK-AsadNeural";
 $("voicePicker").onchange = () => {
   localStorage.setItem("aronic-voice", $("voicePicker").value);
-  if($("voicePicker").value === "gemini-charon" &&
-     !localStorage.getItem("aronic-gemini-key")){
-    addMsg("bot","Charon awaz ke liye pehle Gemini API key lagao. " +
+  if($("voicePicker").value.startsWith("gemini-") &&
+     !hasGeminiKey()){
+    addMsg("bot","Gemini awaz ke liye pehle Gemini API key lagao. " +
       "aistudio.google.com/apikey se muft key banao, upar wale khane mein lagao aur Save dabao. " +
       "Tab tak Asad awaz chalegi.");
     return;
   }
   speak("Assalam o alaikum Malik, main ARONIC hoon. Ye meri awaz hai.");
+};
+/* Har awaz test-play: picker se chuno ya Suno dabao, namuna sunai dega.
+   Talafuz ke liye Uzma (★) sab se saaf Pakistani Urdu hai; Asad Malik
+   ki pasand ke tor par default rehta hai. */
+$("testVoice").onclick = () => {
+  const name = $("voicePicker").selectedOptions[0]?.textContent
+    .replace(" ★", "") || "ARONIC";
+  speak("Assalam o alaikum Malik, main " + name +
+    " hoon. Abhi kar ke deta hon, fikar na karo.");
 };
 function renderFast(){
   $("fastToggle").textContent = "Fast: " + (fastMode ? "ON" : "OFF");
@@ -1602,14 +1864,19 @@ $("saveGeminiKey").onclick = () => {
   const key = $("geminiKey").value.trim();
   if(!key){ addMsg("bot","Pehle key likho, phir Save dabao."); return; }
   localStorage.setItem("aronic-gemini-key", key);
+  localStorage.removeItem("aronic-gemini-cooldowns");
+  localStorage.removeItem("aronic-gemini-key-index");
   renderBrain();
-  addMsg("bot","Gemini key save ho gayi, sirf is browser mein. " +
+  addMsg("bot","Gemini key save ho gayi (" + geminiKeys().length +
+    "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
       ? "Dimagh abhi local par hai; fori jawab ke liye Brain mein Auto ya Gemini Flash chuno."
       : "Dimagh ab Gemini Flash cloud par hai — jawab fori ayega. Awaz ke liye Gemini Charon bhi chun sakte ho."));
 };
 $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key");
+  localStorage.removeItem("aronic-gemini-cooldowns");
+  localStorage.removeItem("aronic-gemini-key-index");
   $("geminiKey").value = "";
   renderBrain();
   addMsg("bot","Gemini key hata di. Dimagh local Ollama par, awaz Asad chalegi.");
@@ -1953,7 +2220,7 @@ function normalizeSamples(samples){
   return out;
 }
 let liveListenTimer = null;
-function scheduleLiveListening(delay = 350){
+function scheduleLiveListening(delay = 150){
   clearTimeout(liveListenTimer);
   if(!liveMode || !liveConversation) return;
   liveListenTimer = setTimeout(startLiveListening, delay);
@@ -2007,7 +2274,12 @@ async function blobToWav16k(blob){
 }
 async function transcribeRecording(blob){
   const started = performance.now();
-  const model = $("whisperModel") ? $("whisperModel").value : "base";
+  // Live mein tiny model — sab se tez; aam halat mein user ki pasand
+  const model = (liveMode && liveConversation) ? "tiny"
+    : $("whisperModel") ? $("whisperModel").value : "base";
+  // Parallel: transcribe ke saath tasdeeq awaz cache aur dimagh garam
+  prewarmAckVoice();
+  if(effectiveBrain() === "ollama") preloadOllama();
   const res = await fetch("/api/transcribe?model=" + encodeURIComponent(model), {
     method:"POST",
     headers: apiHeaders({"Content-Type": blob.type || "audio/webm"}),
@@ -2034,9 +2306,10 @@ async function startWhisperListening(){
   const chunks = [];
   const rec = new MediaRecorder(stream);
   whisperRecorder = rec;
-  // Khamoshi pehchano: halki awaz bhi pakro (RMS > 0.008), bolne ke
-  // baad 1.4s khamoshi = baat khatam, lekin kam se kam 1.2s recording
-  // lazmi hai taake chhota jumla beech mein kat na jaye.
+  // Khamoshi pehchano: halki awaz bhi pakro (RMS > 0.008). Live mein
+  // 0.6s khamoshi = baat khatam (fori jawab), aam halat mein 1.0s.
+  const silenceMs = (liveMode && liveConversation) ? 600 : 1000;
+  const minRecordMs = (liveMode && liveConversation) ? 700 : 1200;
   let audioCtx = null, silenceTimer = null, heardSpeech = false;
   const recStartedAt = performance.now();
   try{
@@ -2056,12 +2329,12 @@ async function startWhisperListening(){
         clearTimeout(silenceTimer);
         silenceTimer = setTimeout(() => {
           const elapsed = performance.now() - recStartedAt;
-          if(heardSpeech && elapsed >= 1200) rec.stop();
+          if(heardSpeech && elapsed >= minRecordMs) rec.stop();
           else if(heardSpeech)
-            silenceTimer = setTimeout(() => rec.stop(), 1200 - elapsed);
-        }, 1400);
+            silenceTimer = setTimeout(() => rec.stop(), minRecordMs - elapsed);
+        }, silenceMs);
       }
-    }, 100);
+    }, 50);
   }catch(e){ /* analyser na chale to waqt wala stop hai */ }
   const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} }, 20000);
   rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
@@ -2184,6 +2457,7 @@ function speakAndShow(text){
   enqueueSpeech(text);
 }
 async function morningBriefing(){
+  narrateStep("Mausam aur aaj ke reminder dekh raha hon.");
   const now = new Date();
   let weather = "mausam ki maloomat nahi mil saki";
   try{
@@ -2272,6 +2546,7 @@ function startTimer(minutes, label){
   }, 1000);
 }
 async function readNews(){
+  narrateStep("Khabrain la raha hon.");
   try{
     const res = await fetch("/api/news?feed=urdu", {headers: apiHeaders()});
     const data = await res.json();
@@ -2283,6 +2558,7 @@ async function readNews(){
   }
 }
 async function systemInfo(){
+  narrateStep("System ki halat dekh raha hon.");
   try{
     const res = await fetch("/api/system", {headers: apiHeaders()});
     const d = await res.json();
@@ -2300,6 +2576,7 @@ async function systemInfo(){
   }
 }
 async function searchMyFiles(query){
+  narrateStep("“" + query + "” file dhoond raha hon.");
   try{
     const res = await fetch("/api/files/search?q=" +
       encodeURIComponent(query), {headers: apiHeaders()});
@@ -2310,6 +2587,7 @@ async function searchMyFiles(query){
         "” naam ki file nahi mili.");
       return;
     }
+    narrateStep(data.files.length + " file mil gayi hain.");
     const div = addMsg("bot", data.files.length +
       " file mili hain. Jo kholni hai us par click karo:");
     const row = document.createElement("div"); row.className = "confirm-row";
@@ -2333,6 +2611,7 @@ async function searchMyFiles(query){
   }
 }
 async function readClipboard(summarize){
+  narrateStep("Clipboard parh raha hon.");
   try{
     const text = await navigator.clipboard.readText();
     if(!text.trim()){ speakAndShow("Clipboard khaali hai Malik."); return; }
@@ -2406,6 +2685,8 @@ function confirmPower(action, label){
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi";
   yes.onclick = async () => {
     row.remove();
+    acknowledgeCommand();
+    narrateStep(label + " — kar raha hon.");
     try{
       const res = await fetch("/api/power", {method:"POST",
         headers: apiHeaders({"Content-Type":"application/json"}),

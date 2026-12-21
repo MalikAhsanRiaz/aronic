@@ -395,6 +395,40 @@ bolna (pehli awaz sunai dena). Sust hissa wahi se pakra jata hai.
 par hai; local dimagh private aur offline hai lekin laptop ki taqat par
 hai. Jo chahiye, Brain list se chun lo.
 
+### Hukm par tasdeeq aur har step ki khabar
+
+Koi kaam bolo to ARONIC pehle foran Asad awaz mein kehta hai:
+**"Abhi kar ke deta hon Malik"** — phir har step bol kar aur chat mein
+batata hai, misal: "YouTube khol raha hon… gana dhoond raha hon… gana
+mil gaya, chala diya hai", aur aakhir mein "Ho gaya Malik" report deta
+hai. Tasdeeq wali awaz pehle se cache mein tayyar rehti hai, is liye
+foran ati hai aur kaam us ke saath saath shuru ho jata hai.
+
+Live guftagu bhi tez ki hai: khamoshi sirf **0.6 second** par baat
+khatam samjhi jati hai, Live mein Whisper ka **tiny** model sunta hai,
+dimagh **Gemini flash-lite** se shuru hota hai, jawab 1-2 jumlay rehta
+hai, aur sunne ke saath saath tasdeeq awaz aur dimagh pehle se tayyar
+ho jate hain.
+
+### Awazein — talafuz ke liye chunao
+
+**Settings → Awaz** mein ab ye awazein hain, har ek ko **▶ Suno**
+button se test kar sakte ho:
+
+| Awaz | Lehja |
+| --- | --- |
+| **Asad** (default) | Mardana, Pakistani Urdu |
+| **Uzma ★** | Zanana, Pakistani Urdu — talafuz sab se saaf, yehi mashwara hai |
+| **Gul** | Zanana, Urdu |
+| **Salman** | Mardana, Urdu |
+| **Swara** | Zanana, Hindi |
+| **Madhur** | Mardana, Hindi |
+| **Charon / Puck / Kore / Fenrir / Aoede** | Gemini wali awazein (key chahiye, limit par Asad chalegi) |
+
+Bolne se pehle Roman Urdu saaf ki jati hai — mukhaffaf khul jate hain
+(API → A P I, WhatsApp → Whats App), punctuation par saans (pause)
+ata hai, aur emoji/link awaz mein nahi parhe jate.
+
 ### Gemini Charon awaz — Stonic jaisi awaz
 
 Awaz wali list mein ab **Charon** bhi hai — Google ki wahi awaz
@@ -404,7 +438,7 @@ Gemini API key chahiye:
 1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) kholo
    aur Google account se sign in karo.
 2. **Create API key** dabao, key copy karo.
-3. ARONIC mein **Settings** khol kar **Gemini key** wale khane mein key lagao aur
+3. ARONIC mein **Settings** khol kar **Gemini keys** wale khane mein key lagao aur
    **Save** dabao.
 4. Awaz wali list mein **Charon** chuno — ARONIC usi awaz mein
    salaam karega.
@@ -418,8 +452,14 @@ Gemini API key chahiye:
   jata hai. Internet band ho, key na ho ya Google jawab na de to ARONIC
   khud **Asad** awaz par, phir browser voice par gir jata hai — khamosh
   kabhi nahi rehta.
-- Muft key ki had hoti hai (roz ke istemal ki limit). Had khatam ho to
-  aglay din tak Asad awaz chalegi.
+- Muft key ki had hoti hai (roz ke istemal ki limit). **Ek se zyada
+  keys** comma laga kar ek saath de sakte ho (`key1, key2, key3`) —
+  ek par limit (429) aye to ARONIC us key ko cooldown par daal kar
+  khud agli key try karta hai. Sab keys limit par hon to dimagh khud
+  local Ollama par aur awaz Asad par chali jati hai, sirf ek chhota
+  note ata hai, aur cooldown khatam honay tak Gemini ko bar bar nahi
+  bulaya jata. Aam jumlon (salaam, haal, shukriya) ke jawab aur awaz
+  cache se ate hain, is liye quota bhi bachta hai.
 - Ye Gemini ka **preview** voice model hai (`gemini-2.5-flash-preview-tts`),
   Google isay badal ya band kar sakta hai. Aisa ho to Asad awaz hamesha
   mojood hai.
@@ -730,7 +770,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **79 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **92 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -742,7 +782,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 79 tests
+├── test_aronic.py          # 92 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

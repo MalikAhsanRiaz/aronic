@@ -307,7 +307,7 @@ class FastStreamingTests(unittest.TestCase):
         self.assertNotIn("generateContent?key=", self.html)
 
     def test_gemini_fallback_to_asad(self):
-        self.assertIn('neuralSpeak(clean, "ur-PK-AsadNeural", seq)',
+        self.assertIn('fetchNeuralBlob(clean, "ur-PK-AsadNeural")',
                       self.html)
 
     def test_speed_indicator(self):
@@ -626,7 +626,7 @@ class SpeedFixTests(unittest.TestCase):
         for marker in ('id="brainPicker"', 'value="auto"',
                        'value="gemini"', 'value="ollama"',
                        "aronic-brain", "effectiveBrain",
-                       "hasKey ? \"gemini\" : \"ollama\"",
+                       "geminiAvailable() ? \"gemini\" : \"ollama\"",
                        'id="brainStatus"', "renderBrain"):
             self.assertIn(marker, self.html)
 
@@ -652,10 +652,11 @@ class SpeedFixTests(unittest.TestCase):
                        "aronic-gemini-tts-model",
                        "try kiye models: "):
             self.assertIn(marker, self.html)
-        brain = self.html.split("GEMINI_BRAIN_MODELS")[1][:220]
+        brain = self.html.split("GEMINI_BRAIN_MODELS")[1][:260]
         order = [brain.index(m) for m in (
-            "gemini-2.5-flash", "gemini-flash-latest",
-            "gemini-2.0-flash", "gemini-3-flash-preview")]
+            "gemini-2.5-flash-lite", "gemini-2.5-flash",
+            "gemini-flash-latest", "gemini-2.0-flash",
+            "gemini-3-flash-preview")]
         self.assertEqual(order, sorted(order))
 
     def test_ollama_speed_settings(self):
@@ -814,7 +815,7 @@ class HearingAndLiveModeTests(unittest.TestCase):
                        "noiseSuppression: true", "autoGainControl: true",
                        'id="micMeterFill"', "setMicMeter",
                        "normalizeSamples", "rms > 0.008",
-                       "elapsed >= 1200", "Suna: "):
+                       "elapsed >= minRecordMs", "Suna: "):
             self.assertIn(marker, self.html)
 
     def test_live_mode_toggle_loop_and_barge_in(self):
@@ -919,6 +920,141 @@ class FinalAuditRegressionTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+
+class ApiLimitAckNarrationTests(unittest.TestCase):
+    """429 cooldown/key rotation/cache, ack, step narration, live speed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_multiple_keys_rotate_on_429(self):
+        for marker in ("function geminiKeys", "split(/[\\s,;]+/)",
+                       "geminiKeyOrder", "markGeminiCooldown",
+                       "aronic-gemini-cooldowns",
+                       "aronic-gemini-key-index",
+                       "res.status === 429", "retry-after",
+                       "GEMINI_COOLDOWN_MS", "geminiAvailable",
+                       'placeholder="Key, key, key"'):
+            self.assertIn(marker, self.html)
+
+    def test_429_switches_silently_note_once(self):
+        for marker in ("noteGeminiLimitOnce", "geminiLimitNoteAt",
+                       "Gemini limit aa gayi hai Malik",
+                       "dimagh local Ollama par hai",
+                       "awaz Asad se chalegi",
+                       "Gemini limit cooldown par hai"):
+            self.assertIn(marker, self.html)
+        # Cooldown mein effectiveBrain local — bar bar Gemini call nahi
+        self.assertIn("return geminiAvailable() ? \"gemini\" : \"ollama\"",
+                      self.html)
+
+    def test_reply_and_tts_cache_common_phrases(self):
+        for marker in ("geminiReplyCacheGet", "geminiReplyCacheSet",
+                       "aronic-gemini-reply-cache", "COMMON_PHRASE_RE",
+                       "ttsAudioCache", "ttsCacheGet", "ttsCacheSet",
+                       "prewarmAckVoice"):
+            self.assertIn(marker, self.html)
+
+    def test_tokens_reduced(self):
+        for marker in ("history.slice(-4)", "maxOutputTokens: liveMode ? 70",
+                       "fastMode ? 100 : 350", "num_predict:60"):
+            self.assertIn(marker, self.html)
+
+    def test_acknowledgement_before_task(self):
+        for marker in ('ACK_PHRASE = "Abhi kar ke deta hon Malik."',
+                       "function acknowledgeCommand",
+                       "Sun liya Malik. ",
+                       '{voice:"ur-PK-AsadNeural", cache:true, priority:true}',
+                       "acknowledgeCommand(); await executePcAction(pcCmd)",
+                       "reportTaskDone"):
+            self.assertIn(marker, self.html)
+
+    def test_step_narration_voice_and_chat(self):
+        for marker in ("function narrateStep", "function pcActionSteps",
+                       "YouTube khol raha hon.",
+                       "Gana mil gaya, chala diya hai.",
+                       "WhatsApp khol raha hon.",
+                       "Message bhej diya hai.",
+                       "Mausam aur aaj ke reminder dekh raha hon.",
+                       "Khabrain la raha hon."):
+            self.assertIn(marker, self.html)
+
+    def test_live_faster(self):
+        for marker in ("gemini-2.5-flash-lite",
+                       "silenceMs = (liveMode && liveConversation) ? 600 : 1000",
+                       'liveConversation) ? "tiny"',
+                       "LIVE MODE: jawab sirf 1-2 chhote jumlay",
+                       "scheduleLiveListening(150)",
+                       "prewarmAckVoice();",
+                       "Parallel: transcribe ke saath"):
+            self.assertIn(marker, self.html)
+        brain = self.html.split("GEMINI_BRAIN_MODELS")[1][:120]
+        self.assertLess(brain.index("gemini-2.5-flash-lite"),
+                        brain.index('"gemini-2.5-flash"'))
+
+
+class VoiceOptionsTests(unittest.TestCase):
+    """Zyada Urdu awazein, test-play, talafuz preprocessing."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_server_whitelist_all_voices(self):
+        for voice in ("ur-PK-AsadNeural", "ur-PK-UzmaNeural",
+                      "ur-IN-GulNeural", "ur-IN-SalmanNeural",
+                      "hi-IN-SwaraNeural", "hi-IN-MadhurNeural"):
+            self.assertIn(voice, aronic.NEURAL_VOICES)
+        self.assertEqual(aronic.DEFAULT_VOICE, "ur-PK-AsadNeural")
+        with self.assertRaises(ValueError):
+            aronic.synthesize("salaam", "en-US-AriaNeural")
+
+    def test_picker_options_and_test_play(self):
+        for marker in ('value="ur-IN-GulNeural">Gul',
+                       'value="ur-IN-SalmanNeural">Salman',
+                       'value="hi-IN-SwaraNeural">Swara',
+                       'value="hi-IN-MadhurNeural">Madhur',
+                       'value="ur-PK-UzmaNeural">Uzma ★',
+                       'id="testVoice"', "▶ Suno",
+                       '$("testVoice").onclick'):
+            self.assertIn(marker, self.html)
+
+    def test_tts_preprocessing_server(self):
+        out = aronic.prepare_tts_text(
+            "ARONIC: WhatsApp par API ka PIN bhejo; main abhi hon "
+            "https://example.com ✅")
+        self.assertIn("Aronic, Whats App", out)
+        self.assertIn("A P I", out)
+        self.assertIn("hoon", out)
+        self.assertNotIn("example.com", out)
+        self.assertNotIn(";", out)
+
+    def test_tts_preprocessing_client(self):
+        for marker in ("function prepareTtsText", "Whats App",
+                       "You Tube", "giga byte",
+                       "prepareTtsText(text).slice(0, 600)"):
+            self.assertIn(marker, self.html)
+
+    def test_gemini_voices_grouped_picker(self):
+        for marker in ('<optgroup label="Urdu">',
+                       '<optgroup label="Hindi">',
+                       '<optgroup label="Gemini">',
+                       'value="gemini-charon">Charon',
+                       'value="gemini-puck">Puck',
+                       'value="gemini-kore">Kore',
+                       'value="gemini-fenrir">Fenrir',
+                       'value="gemini-aoede">Aoede',
+                       "GEMINI_VOICES", "GEMINI_VOICES[voice]"):
+            self.assertIn(marker, self.html)
+
+    def test_all_urdu_edge_voices_present(self):
+        # edge-tts ki tamam Urdu awazein: ur-PK Asad/Uzma, ur-IN Gul/Salman
+        for voice in ("ur-PK-AsadNeural", "ur-PK-UzmaNeural",
+                      "ur-IN-GulNeural", "ur-IN-SalmanNeural"):
+            self.assertIn(voice, aronic.NEURAL_VOICES)
+            self.assertIn('value="%s"' % voice, self.html)
 
 
 if __name__ == "__main__":

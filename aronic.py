@@ -6,7 +6,7 @@ The AI brain is Ollama running locally; without Ollama, ARONIC still
 opens in demo mode with voice, memory and Guardian tools working.
 
 Endpoints (sab isi PC par chalte hain):
-  POST /api/speak       Asad/Uzma neural voice (edge-tts, internet)
+  POST /api/speak       neural voices Asad/Uzma/Gul/Salman/Swara/Madhur
   POST /api/transcribe  Whisper se awaz sunna (faster-whisper, local)
   POST /api/action      PC control — sirf whitelist wale kaam
   GET  /api/status      mobile remote ki maloomat (URL/PIN sirf PC par)
@@ -47,8 +47,12 @@ OLLAMA_URL = "http://127.0.0.1:11434"
 # Neural voices ARONIC offers. Anything else is refused, so the
 # endpoint can never be used as a general text-to-speech proxy.
 NEURAL_VOICES = {
-    "ur-PK-AsadNeural": "Asad (male)",
-    "ur-PK-UzmaNeural": "Uzma (female)",
+    "ur-PK-AsadNeural": "Asad (male, Pakistani Urdu)",
+    "ur-PK-UzmaNeural": "Uzma (female, Pakistani Urdu)",
+    "ur-IN-GulNeural": "Gul (female, Urdu)",
+    "ur-IN-SalmanNeural": "Salman (male, Urdu)",
+    "hi-IN-SwaraNeural": "Swara (female, Hindi)",
+    "hi-IN-MadhurNeural": "Madhur (male, Hindi)",
 }
 DEFAULT_VOICE = "ur-PK-AsadNeural"
 MAX_SPEAK_CHARS = 1200
@@ -77,6 +81,31 @@ OLLAMA_KEEP_ALIVE = "30m"
 
 
 # ---------------------------------------------------------------- voice out
+_TTS_EXPANSIONS = (
+    (r"\bARONIC\b", "Aronic"), (r"\bWhatsApp\b", "Whats App"),
+    (r"\bYouTube\b", "You Tube"), (r"\bAPI\b", "A P I"),
+    (r"\bPIN\b", "pin"), (r"\bPC\b", "P C"),
+    (r"\bGB\b", "giga byte"), (r"\bMB\b", "mega byte"),
+    (r"\bRs\.?\s*", "rupees "), (r"\bDr\.?\s+", "Doctor "),
+    (r"\bMr\.?\s+", "Mister "), (r"\bhon\b", "hoon"),
+    (r"\bnhi\b", "nahi"), (r"\bkia\b", "kya"),
+)
+
+
+def prepare_tts_text(text):
+    """Roman Urdu ko awaz ke liye tayyar karo: mukhaffaf kholo,
+    punctuation par saans (pause) do, emoji/URL hatao."""
+    import re
+    text = re.sub(r"https?://\S+", " ", text or "")
+    text = re.sub(r"[\U0001F300-\U0001FAFF☀-➿✅⏰•]", " ", text)
+    for pattern, repl in _TTS_EXPANSIONS:
+        text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
+    text = text.replace(";", ", ").replace(":", ", ")
+    text = re.sub(r"\.{3,}", "... ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def synthesize(text, voice=DEFAULT_VOICE):
     """Return MP3 bytes for ``text`` in a neural voice.
 
@@ -85,7 +114,7 @@ def synthesize(text, voice=DEFAULT_VOICE):
     """
     if voice not in NEURAL_VOICES:
         raise ValueError("unknown voice: %s" % voice)
-    text = (text or "").strip()[:MAX_SPEAK_CHARS]
+    text = prepare_tts_text(text)[:MAX_SPEAK_CHARS]
     if not text:
         raise ValueError("empty text")
     import edge_tts  # optional dependency; ImportError -> 501
