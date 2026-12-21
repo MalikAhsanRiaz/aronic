@@ -320,7 +320,7 @@ class FastStreamingTests(unittest.TestCase):
 
     def test_fast_mode_toggle_and_models(self):
         for marker in ('id="fastToggle"', "llama3.2:1b", "qwen2.5:1.5b",
-                       "tez model lagao", "num_predict:80",
+                       "tez model lagao", "num_predict:180",
                        "aronic-fast", "FAST MODE"):
             self.assertIn(marker, self.html)
 
@@ -1405,7 +1405,7 @@ class SpeedFixTests(unittest.TestCase):
         self.assertEqual(order, sorted(order))
 
     def test_ollama_speed_settings(self):
-        for marker in ('keep_alive:"30m"', "num_predict:80",
+        for marker in ('keep_alive:"30m"', "num_predict:180",
                        "num_ctx:2048", "preloadOllama",
                        "/api/generate"):
             self.assertIn(marker, self.html)
@@ -1703,8 +1703,8 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
             self.assertIn(marker, self.html)
 
     def test_tokens_reduced(self):
-        for marker in ("history.slice(-4)", "maxOutputTokens: liveMode ? 60",
-                       "fastMode ? 100 : 350", "num_predict:60"):
+        for marker in ("history.slice(-4)", "maxOutputTokens: liveMode ? 160",
+                       "fastMode ? 220 : 400", "num_predict:140"):
             self.assertIn(marker, self.html)
 
     def test_acknowledgement_before_task(self):
@@ -2078,7 +2078,7 @@ class GeminiLiveTests(unittest.TestCase):
                 "inputAudioTranscription:{}",
                 "outputAudioTranscription:{}",
                 "automaticActivityDetection",
-                "START_SENSITIVITY_HIGH",
+                "START_SENSITIVITY_LOW",
                 "START_OF_ACTIVITY_INTERRUPTS",
                 '"audio/pcm;rate=16000"',
                 "createBuffer(1, samples.length, 24000)",
@@ -2094,7 +2094,7 @@ class GeminiLiveTests(unittest.TestCase):
                 "prewarmGeminiLive",
                 "geminiLiveParkWarm",
                 "geminiLiveStartKeepAlive",
-                "silenceDurationMs:300",
+                "silenceDurationMs:500",
                 "Ji Malik, abhi karta hon"):
             self.assertIn(marker, self.html)
         # Default ON sirf key ke saath
@@ -2274,13 +2274,22 @@ WebSocket.instances = [];
         self.assertIn("outputAudioTranscription", setup)
         vad = setup["realtimeInputConfig"]["automaticActivityDetection"]
         self.assertEqual(vad["startOfSpeechSensitivity"],
-                         "START_SENSITIVITY_HIGH")
+                         "START_SENSITIVITY_LOW")
         self.assertIn("Roman Urdu",
                       setup["systemInstruction"]["parts"][0]["text"])
         instruction = setup["systemInstruction"]["parts"][0]["text"]
         self.assertIn("Ji Malik, abhi karta hon", instruction)
         self.assertNotIn("aap ne kaha", instruction)
-        self.assertEqual(vad["silenceDurationMs"], 300)
+        # Awaz katne ka fix: 12 alfaaz ki sakht hadd nahi, mukammal
+        # jumlay, jitter buffer, goonj gate, keepalive sirf idle
+        self.assertNotIn("12 alfaaz", instruction)
+        self.assertIn("mukammal jumlay", instruction)
+        for marker in ("now + 0.1", "now + 0.08",
+                       "geminiLiveSources.length && rms < 0.07",
+                       "if(geminiLiveActive || geminiLiveSources.length) return;",
+                       "maxOutputTokens:400"):
+            self.assertIn(marker, self.html)
+        self.assertEqual(vad["silenceDurationMs"], 500)
         # Pre-warm: session tayyar, mic/active abhi nahi, salaam
         # wala extra turn bhi nahi; Live start wohi socket reuse
         self.assertTrue(out["warmReady"])

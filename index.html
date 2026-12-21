@@ -1775,8 +1775,9 @@ function geminiLiveSystemInstruction(){
   const voiceName = GEMINI_VOICES[$("voicePicker").value] || "Charon";
   return systemPrompt() + memoryLine() +
     " LIVE SPEECH MODE: asal insaan jaisi fori guftagu. Sochne ka " +
-    "waqfa mat lo. Hamesha Roman Urdu, sirf EK chhota jumla " +
-    "(zyada se zyada 12 alfaaz), dost jaisa andaaz, koi list nahi. " +
+    "waqfa mat lo. Hamesha Roman Urdu, ek ya do mukammal jumlay " +
+    "mein jawab do — jumla adhoora kabhi mat chhoro, alfaaz ki " +
+    "koi sakht hadd nahi. Dost jaisa andaaz, koi list nahi. " +
     "Kaam ka hukm mile to suna hua jumla kabhi mat dohrao; sirf " +
     "ye bolo: 'Ji Malik, abhi karta hon.' Kaam peeche saath saath " +
     "ho jayega. Aam baat par seedha chhota jawab do. " +
@@ -1792,7 +1793,7 @@ function geminiLiveSetupMessage(model){
       responseModalities:["AUDIO"],
       speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
       temperature:0.4,
-      maxOutputTokens:120
+      maxOutputTokens:400
     },
     systemInstruction:{parts:[{text: geminiLiveSystemInstruction()}]},
     ...(geminiLiveResumeHandle
@@ -1802,10 +1803,10 @@ function geminiLiveSetupMessage(model){
     realtimeInputConfig:{
       automaticActivityDetection:{
         disabled:false,
-        startOfSpeechSensitivity:"START_SENSITIVITY_HIGH",
+        startOfSpeechSensitivity:"START_SENSITIVITY_LOW",
         endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",
         prefixPaddingMs:200,
-        silenceDurationMs:300
+        silenceDurationMs:500
       },
       activityHandling:"START_OF_ACTIVITY_INTERRUPTS",
       turnCoverage:"TURN_INCLUDES_ALL_INPUT"
@@ -1865,14 +1866,22 @@ function geminiLivePlayChunk(b64){
     src.buffer = buffer;
     src.connect(ctx.destination);
     const now = ctx.currentTime;
-    if(geminiLiveNextPlayAt < now + 0.005) geminiLiveNextPlayAt = now + 0.005;
+    // Jitter buffer: pehli chunk 100ms baad, underrun ho to 80ms
+    // aage schedule — awaz beech mein kat ti nahi
+    if(!geminiLiveSources.length && geminiLiveNextPlayAt < now + 0.1)
+      geminiLiveNextPlayAt = now + 0.1;
+    else if(geminiLiveNextPlayAt < now + 0.08)
+      geminiLiveNextPlayAt = now + 0.08;
     src.start(geminiLiveNextPlayAt);
     geminiLiveNextPlayAt += buffer.duration;
     geminiLiveSources.push(src);
     src.onended = () => {
       geminiLiveSources = geminiLiveSources.filter(s => s !== src);
-      if(!geminiLiveSources.length && geminiLiveActive)
-        setCoreState("listening", "Live — sun raha hoon, bolo");
+      if(!geminiLiveSources.length){
+        geminiLiveNextPlayAt = 0;
+        if(geminiLiveActive)
+          setCoreState("listening", "Live — sun raha hoon, bolo");
+      }
     };
     if(!geminiLiveFirstAudioAt){
       geminiLiveFirstAudioAt = performance.now();
@@ -2064,7 +2073,11 @@ async function geminiLiveStartMic(){
     let sum = 0;
     for(let i = 0; i < samples.length; i += 16)
       sum += samples[i] * samples[i];
-    setMicMeter(Math.sqrt(sum / Math.max(1, samples.length / 16)));
+    const rms = Math.sqrt(sum / Math.max(1, samples.length / 16));
+    setMicMeter(rms);
+    // Apni awaz ki goonj par khud ko mat toko: jab ARONIC bol
+    // raha ho to sirf unchi awaz (asal barge-in) server ko jaye
+    if(geminiLiveSources.length && rms < 0.07) return;
     if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
        !geminiLiveSetupDone) return;
     geminiLiveLastAudioAt = Date.now();
@@ -2129,6 +2142,7 @@ function geminiLiveStartKeepAlive(){
   geminiLiveKeepAliveTimer = setInterval(() => {
     if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
        !geminiLiveSetupDone) return;
+    if(geminiLiveActive || geminiLiveSources.length) return;
     if(Date.now() - geminiLiveLastAudioAt < 15000) return;
     geminiLiveLastAudioAt = Date.now();
     try{
@@ -2605,9 +2619,9 @@ async function askOllamaStream(text, onToken){
     body: JSON.stringify({model, messages, stream:true,
       keep_alive:"30m", // model garam rakho, har dafa load na ho
       options: liveMode
-        ? {num_predict:60, temperature:0.6, num_ctx:2048}
+        ? {num_predict:140, temperature:0.6, num_ctx:2048}
         : fastMode
-        ? {num_predict:80, temperature:0.6, num_ctx:2048}
+        ? {num_predict:180, temperature:0.6, num_ctx:2048}
         : {num_predict:400, temperature:0.7, num_ctx:2048}})
   }, 90000);
   if(!res.ok || !res.body) throw new Error("Local HTTP " + res.status);
@@ -2686,7 +2700,7 @@ async function askGeminiStream(text, onToken){
          contents,
          generationConfig:{
            temperature: fastMode ? 0.6 : 0.7,
-           maxOutputTokens: liveMode ? 60 : fastMode ? 100 : 350,
+           maxOutputTokens: liveMode ? 160 : fastMode ? 220 : 400,
            ...(model.includes("2.5")
              ? {thinkingConfig:{thinkingBudget:0}} : {})}
        })}, 45000);
