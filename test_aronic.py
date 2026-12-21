@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Tests for ARONIC AI v1. Run: python test_aronic.py"""
 
+import io
 import json
 import os
 import re
+import struct
 import threading
 import unittest
 import urllib.error
 import urllib.request
+import wave
+from unittest import mock
 
 import aronic
 
@@ -233,7 +237,7 @@ class DesktopAppTests(unittest.TestCase):
 
     def test_build_and_install_scripts(self):
         build = self.read_file("BUILD-APP.bat")
-        for marker in ("pip install pywebview pyinstaller edge-tts faster-whisper qrcode pyautogui psutil",
+        for marker in ('pip install -U pywebview pyinstaller edge-tts faster-whisper "av>=12" qrcode pyautogui psutil',
                        "PyInstaller --onefile --windowed --name ARONIC",
                        '--add-data "index.html;."', "dist\\ARONIC.exe"):
             self.assertIn(marker, build)
@@ -266,7 +270,7 @@ class FastStreamingTests(unittest.TestCase):
 
     def test_fast_mode_toggle_and_models(self):
         for marker in ('id="fastToggle"', "llama3.2:1b", "qwen2.5:1.5b",
-                       "ollama pull llama3.2:1b", "num_predict:120",
+                       "ollama pull llama3.2:1b", "num_predict:80",
                        "aronic-fast", "FAST MODE"):
             self.assertIn(marker, self.html)
 
@@ -322,13 +326,13 @@ class WhisperHearingTests(unittest.TestCase):
             return err.code, json.loads(err.read())
 
     def test_transcribe_returns_text(self):
-        aronic.transcribe_audio = lambda data, suffix=".webm": "youtube chalao"
+        aronic.transcribe_audio = lambda data, suffix=".webm", model=None: "youtube chalao"
         status, body = self.post_audio()
         self.assertEqual(status, 200)
         self.assertEqual(body["text"], "youtube chalao")
 
     def test_transcribe_501_without_whisper(self):
-        def missing(data, suffix=".webm"):
+        def missing(data, suffix=".webm", model=None):
             raise ImportError("No module named faster_whisper")
         aronic.transcribe_audio = missing
         status, body = self.post_audio()
@@ -595,6 +599,172 @@ class DailyCompanionTests(unittest.TestCase):
                        "confirmPower", "/api/files/search",
                        "/api/system", "/api/news"):
             self.assertIn(marker, html)
+
+
+class SpeedFixTests(unittest.TestCase):
+    """Brain picker, Gemini cloud streaming, preload, timings."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_brain_picker_auto_default(self):
+        for marker in ('id="brainPicker"', 'value="auto"',
+                       'value="gemini"', 'value="ollama"',
+                       "aronic-brain", "effectiveBrain",
+                       "hasKey ? \"gemini\" : \"ollama\"",
+                       'id="brainStatus"', "renderBrain"):
+            self.assertIn(marker, self.html)
+
+    def test_gemini_flash_streaming(self):
+        for marker in ("GEMINI_BRAIN_MODEL", "gemini-2.5-flash",
+                       "streamGenerateContent?alt=sse",
+                       "askGeminiStream", "askBrainStream",
+                       "systemInstruction", "maxOutputTokens",
+                       "local Ollama se jawab de raha hoon"):
+            self.assertIn(marker, self.html)
+        # Key header mein, URL query mein kabhi nahi
+        self.assertNotIn("streamGenerateContent?key=", self.html)
+
+    def test_ollama_speed_settings(self):
+        for marker in ('keep_alive:"30m"', "num_predict:80",
+                       "num_ctx:2048", "preloadOllama",
+                       "/api/generate"):
+            self.assertIn(marker, self.html)
+        self.assertNotIn("num_ctx:4096", self.html)
+
+    def test_timing_breakdown(self):
+        for marker in ('id="timingBreakdown"', "turnTiming",
+                       "Sunna ", "Sochna ", "Bolna ",
+                       "markSpeakingStarted", "lastListenMs",
+                       "renderTiming"):
+            self.assertIn(marker, self.html)
+
+    def test_whisper_speed_options_ui(self):
+        for marker in ('id="whisperModel"', 'value="tiny"',
+                       'value="base" selected', 'value="small"',
+                       "aronic-whisper-model",
+                       "/api/transcribe?model=", "blobToWav16k",
+                       "encodeWav16k", "audio/wav"):
+            self.assertIn(marker, self.html)
+
+    def test_preload_chooses_fast_model_with_keep_alive(self):
+        calls = []
+
+        class FakeRes:
+            def __init__(self, payload):
+                self.payload = payload
+            def read(self):
+                return self.payload
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            url = req.full_url if hasattr(req, "full_url") else req
+            calls.append((url, getattr(req, "data", None)))
+            if url.endswith("/api/tags"):
+                return FakeRes(json.dumps({"models": [
+                    {"name": "llama3.2:latest"},
+                    {"name": "llama3.2:1b"}]}).encode())
+            return FakeRes(b"{}")
+
+        with mock.patch.object(aronic.urllib.request, "urlopen",
+                               fake_urlopen):
+            self.assertEqual(aronic.preload_ollama(), "llama3.2:1b")
+        gen = [c for c in calls if c[0].endswith("/api/generate")]
+        self.assertEqual(len(gen), 1)
+        body = json.loads(gen[0][1].decode())
+        self.assertEqual(body["model"], "llama3.2:1b")
+        self.assertEqual(body["keep_alive"], "30m")
+
+    def test_preload_quiet_when_ollama_offline(self):
+        with mock.patch.object(
+                aronic.urllib.request, "urlopen",
+                side_effect=OSError("connection refused")):
+            self.assertIsNone(aronic.preload_ollama())
+
+
+class WhisperMetadataErrorsRegressionTests(unittest.TestCase):
+    """Purana PyAV: open() unexpected keyword 'metadata_errors'.
+
+    Browser WAV bhejta hai, server khud decode karke Whisper ko
+    array deta hai — av.open chalta hi nahi.
+    """
+
+    def make_wav(self, rate=16000, seconds=0.25):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(rate)
+            frames = b"".join(
+                struct.pack("<h", int(8000 * ((i % 40) / 40 - 0.5)))
+                for i in range(int(rate * seconds)))
+            wav.writeframes(frames)
+        return buf.getvalue()
+
+    def test_wav_decodes_to_16k_array(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy nahi hai is machine par")
+        audio = aronic.decode_wav_to_array(self.make_wav(rate=8000))
+        self.assertEqual(len(audio), 4000)  # 0.25s @16k
+        self.assertEqual(str(audio.dtype), "float32")
+
+    def test_transcribe_wav_bypasses_av_open(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy nahi hai is machine par")
+        seen = {}
+
+        class Seg:
+            text = " youtube chalao "
+
+        class FakeModel:
+            def transcribe(self, audio, **kwargs):
+                seen["audio_type"] = type(audio).__name__
+                seen["kwargs"] = kwargs
+                if isinstance(audio, str):
+                    # puranay av wala asal bug
+                    raise TypeError(
+                        "open() got an unexpected keyword argument "
+                        "'metadata_errors'")
+                return [Seg()], None
+
+        with mock.patch.object(aronic, "_load_whisper",
+                               return_value=FakeModel()):
+            text = aronic.transcribe_audio(
+                self.make_wav(), ".wav", "base")
+        self.assertEqual(text, "youtube chalao")
+        self.assertEqual(seen["audio_type"], "ndarray")
+        self.assertEqual(seen["kwargs"]["beam_size"], 1)
+
+    def test_metadata_errors_path_gives_clear_hint(self):
+        class FakeModel:
+            def transcribe(self, audio, **kwargs):
+                raise TypeError(
+                    "open() got an unexpected keyword argument "
+                    "'metadata_errors'")
+
+        with mock.patch.object(aronic, "_load_whisper",
+                               return_value=FakeModel()):
+            with self.assertRaises(RuntimeError) as ctx:
+                aronic.transcribe_audio(b"fake-webm", ".webm", "base")
+        self.assertIn("pip install -U av", str(ctx.exception))
+
+    def test_no_metadata_errors_kwarg_and_av_pinned(self):
+        with open(os.path.join(HERE, "aronic.py"),
+                  encoding="utf-8") as f:
+            src = f.read()
+        # Sirf comment/hint mein zikr hai, asal call mein kwarg nahi
+        self.assertNotIn("metadata_errors=", src)
+        with open(os.path.join(HERE, "requirements.txt"),
+                  encoding="utf-8") as f:
+            self.assertIn("av>=12", f.read())
 
 
 if __name__ == "__main__":

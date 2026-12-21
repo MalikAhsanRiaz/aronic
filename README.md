@@ -13,14 +13,16 @@ Main ek aisa AI banana chahta tha jo sirf chat box na ho. ARONIC screen par
 zinda lagta hai, awaz mein baat karta hai, tumhein yaad rakhta hai, Roman Urdu
 mein jawab deta hai — aur saath mein tumhari hifazat bhi karta hai.
 
-Sab se achi baat ye hai ke is ka dimagh tumhare apne PC par chalta hai.
-Ollama ke zariye local model istemal hota hai, is liye koi monthly fees nahi
-aur tumhari chat kisi cloud server par nahi jati. Ollama band ho to ARONIC
-demo mode mein phir bhi baat kar leta hai, taake tum pehle character ko try
-kar sako.
+Dimagh tum chunte ho: **Local Ollama** tumhare apne PC par chalta hai —
+koi monthly fees nahi, chat kahin bahir nahi jati, offline bhi chalega.
+Ya apni muft **Gemini key** lagao to dimagh **Gemini Flash cloud** par
+chala jata hai aur jawab Stonic ki tarah fori ata hai (internet lazmi,
+baat Google ko jati hai). Default **Auto** hai: key ho to cloud, warna
+local. Ollama band ho aur key bhi na ho to ARONIC demo mode mein phir
+bhi baat kar leta hai.
 
 > **Short mein:** voice + memory + personality + security tools, sab ek hi
-> jagah, aur dimagh tumhare apne laptop mein.
+> jagah — dimagh local ya cloud, marzi tumhari.
 
 ---
 
@@ -351,36 +353,47 @@ chala lo.
 
 ### Fast mode — fori jawab, intezar khatam
 
-Pehle ARONIC poora jawab banne ka intezar karta tha, phir bolta tha — is
-liye sust lagta tha. Ab teen cheezein mil kar jawab fori karti hain:
+**Sachi baat pehle:** Stonic fori jawab is liye deta hai ke us ka dimagh
+**cloud** par hai (Google Gemini Live) — baray server, fori jawab, lekin
+internet lazmi aur baat bahir jati hai. Local Ollama tumhare laptop par
+chalta hai, is liye wo cloud jitna fori kabhi nahi ho sakta. ARONIC mein
+ab dono raastay hain, **Brain** wali list se chuno:
 
-1. **Streaming jawab** — model ke alfaaz bantay hi screen par nazar ate
-   hain, poora jawab mukammal honay ka intezar nahi hota.
-2. **Pehla jumla foran bolna** — pehla mukammal jumla bantay hi ARONIC
-   bolna shuru kar deta hai, baaki jawab peeche banta rehta hai aur
-   jumla-ba-jumla awaz ki line mein lag jata hai.
-3. **Fast mode** (left side, default ON) — chhota tez model ho to khud
-   chun liya jata hai aur jawab 2-3 jumlon tak mehdood rehta hai.
+| Brain | Raftaar | Internet | Data |
+| --- | --- | --- | --- |
+| **Auto** (default) | Key ho to cloud fori, warna local | Key ho to lazmi | Key ho to baat Google ko jati hai |
+| **Gemini Flash cloud** | Stonic jaisi fori | Lazmi + muft API key | Baat Google ko jati hai |
+| **Local Ollama** | Laptop par munhasir | Nahi chahiye | Sab tumhare PC par |
 
-Tez model ke liye ek dafa ye chalao (lagbhag 1.3 GB):
+Gemini key lagate hi Auto khud cloud dimagh par chala jata hai — wahi
+key jo Charon awaz ke liye lagti hai (neeche wala section). Cloud na
+mile (internet band ya muft had khatam) to ARONIC khud local Ollama par
+gir jata hai, jawab rukta nahi.
+
+Local par bhi raftaar behtar ki hai:
+
+1. **Streaming jawab** — alfaaz bantay hi screen par ate hain aur pehla
+   mukammal jumla bantay hi ARONIC bolna shuru kar deta hai.
+2. **Fast mode** (default ON) — chhota tez model khud chun liya jata
+   hai, jawab 2-3 jumlon tak mehdood (`num_predict 80`, `num_ctx 2048`).
+3. **Model garam rakha jata hai** — ARONIC khulte hi Ollama model pehle
+   se load ho jata hai aur 30 minute garam rehta hai (`keep_alive`),
+   taake pehla jawab load par na atke.
+
+Tez local model ke liye ek dafa ye chalao (lagbhag 1.3 GB):
 
 ```bash
 ollama pull llama3.2:1b
 ```
 
-Ya `ollama pull qwen2.5:1.5b` bhi chalega. Model jitna chhota, jawab
-utna tez — lekin bohat mushkil sawalon par bara model behtar hota hai,
-is liye Fast band karke bara model bhi chun sakte ho.
+Upar **Speed** nishan pehla lafz aur kul waqt batata hai, aur left side
+**Waqt: Sunna · Sochna · Bolna** wali line har jawab ka waqt teen hisso
+mein tod kar dikhati hai — sunna (awaz se text), sochna (pehla lafz),
+bolna (pehli awaz sunai dena). Sust hissa wahi se pakra jata hai.
 
-Upar header mein **Speed** wala nishan har jawab par batata hai ke pehla
-lafz kitni dair mein aya aur kul kitna waqt laga — apni aankh se farq
-dekh sakte ho.
-
-**Sachi baat:** raftaar tumhare laptop aur model par hai. Chhota model
-aam laptop par pehla lafz aam taur par 1-2 second mein de deta hai, lekin
-pehli dafa model load honay par zyada waqt lag sakta hai. Ye cloud wali
-raftaar ka dawa nahi hai — dimagh tumhare PC par hai, yahi is ki khoobi
-bhi hai aur had bhi.
+**Sachi baat:** cloud dimagh fori hai lekin internet aur muft key ki had
+par hai; local dimagh private aur offline hai lekin laptop ki taqat par
+hai. Jo chahiye, Brain list se chun lo.
 
 ### Gemini Charon awaz — Stonic jaisi awaz
 
@@ -453,9 +466,18 @@ kar tumhare apne PC par faster-whisper model se text banti hai. Urdu aur
 Roman Urdu browser wali pehchan se kaafi behtar samajh ati hai, aur internet
 bhi nahi chahiye.
 
-- Pehli dafa model download hoga (small model, takreeban 500 MB), us ke baad
-  sab offline hai. `START-ARONIC.bat` faster-whisper khud install kar deta hai.
-- Bolo, khamoshi par recording khud ruk jayegi. Dobara mic dabao to bhi rukti hai.
+- **Sunna (Whisper)** wali list se model chuno: **Tiny** sab se tez,
+  **Base** tez aur saaf (default, recommended), **Small** sab se saaf
+  lekin sust. Pehli dafa chuna hua model download hoga (tiny ~75 MB,
+  base ~145 MB, small ~500 MB), us ke baad sab offline hai.
+  `START-ARONIC.bat` faster-whisper khud install/update kar deta hai.
+- Bolo, khamoshi (0.9 second) par recording khud ruk jayegi. Dobara mic
+  dabao to bhi rukti hai.
+- Agar kabhi **"Whisper fail: open() got an unexpected keyword argument
+  'metadata_errors'"** aye to ye puranay PyAV (`av`) package ka bug hai.
+  ARONIC ab recording ko WAV bana kar khud decode karta hai, is liye ye
+  error ana hi nahi chahiye; phir bhi aye to Command Prompt mein chalao:
+  `pip install -U av faster-whisper` aur ARONIC dobara kholo.
 - Whisper install na ho to ARONIC khud browser wali pehchan par chala jata
   hai — sunna band nahi hota. Upar "Sunna:" wali line batati hai konsa chal raha hai.
 - Room mode (door se "Aronic") abhi browser pehchan par hai, kyunke musalsal
@@ -680,7 +702,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **56 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **67 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -692,7 +714,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 56 tests
+├── test_aronic.py          # 67 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

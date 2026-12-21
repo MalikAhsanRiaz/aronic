@@ -56,6 +56,7 @@ def start_server(lan=False):
         server = aronic.make_server(port, directory=directory, lan=lan)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    aronic.preload_ollama_async()  # local model garam, pehla jawab fori
     return server, "http://127.0.0.1:%d/" % server.server_address[1]
 
 

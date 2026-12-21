@@ -4,3 +4,4 @@ faster-whisper>=1.0
 qrcode>=7.4
 pyautogui>=0.9
 psutil>=5.9
+av>=12.0

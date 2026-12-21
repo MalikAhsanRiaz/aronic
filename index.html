@@ -342,8 +342,25 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         </select>
       </div>
       <div class="field">
-        <label for="modelSelect">Ollama model</label>
+        <label for="brainPicker">ARONIC ka dimagh (Brain)</label>
+        <select id="brainPicker">
+          <option value="auto" selected>Auto — Gemini key ho to cloud (fori), warna local</option>
+          <option value="gemini">Gemini Flash cloud — Stonic jaisi raftaar (internet + key)</option>
+          <option value="ollama">Local Ollama — offline, data PC par</option>
+        </select>
+        <p class="small" id="brainStatus">Dimagh: check ho raha hai…</p>
+      </div>
+      <div class="field">
+        <label for="modelSelect">Ollama model (local dimagh)</label>
         <select id="modelSelect"><option value="">Demo mode (no model yet)</option></select>
+      </div>
+      <div class="field">
+        <label for="whisperModel">Sunna (Whisper) — tez ya saaf</label>
+        <select id="whisperModel">
+          <option value="tiny">Tiny — sab se tez, thori kam saaf</option>
+          <option value="base" selected>Base — tez aur saaf (recommended)</option>
+          <option value="small">Small — sab se saaf, sust</option>
+        </select>
       </div>
       <div class="fast-box on" id="fastBox">
         <div class="room-head"><h3>Fast mode — fori jawab</h3>
@@ -353,7 +370,7 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         Model na ho to Command Prompt mein chalao: <b>ollama pull llama3.2:1b</b></p>
       </div>
       <div class="field">
-        <label for="geminiKey">Gemini API key (sirf Charon awaz ke liye)</label>
+        <label for="geminiKey">Gemini API key (cloud dimagh + Charon awaz)</label>
         <div class="key-row">
           <input id="geminiKey" type="password" autocomplete="off" placeholder="Apni muft key yahan lagao">
           <button class="btn" id="saveGeminiKey" type="button">Save</button>
@@ -361,7 +378,9 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <p class="small">Muft key yahan se milegi:
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
         — Google account se sign in karo, <b>Create API key</b> dabao, key copy karke upar lagao aur Save karo.
-        Phir awaz wali list mein <b>Gemini Charon</b> chuno. Key sirf is browser mein rehti hai
+        Key lagte hi dimagh <b>Auto</b> mein khud Gemini Flash cloud par chala jayega
+        (fori jawab, Stonic ki tarah) aur awaz ke liye <b>Gemini Charon</b> bhi chun sakte ho.
+        Key sirf is browser mein rehti hai
         (localStorage), ARONIC use sirf Google ko bhejta hai, kahin aur nahi.
         <button class="btn" id="clearGeminiKey" type="button" style="margin-top:8px">Key hatao</button></p>
       </div>
@@ -379,6 +398,7 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <button class="btn" id="refreshModels" type="button">Refresh models</button>
       </div>
       <p class="small" id="hearingStatus">Sunna: Whisper check ho raha hai…</p>
+      <p class="small" id="timingBreakdown">Waqt: Sunna — · Sochna — · Bolna —</p>
       <p class="small">Voice input works best in Chrome or Edge. Asad/Uzma asal insani neural
       awazein hain — in ke liye internet chahiye. Internet na ho to ARONIC khud browser
       voice par chala jata hai. If Ollama is not running, demo replies still work.</p>
@@ -581,6 +601,41 @@ let chatBusy = false;
 let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
 const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
+const GEMINI_BRAIN_MODEL = "gemini-2.5-flash"; // cloud dimagh — Stonic wali raftaar
+let brainChoice = localStorage.getItem("aronic-brain") || "auto";
+/* Har jawab ka waqt teen hisso mein: sunna (awaz->text), sochna
+   (pehla lafz), bolna (pehli awaz sunai dena). */
+let turnTiming = {listenMs:null, thinkMs:null, speakMs:null};
+let turnStartedAt = null;
+let lastListenMs = null;
+function renderTiming(){
+  const el = $("timingBreakdown"); if(!el) return;
+  const f = ms => ms == null ? "—" : (ms/1000).toFixed(1) + "s";
+  el.textContent = "Waqt: Sunna " + f(turnTiming.listenMs) +
+    " · Sochna " + f(turnTiming.thinkMs) +
+    " · Bolna " + f(turnTiming.speakMs);
+}
+function markSpeakingStarted(){
+  if(turnStartedAt !== null && turnTiming.speakMs === null){
+    turnTiming.speakMs = performance.now() - turnStartedAt;
+    renderTiming();
+  }
+}
+function effectiveBrain(){
+  const hasKey = !!localStorage.getItem("aronic-gemini-key");
+  if(brainChoice === "gemini") return hasKey ? "gemini" : "ollama";
+  if(brainChoice === "ollama") return "ollama";
+  return hasKey ? "gemini" : "ollama"; // auto: key ho to cloud, warna local fast
+}
+function renderBrain(){
+  const el = $("brainStatus"); if(!el) return;
+  const hasKey = !!localStorage.getItem("aronic-gemini-key");
+  el.textContent = effectiveBrain() === "gemini"
+    ? "Dimagh: Gemini Flash cloud — fori jawab (internet lazmi, baat Google ko jati hai)."
+    : hasKey
+      ? "Dimagh: Local Ollama — offline, data tumhare PC par."
+      : "Dimagh: Local Ollama. Fori cloud jawab ke liye neeche Gemini key lagao.";
+}
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
 const MOOD_COLORS = {calm:"255,46,77", happy:"255,190,40",
   guardian:"60,140,255", sleepy:"150,90,255", excited:"255,120,30"};
@@ -971,9 +1026,10 @@ async function askOllamaStream(text, onToken){
     method:"POST",
     headers: apiHeaders({"Content-Type":"application/json"}),
     body: JSON.stringify({model, messages, stream:true,
+      keep_alive:"30m", // model garam rakho, har dafa load na ho
       options: fastMode
-        ? {num_predict:120, temperature:0.6, num_ctx:2048}
-        : {num_predict:400, temperature:0.7, num_ctx:4096}})
+        ? {num_predict:80, temperature:0.6, num_ctx:2048}
+        : {num_predict:400, temperature:0.7, num_ctx:2048}})
   });
   if(!res.ok || !res.body) throw new Error("Ollama HTTP " + res.status);
   const reader = res.body.getReader();
@@ -1005,9 +1061,110 @@ async function askOllamaStream(text, onToken){
   setSpeed(firstTokenMs, performance.now() - started);
   return full.trim() || null;
 }
+/* Gemini Flash cloud dimagh — Stonic fori is liye hai ke us ka dimagh
+   cloud par hai (Gemini Live). Yahan wahi key istemal hoti hai jo
+   Charon awaz ke liye lagi hai; jawab stream hota hai aur pehla
+   mukammal jumla foran bolna shuru ho jata hai. */
+async function askGeminiStream(text, onToken){
+  const key = localStorage.getItem("aronic-gemini-key") || "";
+  if(!key) throw new Error("Gemini key nahi lagi");
+  const fastRule = fastMode ?
+    " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
+  const contents = [
+    ...history.slice(-8).map(m => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{text: m.content}]})),
+    {role:"user", parts:[{text}]}
+  ];
+  const started = performance.now();
+  let firstTokenMs = null;
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      GEMINI_BRAIN_MODEL + ":streamGenerateContent?alt=sse",
+    {method:"POST",
+     headers:{"Content-Type":"application/json", "x-goog-api-key": key},
+     body: JSON.stringify({
+       systemInstruction:{parts:[{text:
+         systemPrompt() + fastRule + memoryLine()}]},
+       contents,
+       generationConfig:{
+         temperature: fastMode ? 0.6 : 0.7,
+         maxOutputTokens: fastMode ? 160 : 600}
+     })});
+  if(!res.ok || !res.body) throw new Error("Gemini HTTP " + res.status);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", full = "";
+  const handleLine = line => {
+    line = line.trim();
+    if(!line.startsWith("data:")) return;
+    const payload = line.slice(5).trim();
+    if(!payload || payload === "[DONE]") return;
+    try{
+      const data = JSON.parse(payload);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const piece = parts.map(p => p.text || "").join("");
+      if(piece){
+        if(firstTokenMs === null){
+          firstTokenMs = performance.now() - started;
+          setSpeed(firstTokenMs, null);
+        }
+        full += piece;
+        onToken(piece, full);
+      }
+    }catch(e){ /* adhoori line, agli dafa */ }
+  };
+  while(true){
+    const {done, value} = await reader.read();
+    if(done) break;
+    buffer += decoder.decode(value, {stream:true});
+    let nl;
+    while((nl = buffer.indexOf("\n")) >= 0){
+      handleLine(buffer.slice(0, nl));
+      buffer = buffer.slice(nl + 1);
+    }
+  }
+  if(buffer.trim()) handleLine(buffer);
+  setSpeed(firstTokenMs, performance.now() - started);
+  return full.trim() || null;
+}
+/* Dimagh chuno: Auto mein key ho to Gemini cloud (fori), warna local
+   Ollama fast. Cloud fail ho (internet/quota) aur abhi kuch bola na
+   gaya ho to khud local par gir jata hai. */
+async function askBrainStream(text, onToken){
+  if(effectiveBrain() === "gemini"){
+    let emitted = false;
+    try{
+      return await askGeminiStream(text, (piece, full) => {
+        emitted = true; onToken(piece, full);
+      });
+    }catch(e){
+      if(emitted) throw e; // aadha jawab bol chuka, dobara shuru nahi
+      addMsg("bot","Gemini cloud nahi mila (" + e.message +
+        "), local Ollama se jawab de raha hoon.");
+    }
+  }
+  return askOllamaStream(text, onToken);
+}
+/* Ollama model pehle se garam rakho taake pehla jawab load par na atke */
+let preloadedModel = "";
+function preloadOllama(){
+  const model = $("modelSelect").value;
+  if(!model || model === preloadedModel) return;
+  preloadedModel = model;
+  const url = ollamaViaProxy ? "/api/ollama/generate" : OLLAMA + "/api/generate";
+  fetch(url, {method:"POST",
+    headers: apiHeaders({"Content-Type":"application/json"}),
+    body: JSON.stringify({model, prompt:"", keep_alive:"30m", stream:false})
+  }).catch(() => { preloadedModel = ""; });
+}
 async function sendChat(text){
   text = text.trim(); if(!text || chatBusy) return;
   chatBusy = true;
+  turnStartedAt = performance.now();
+  turnTiming = {listenMs:lastListenMs, thinkMs:null, speakMs:null};
+  lastListenMs = null;
+  renderTiming();
   try{
     addMsg("user", text);
     const dailyCmd = parseDailyCommand(text);
@@ -1048,7 +1205,11 @@ async function sendChat(text){
     };
     if(learned) feedSpeech(learned + " ");
     try{
-      reply = await askOllamaStream(text, (piece, full) => {
+      reply = await askBrainStream(text, (piece, full) => {
+        if(turnTiming.thinkMs === null){
+          turnTiming.thinkMs = performance.now() - turnStartedAt;
+          renderTiming();
+        }
         botText.textContent = (learned ? learned + "\n\n" : "") + full;
         $("chat").scrollTop = $("chat").scrollHeight;
         feedSpeech(piece); // pehla mukammal jumla foran bolna shuru
@@ -1059,6 +1220,10 @@ async function sendChat(text){
       botText.textContent = (learned ? learned + "\n\n" : "") + reply;
     } else {
       reply = demoReply(text);
+      if(turnTiming.thinkMs === null){
+        turnTiming.thinkMs = performance.now() - turnStartedAt;
+        renderTiming();
+      }
       stopSpeaking(); // demo jawab mein yaad wali baat pehle se hai
       botText.textContent = reply;
       setSpeed(null, null);
@@ -1116,6 +1281,7 @@ async function refreshModels(){
       }
     }
     $("ollamaDot").classList.add("on");
+    preloadOllama(); // model garam rakho, pehla jawab fori aye
   }catch{
     sel.innerHTML = '<option value="">Demo mode (Ollama offline)</option>';
     $("ollamaStatus").textContent = "Ollama offline — demo mode";
@@ -1201,7 +1367,7 @@ function browserSpeak(clean, seq){
     const wanted = u.lang.slice(0,2);
     u.voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted)) || voices[0] || null;
     u.rate = 1; u.pitch = mode === "Guardian" ? .82 : .95;
-    u.onstart = () => setCoreState("speaking","Speaking…");
+    u.onstart = () => { markSpeakingStarted(); setCoreState("speaking","Speaking…"); };
     u.onend = u.onerror = () => {
       if(seq !== speakSeq) return;
       setCoreState(roomMode ? "listening" : "idle",
@@ -1255,7 +1421,7 @@ function playAudioBlob(blob, seq){
     const audio = new Audio(URL.createObjectURL(blob));
     currentAudio = audio;
     speechResolve = resolve;
-    audio.onplay = () => setCoreState("speaking","Speaking…");
+    audio.onplay = () => { markSpeakingStarted(); setCoreState("speaking","Speaking…"); };
     audio.onended = () => {
       if(currentAudio === audio) currentAudio = null;
       if(seq === speakSeq){
@@ -1327,17 +1493,38 @@ $("fastToggle").onclick = () => {
     : "Fast mode band. Ab jawab tafseeli hoga, lekin waqt zyada lagega.");
 };
 renderFast();
+$("brainPicker").value = brainChoice;
+$("brainPicker").onchange = () => {
+  brainChoice = $("brainPicker").value;
+  localStorage.setItem("aronic-brain", brainChoice);
+  renderBrain();
+  addMsg("bot", effectiveBrain() === "gemini"
+    ? "Dimagh Gemini Flash cloud par hai — jawab fori ayega, Stonic ki tarah. Internet lazmi hai."
+    : "Dimagh local Ollama par hai — offline chalega, data tumhare PC par rahega.");
+};
+$("whisperModel").value = localStorage.getItem("aronic-whisper-model") || "base";
+$("whisperModel").onchange = () => {
+  localStorage.setItem("aronic-whisper-model", $("whisperModel").value);
+  addMsg("bot","Sunna ab Whisper " + $("whisperModel").value +
+    " model se hoga. Pehli dafa ye model download ho sakta hai.");
+};
+renderBrain();
 $("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
 $("saveGeminiKey").onclick = () => {
   const key = $("geminiKey").value.trim();
   if(!key){ addMsg("bot","Pehle key likho, phir Save dabao."); return; }
   localStorage.setItem("aronic-gemini-key", key);
-  addMsg("bot","Gemini key save ho gayi, sirf is browser mein. Ab awaz wali list mein Gemini Charon chuno.");
+  renderBrain();
+  addMsg("bot","Gemini key save ho gayi, sirf is browser mein. " +
+    (brainChoice === "ollama"
+      ? "Dimagh abhi local par hai; fori jawab ke liye Brain mein Auto ya Gemini Flash chuno."
+      : "Dimagh ab Gemini Flash cloud par hai — jawab fori ayega. Awaz ke liye Gemini Charon bhi chun sakte ho."));
 };
 $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key");
   $("geminiKey").value = "";
-  addMsg("bot","Gemini key hata di. Ab Asad awaz chalegi.");
+  renderBrain();
+  addMsg("bot","Gemini key hata di. Dimagh local Ollama par, awaz Asad chalegi.");
 };
 $("speakToggle").onclick = () => {
   speakReplies = !speakReplies;
@@ -1565,12 +1752,52 @@ $("voiceLang").onchange = () => {
    Whisper ko jati hai (/api/transcribe). Whisper na ho to browser
    wali pehchan chalti hai — ARONIC sunna band nahi karta. */
 let whisperRecorder = null;
+/* Recording ko 16 kHz mono WAV bana kar bhejo. Server khud decode
+   karta hai, is liye puranay PyAV (av) ka metadata_errors wala bug
+   ata hi nahi. Na bane to asal recording hi chali jayegi. */
+function encodeWav16k(samples){
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => {
+    for(let i=0;i<str.length;i++) view.setUint8(off+i, str.charCodeAt(i)); };
+  writeStr(0,"RIFF"); view.setUint32(4, 36 + samples.length*2, true);
+  writeStr(8,"WAVE"); writeStr(12,"fmt ");
+  view.setUint32(16,16,true); view.setUint16(20,1,true);
+  view.setUint16(22,1,true); view.setUint32(24,16000,true);
+  view.setUint32(28,32000,true); view.setUint16(32,2,true);
+  view.setUint16(34,16,true); writeStr(36,"data");
+  view.setUint32(40, samples.length*2, true);
+  for(let i=0;i<samples.length;i++){
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i*2, s < 0 ? s*32768 : s*32767, true);
+  }
+  return new Blob([buffer], {type:"audio/wav"});
+}
+async function blobToWav16k(blob){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  try{
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const frames = Math.max(1, Math.ceil(decoded.duration * 16000));
+    const offline = new OfflineAudioContext(1, frames, 16000);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return encodeWav16k(rendered.getChannelData(0));
+  } finally {
+    ctx.close().catch(() => {});
+  }
+}
 async function transcribeRecording(blob){
-  const res = await fetch("/api/transcribe", {
+  const started = performance.now();
+  const model = $("whisperModel") ? $("whisperModel").value : "base";
+  const res = await fetch("/api/transcribe?model=" + encodeURIComponent(model), {
     method:"POST",
     headers: apiHeaders({"Content-Type": blob.type || "audio/webm"}),
     body: blob
   });
+  lastListenMs = performance.now() - started; // sunna = awaz se text tak
   const data = await res.json().catch(() => ({}));
   if(res.status === 501) throw new Error("whisper-missing");
   if(res.status === 401) throw new Error("pin");
@@ -1592,7 +1819,7 @@ async function startWhisperListening(){
   const chunks = [];
   const rec = new MediaRecorder(stream);
   whisperRecorder = rec;
-  // Khamoshi pehchano: bolne ke baad 1.4s khamoshi = baat khatam
+  // Khamoshi pehchano: bolne ke baad 0.9s khamoshi = baat khatam (tez)
   let audioCtx = null, silenceTimer = null, heardSpeech = false;
   try{
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1608,7 +1835,7 @@ async function startWhisperListening(){
       if(level > 3){
         heardSpeech = true;
         clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => { if(heardSpeech) rec.stop(); }, 1400);
+        silenceTimer = setTimeout(() => { if(heardSpeech) rec.stop(); }, 900);
       }
     }, 120);
   }catch(e){ /* analyser na chale to waqt wala stop hai */ }
@@ -1619,8 +1846,9 @@ async function startWhisperListening(){
     whisperRecorder = null;
     stream.getTracks().forEach(t => t.stop());
     if(audioCtx) audioCtx.close().catch(() => {});
-    const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
-    if(blob.size < 1200){
+    const rawBlob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
+    const blob = await blobToWav16k(rawBlob).catch(() => rawBlob);
+    if(rawBlob.size < 1200){
       addMsg("bot","Awaz nahi ayi. Mic ke qareeb saaf bolo, phir dobara try karo.");
       resumeRoomListening();
       return;
@@ -1668,8 +1896,11 @@ function startBrowserListening(){
   const rec = new SR();
   rec.lang = $("voiceLang").value;
   rec.interimResults = false;
+  let speechEndedAt = null;
   rec.onstart = () => setCoreState("listening","Listening… bolo");
+  rec.onspeechend = () => { speechEndedAt = performance.now(); };
   rec.onresult = e => {
+    if(speechEndedAt) lastListenMs = performance.now() - speechEndedAt;
     const text = e.results[0][0].transcript;
     $("chatInput").value = text;
     sendChat(text);

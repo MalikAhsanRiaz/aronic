@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import functools
 import http.server
+import io
 import json
 import os
 import platform
@@ -36,6 +37,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,7 +53,13 @@ NEURAL_VOICES = {
 DEFAULT_VOICE = "ur-PK-AsadNeural"
 MAX_SPEAK_CHARS = 1200
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
-WHISPER_MODEL = os.environ.get("ARONIC_WHISPER_MODEL", "small")
+WHISPER_MODELS = ("tiny", "base", "small")  # tiny/base tez, small saaf
+WHISPER_MODEL = os.environ.get("ARONIC_WHISPER_MODEL", "base")
+if WHISPER_MODEL not in WHISPER_MODELS:
+    WHISPER_MODEL = "base"
+OLLAMA_FAST_MODELS = ("llama3.2:1b", "qwen2.5:1.5b",
+                      "llama3.2:latest", "qwen2.5:3b")
+OLLAMA_KEEP_ALIVE = "30m"
 
 
 # ---------------------------------------------------------------- voice out
@@ -80,24 +88,27 @@ def synthesize(text, voice=DEFAULT_VOICE):
 
 
 # --------------------------------------------------------------- voice in
-_whisper_model = None
+_whisper_models = {}
 _whisper_lock = threading.Lock()
 
 
-def _load_whisper():
+def _load_whisper(model_name=None):
     """faster-whisper model ek dafa load karo (pehli dafa download hoga).
 
-    ImportError agar faster-whisper install nahi hai.
+    tiny/base tez hain, small sab se saaf lekin sust. ImportError agar
+    faster-whisper install nahi hai, ValueError ghalat model par.
     """
-    global _whisper_model
-    if _whisper_model is not None:
-        return _whisper_model
+    name = (model_name or WHISPER_MODEL).strip().lower()
+    if name not in WHISPER_MODELS:
+        raise ValueError("unknown whisper model: %s" % name)
+    if name in _whisper_models:
+        return _whisper_models[name]
     with _whisper_lock:
-        if _whisper_model is None:
+        if name not in _whisper_models:
             from faster_whisper import WhisperModel  # ImportError -> 501
-            _whisper_model = WhisperModel(
-                WHISPER_MODEL, device="cpu", compute_type="int8")
-    return _whisper_model
+            _whisper_models[name] = WhisperModel(
+                name, device="cpu", compute_type="int8")
+    return _whisper_models[name]
 
 
 def whisper_available():
@@ -108,33 +119,132 @@ def whisper_available():
         return False
 
 
-def transcribe_audio(data, suffix=".webm"):
+def decode_wav_to_array(data):
+    """WAV bytes ko 16 kHz mono float32 array mein badlo (stdlib wave).
+
+    Ye is liye hai ke faster-whisper ka apna audio kholna PyAV (av)
+    par hai, aur puranay av par wo "open() got an unexpected keyword
+    argument 'metadata_errors'" de kar gir jata hai. Browser ab WAV
+    bhejta hai, hum khud decode karke Whisper ko array dete hain —
+    av.open chalta hi nahi, version ka masla hi khatam.
+    """
+    import numpy as np  # faster-whisper ke saath ata hai
+
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        channels = wav.getnchannels()
+        width = wav.getsampwidth()
+        rate = wav.getframerate()
+        frames = wav.readframes(wav.getnframes())
+    if width == 2:
+        samples = np.frombuffer(frames, dtype=np.int16).astype(np.float32)
+        samples /= 32768.0
+    elif width == 1:
+        samples = (np.frombuffer(frames, dtype=np.uint8)
+                   .astype(np.float32) - 128.0) / 128.0
+    elif width == 4:
+        samples = np.frombuffer(frames, dtype=np.int32).astype(np.float32)
+        samples /= 2147483648.0
+    else:
+        raise ValueError("unsupported wav sample width: %s" % width)
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    if rate != 16000 and len(samples):
+        target = int(len(samples) * 16000 / rate)
+        samples = np.interp(
+            np.linspace(0, len(samples) - 1, target),
+            np.arange(len(samples)), samples).astype(np.float32)
+    return np.ascontiguousarray(samples, dtype=np.float32)
+
+
+def transcribe_audio(data, suffix=".webm", model_name=None):
     """Audio bytes ko text mein badlo (Urdu/Roman Urdu).
 
     Raises ImportError jab faster-whisper nahi hai, ValueError khaali
-    audio par. Pehli dafa model download hoga (~500 MB small model),
-    us ke baad sab offline chalta hai.
+    audio ya ghalat model par. Pehli dafa model download hoga
+    (tiny ~75 MB, base ~145 MB, small ~500 MB), phir sab offline hai.
+    WAV aye to khud decode karke array dete hain (purana PyAV wala
+    metadata_errors bug is se bypass ho jata hai).
     """
     if not data:
         raise ValueError("empty audio")
-    model = _load_whisper()
+    model = _load_whisper(model_name)
+    kwargs = dict(
+        language="ur",
+        beam_size=1,  # tez: ek hi raasta dekho, intezar kam
+        without_timestamps=True,
+        vad_filter=True,
+        initial_prompt="Roman Urdu aur Urdu mein baat ho rahi hai. "
+                       "Aronic, YouTube chalao, WhatsApp kholo.",
+    )
+    if (suffix or "").lower() == ".wav" or data[:4] == b"RIFF":
+        try:
+            audio = decode_wav_to_array(data)
+        except Exception:
+            audio = None
+        if audio is not None and len(audio):
+            segments, _info = model.transcribe(audio, **kwargs)
+            return " ".join(s.text.strip() for s in segments).strip()
     fd, path = tempfile.mkstemp(suffix=suffix or ".webm")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        segments, _info = model.transcribe(
-            path,
-            language="ur",
-            vad_filter=True,
-            initial_prompt="Roman Urdu aur Urdu mein baat ho rahi hai. "
-                           "Aronic, YouTube chalao, WhatsApp kholo.",
-        )
+        try:
+            segments, _info = model.transcribe(path, **kwargs)
+        except TypeError as exc:
+            if "metadata_errors" in str(exc):
+                raise RuntimeError(
+                    "PyAV (av) package purana hai. Command Prompt mein "
+                    "chalao: pip install -U av faster-whisper — phir "
+                    "ARONIC dobara kholo.") from exc
+            raise
         return " ".join(s.text.strip() for s in segments).strip()
     finally:
         try:
             os.unlink(path)
         except OSError:
             pass
+
+
+# ------------------------------------------------------------ local brain
+def preload_ollama():
+    """Ollama ka tez model pehle se garam rakho (keep_alive 30m).
+
+    ARONIC khulte hi background mein chalta hai taake pehla jawab
+    model load honay par na atke. Ollama band ho ya model na ho to
+    khamoshi se wapis — demo mode waisa hi chalega. Model ka naam
+    wapis karta hai, na mile to None.
+    """
+    try:
+        with urllib.request.urlopen(
+                OLLAMA_URL + "/api/tags", timeout=5) as res:
+            data = json.loads(res.read().decode("utf-8"))
+    except Exception:
+        return None
+    names = [m.get("name") for m in data.get("models", []) if m.get("name")]
+    if not names:
+        return None
+    model = next((m for m in OLLAMA_FAST_MODELS if m in names), names[0])
+    body = json.dumps({"model": model, "prompt": "",
+                       "keep_alive": OLLAMA_KEEP_ALIVE,
+                       "stream": False}).encode("utf-8")
+    req = urllib.request.Request(
+        OLLAMA_URL + "/api/generate", data=body,
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as res:
+            res.read()
+    except Exception:
+        return None
+    return model
+
+
+def preload_ollama_async():
+    """Preload background thread mein — ARONIC khulna na ruke."""
+    if os.environ.get("ARONIC_NO_PRELOAD"):
+        return None
+    thread = threading.Thread(target=preload_ollama, daemon=True)
+    thread.start()
+    return thread
 
 
 # ------------------------------------------------------------- PC control
@@ -643,6 +753,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 "pin_required": bool(self.config.lan and not local),
                 "whisper_available": whisper_available(),
                 "whisper_model": WHISPER_MODEL,
+                "whisper_models": list(WHISPER_MODELS),
                 "actions": sorted(ALLOWED_ACTIONS),
             }
             if local and self.config.lan:
@@ -734,12 +845,12 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(502, {"ok": False, "error": str(exc)})
                 return
             self._send_json(200, result)
-        elif path == "/api/ollama/chat":
+        elif path in ("/api/ollama/chat", "/api/ollama/generate"):
             body = self._read_body(262144)
             if body is None:
                 self._send_json(400, {"error": "bad request body"})
                 return
-            self._proxy_ollama("/api/chat", body)
+            self._proxy_ollama(path.replace("/api/ollama", "/api"), body)
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -788,8 +899,11 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         suffix = ".wav" if "wav" in ctype else \
             ".mp3" if "mpeg" in ctype or "mp3" in ctype else \
             ".ogg" if "ogg" in ctype else ".webm"
+        model = urllib.parse.parse_qs(
+            urllib.parse.urlparse(self.path).query).get(
+                "model", [WHISPER_MODEL])[0]
         try:
-            text = transcribe_audio(body, suffix)
+            text = transcribe_audio(body, suffix, model)
         except ImportError:
             self._send_json(501, {
                 "error": "faster-whisper install nahi hai",
@@ -928,6 +1042,7 @@ def main(argv=None):
               "wala IP istemal karo.")
     print("For the real brain, keep Ollama running (ollama serve) with a model pulled.")
     print("Press Ctrl+C to stop.")
+    preload_ollama_async()  # local model garam rakho, pehla jawab fori
 
     if not args.no_browser:
         threading.Timer(0.6, webbrowser.open, args=(url,)).start()

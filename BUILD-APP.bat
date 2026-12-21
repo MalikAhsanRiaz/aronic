@@ -3,7 +3,7 @@ title ARONIC App Build
 cd /d "%~dp0"
 echo ARONIC.exe bana raha hon, thora waqt lagega...
 echo.
-python -m pip install pywebview pyinstaller edge-tts faster-whisper qrcode pyautogui psutil
+python -m pip install -U pywebview pyinstaller edge-tts faster-whisper "av>=12" qrcode pyautogui psutil
 if errorlevel 1 (
     echo.
     echo Package install nahi hue. Internet aur Python check karo.
