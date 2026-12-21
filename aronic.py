@@ -57,6 +57,20 @@ WHISPER_MODELS = ("tiny", "base", "small")  # tiny/base tez, small saaf
 WHISPER_MODEL = os.environ.get("ARONIC_WHISPER_MODEL", "base")
 if WHISPER_MODEL not in WHISPER_MODELS:
     WHISPER_MODEL = "base"
+# Prompt Roman Urdu mein hai taake transcript bhi Roman Urdu aye (command
+# parser Roman alfaaz pehchanta hai) aur aam naam/hukm pehle se maloom hon.
+WHISPER_INITIAL_PROMPT = (
+    "Assalam o alaikum Malik, main ARONIC hoon. Roman Urdu mein baat karo. "
+    "Aronic suno, kaisay ho, YouTube par gana chalao, WhatsApp kholo, "
+    "message karo, call karo, Google par search karo, awaz kam karo, "
+    "awaz zyada karo, briefing sunao, khabrain sunao, reminder lagao, "
+    "timer lagao, screen dekho, file kholo, shukriya, Allah Hafiz.")
+# Whisper kabhi prompt khud dohra deta hai — ye tukray transcript se hatao.
+_WHISPER_PROMPT_ECHOES = (
+    "assalam o alaikum malik, main aronic hoon",
+    "roman urdu mein baat karo",
+    "roman urdu aur urdu mein baat ho rahi hai",
+)
 OLLAMA_FAST_MODELS = ("llama3.2:1b", "qwen2.5:1.5b",
                       "llama3.2:latest", "qwen2.5:3b")
 OLLAMA_KEEP_ALIVE = "30m"
@@ -153,56 +167,135 @@ def decode_wav_to_array(data):
         samples = np.interp(
             np.linspace(0, len(samples) - 1, target),
             np.arange(len(samples)), samples).astype(np.float32)
+    return normalize_audio_array(samples)
+
+
+def normalize_audio_array(samples):
+    """Halki/door ki awaz ko Whisper ke liye barabar zor par lao.
+
+    DC offset hatao, phir peak ko 0.95 tak uthao (zyada se zyada 12x,
+    taake sirf shor ho to wo cheekh na ban jaye). Browser bhi WAV
+    banate waqt yehi karta hai — dono taraf ho to koi raasta halka
+    nahi rehta.
+    """
+    import numpy as np
+
+    samples = np.asarray(samples, dtype=np.float32)
+    if not len(samples):
+        return samples
+    samples = samples - float(np.mean(samples))
+    peak = float(np.max(np.abs(samples)))
+    if 0.001 < peak < 0.95:
+        gain = min(0.95 / peak, 12.0)
+        samples = np.clip(samples * gain, -1.0, 1.0)
     return np.ascontiguousarray(samples, dtype=np.float32)
 
 
-def transcribe_audio(data, suffix=".webm", model_name=None):
-    """Audio bytes ko text mein badlo (Urdu/Roman Urdu).
+def _clean_transcript(text):
+    """Prompt ki goonj aur fazool khaali jagah transcript se hatao."""
+    text = " ".join((text or "").split()).strip()
+    low = text.lower()
+    for echo in _WHISPER_PROMPT_ECHOES:
+        if low.startswith(echo):
+            text = text[len(echo):].lstrip(" .,!?")
+            low = text.lower()
+    return text.strip()
 
-    Raises ImportError jab faster-whisper nahi hai, ValueError khaali
-    audio ya ghalat model par. Pehli dafa model download hoga
-    (tiny ~75 MB, base ~145 MB, small ~500 MB), phir sab offline hai.
-    WAV aye to khud decode karke array dete hain (purana PyAV wala
-    metadata_errors bug is se bypass ho jata hai).
+
+def _transcribe_once(model, audio, language):
+    """Ek koshish: (text, score). Score zyada = zyada bharosa.
+
+    beam_size=5 aur temperature=0 se ghalat alfaaz kam hote hain.
+    VAD naram rakha hai (threshold 0.35, speech_pad 400ms) taake
+    halki ya door ki awaz ka pehla/aakhri lafz kat na jaye.
+    """
+    segments, _info = model.transcribe(
+        audio,
+        language=language,
+        beam_size=5,
+        temperature=0,
+        condition_on_previous_text=False,
+        without_timestamps=True,
+        vad_filter=True,
+        vad_parameters={
+            "threshold": 0.35,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 700,
+            "speech_pad_ms": 400,
+        },
+        no_speech_threshold=0.45,
+        log_prob_threshold=-1.2,
+        compression_ratio_threshold=2.4,
+        initial_prompt=WHISPER_INITIAL_PROMPT,
+    )
+    parts, log_probs, no_speech = [], [], []
+    for seg in segments:
+        parts.append((getattr(seg, "text", "") or "").strip())
+        if getattr(seg, "avg_logprob", None) is not None:
+            log_probs.append(float(seg.avg_logprob))
+        if getattr(seg, "no_speech_prob", None) is not None:
+            no_speech.append(float(seg.no_speech_prob))
+    text = _clean_transcript(" ".join(parts))
+    if not text:
+        return "", -99.0
+    score = (sum(log_probs) / len(log_probs)) if log_probs else -0.5
+    if no_speech:
+        score -= max(no_speech)
+    return text, score
+
+
+def transcribe_audio(data, suffix=".webm", model_name=None):
+    """Audio bytes ko text mein badlo (Urdu/Roman Urdu/English).
+
+    Pehle Urdu, phir auto-detect, phir English try hota hai — jo
+    koshish saaf text de wahi ruk jati hai, kamzor/khaali ho to agli
+    zubaan khud try hoti hai. Raises ImportError jab faster-whisper
+    nahi hai, ValueError khaali audio ya ghalat model par. Pehli dafa
+    model download hoga (tiny ~75 MB, base ~145 MB, small ~500 MB),
+    phir sab offline hai. WAV aye to khud decode + normalize karke
+    array dete hain (purana PyAV metadata_errors bug bypass).
     """
     if not data:
         raise ValueError("empty audio")
     model = _load_whisper(model_name)
-    kwargs = dict(
-        language="ur",
-        beam_size=1,  # tez: ek hi raasta dekho, intezar kam
-        without_timestamps=True,
-        vad_filter=True,
-        initial_prompt="Roman Urdu aur Urdu mein baat ho rahi hai. "
-                       "Aronic, YouTube chalao, WhatsApp kholo.",
-    )
+    audio = None
     if (suffix or "").lower() == ".wav" or data[:4] == b"RIFF":
         try:
-            audio = decode_wav_to_array(data)
+            decoded = decode_wav_to_array(data)
         except Exception:
-            audio = None
-        if audio is not None and len(audio):
-            segments, _info = model.transcribe(audio, **kwargs)
-            return " ".join(s.text.strip() for s in segments).strip()
-    fd, path = tempfile.mkstemp(suffix=suffix or ".webm")
-    try:
+            decoded = None
+        if decoded is not None and len(decoded):
+            audio = decoded
+    path = None
+    if audio is None:
+        fd, path = tempfile.mkstemp(suffix=suffix or ".webm")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        try:
-            segments, _info = model.transcribe(path, **kwargs)
-        except TypeError as exc:
-            if "metadata_errors" in str(exc):
-                raise RuntimeError(
-                    "PyAV (av) package purana hai. Command Prompt mein "
-                    "chalao: pip install -U av faster-whisper — phir "
-                    "ARONIC dobara kholo.") from exc
-            raise
-        return " ".join(s.text.strip() for s in segments).strip()
+        audio = path
+    try:
+        best_text, best_score = "", -99.0
+        for language in ("ur", None, "en"):
+            try:
+                text, score = _transcribe_once(model, audio, language)
+            except TypeError as exc:
+                if "metadata_errors" in str(exc):
+                    raise RuntimeError(
+                        "PyAV (av) package purana hai. Command Prompt mein "
+                        "chalao: pip install -U av faster-whisper — phir "
+                        "ARONIC dobara kholo.") from exc
+                raise
+            if score > best_score:
+                best_text, best_score = text, score
+            # Saaf jawab mil gaya to baaki koshishon ka intezar nahi.
+            if best_text and best_score > -1.0:
+                break
+        return best_text
     finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------ local brain

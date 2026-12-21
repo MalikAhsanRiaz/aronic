@@ -90,6 +90,10 @@ button{cursor:pointer}
 h2{margin:0 0 14px;font-size:17px;font-weight:800;letter-spacing:.02em}
 h3{margin:0 0 10px;font-size:14.5px;font-weight:800}
 .small{color:var(--muted);font-size:12.5px;line-height:1.6;margin:12px 0 0}
+.mic-meter{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:8px 0 0}
+.mic-meter i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--ok),#ffd166,var(--red));transition:width .08s linear}
+.footer-tag{text-align:center;padding:18px 12px 26px;color:var(--muted);font-size:12.5px;letter-spacing:.14em;text-transform:uppercase}
+.footer-tag b{color:var(--red);font-weight:700;text-shadow:0 0 14px rgba(255,46,77,.55)}
 .divider{height:1px;background:linear-gradient(90deg,transparent,var(--line-red),transparent);margin:20px 0;border:0}
 
 /* ---------- left sidebar ---------- */
@@ -261,6 +265,26 @@ textarea{resize:vertical;min-height:78px}
 
 .card{padding:14px}.small{margin:6px 0}.settings summary{cursor:pointer;padding:8px 0;color:var(--text)}
 .controls{margin-top:8px}.tool{padding:10px 0}h3{margin:6px 0}
+/* ---------- professional polish ---------- */
+body{font-size:15px;line-height:1.55;letter-spacing:.01em}
+.topbar{padding:14px clamp(18px,3vw,40px)}
+.app-shell{gap:20px;padding:22px clamp(16px,2.4vw,34px) 26px}
+.card{padding:20px;border-radius:22px;transition:border-color .25s,transform .25s,box-shadow .25s}
+.card:hover{border-color:rgba(255,46,77,.22)}
+.sidebar,.right-panel{gap:20px}
+h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:transform .16s,background .2s,border-color .2s,box-shadow .2s}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn:focus-visible,.mode:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.mode{min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center}
+.room-head{flex-wrap:wrap}
+.room-head .btn{flex:1}
+.msg{animation:msgIn .28s ease both;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+@keyframes msgIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.core-wrap{animation:coreIn .6s ease both}
+@keyframes coreIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+.footer-tag{padding:6px 12px 30px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -372,6 +396,7 @@ textarea{resize:vertical;min-height:78px}
         <button class="btn" id="stopVoice" type="button">Roko</button>
         <button class="btn" id="refreshModels" type="button">Model refresh</button>
       </div>
+      <div class="mic-meter" id="micMeter" aria-hidden="true"><i id="micMeterFill"></i></div>
       <p class="small" id="hearingStatus">—</p>
       <p class="small" id="timingBreakdown">Waqt: Sunna — · Sochna — · Bolna —</p>
 
@@ -379,6 +404,7 @@ textarea{resize:vertical;min-height:78px}
         <div class="room-head">
           
           <button class="btn" id="roomModeToggle" type="button" aria-pressed="false">Room mode: OFF</button>
+          <button class="btn" id="liveModeToggle" type="button" aria-pressed="false">Live: OFF</button>
         </div>
         <div class="room-status" aria-live="polite">
           <span class="room-dot" aria-hidden="true"></span>
@@ -504,6 +530,7 @@ textarea{resize:vertical;min-height:78px}
     </section>
   </aside>
 </main>
+<footer class="footer-tag">Developed by <b>Malik Ahsan</b></footer>
 
 <script>
 "use strict";
@@ -566,6 +593,12 @@ function renderBrain(){
       : "Dimagh: Local Ollama. Fori cloud jawab ke liye neeche Gemini key lagao.";
 }
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
+let liveMode = localStorage.getItem("aronic-live-mode") === "1";
+let liveConversation = false; // wake ke baad baghair naam liye baat
+let liveEmptyRetries = 0;
+let pendingLiveText = "";
+let turnSeq = 0;
+let interruptedTurn = -1;
 const MOOD_COLORS = {calm:"255,46,77", happy:"255,190,40",
   guardian:"60,140,255", sleepy:"150,90,255", excited:"255,120,30"};
 let currentMood = localStorage.getItem("aronic-mood") || "calm";
@@ -582,23 +615,32 @@ function timeGreeting(){
 function systemPrompt(){
   if(customPersonality && (customPersonality.name ||
      customPersonality.tone || customPersonality.instructions)){
-    return ROMAN_URDU_RULE + " Tumhara naam " +
+    return ROMAN_URDU_RULE + ASSISTANT_RULE + " Tumhara naam " +
       (customPersonality.name || "ARONIC") + " hai. Tumhara andaaz: " +
       (customPersonality.tone || "dost jaisa") + ". Khaas hidayat: " +
       (customPersonality.instructions || "koi khaas nahi") +
-      " Mode: " + mode + ".";
+      " Mode: " + mode + "." + (liveMode ?
+      " LIVE MODE: jawab 1-2 chhote jumlay, natural guftagu, list nahi." : "");
   }
-  return PERSONALITIES[mode];
+  const base = PERSONALITIES[mode];
+  return liveMode ? base + " LIVE MODE: ye asal awaz wali guftagu hai. " +
+    "Jawab sirf 1-2 chhote jumlay, dost jaisa natural andaaz, koi list nahi, " +
+    "koi lambi wazahat nahi. Zaroorat ho to ek chhota sawal poochho taake baat chalti rahe." : base;
 }
 let memory = loadMemory();
 let history = [];
 
+const ASSISTANT_RULE = " ASSISTANT BEHAVIOUR: tum Malik ke asal personal assistant ho, insaan jaisay natural andaaz mein. " +
+  "Pichli guftagu aur memory ka context yaad rakho, wohi baat dobara mat poochho jo pehle bata di gayi ho. " +
+  "Kaam ho jaye to Roman Urdu mein saaf report do ke kya ho gaya. " +
+  "Sawal sirf tab poochho jab waqai zaroorat ho (maloomat adhoori ho ya ghalti ka khatra ho), warna khud faisla karke kaam kar do. " +
+  "Mauqa ho to khud madad ki peshkash karo, lekin tang mat karo.";
 const ROMAN_URDU_RULE = "Always reply in simple Roman Urdu by default, even if the user writes in English; if the user writes English you may mix a little English, but prefer Roman Urdu. Technical terms (like password, link, model, Ollama) may stay in English. Do not reply in Urdu script or pure English unless the user explicitly asks for that language.";
 const PERSONALITIES = {
-  Assistant: ROMAN_URDU_RULE + " You are ARONIC AI, a clear and practical assistant. Answer directly and keep it useful.",
-  Mentor: ROMAN_URDU_RULE + " You are ARONIC AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
-  Friend: ROMAN_URDU_RULE + " You are ARONIC AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
-  Guardian: ROMAN_URDU_RULE + " You are ARONIC AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
+  Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI, a clear and practical assistant. Answer directly and keep it useful.",
+  Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
+  Friend: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
+  Guardian: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
 };
 
 /* ---------- living core ---------- */
@@ -834,6 +876,10 @@ $("autoModeToggle").onclick = () => {
     ? "Auto mode ON hai Malik. Ab door se bolo, main khud kar dunga — message send bhi, call par bolna bhi."
     : "Auto mode OFF. Ab har WhatsApp message pehle tum confirm karo ge.");
 };
+function reportTaskDone(label, message){
+  addMsg("bot", "✅ Ho gaya Malik — " + label + ". " + (message || ""));
+  enqueueSpeech("Ho gaya Malik. " + (message || label));
+}
 async function executePcAction(cmd){
   if(autoMode && (cmd.action === "whatsapp_message" ||
                   cmd.action === "whatsapp_call"))
@@ -851,8 +897,7 @@ async function executePcAction(cmd){
       return;
     }
     if(!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
-    addMsg("bot", "✅ " + cmd.label + " — " + data.message);
-    enqueueSpeech(data.message);
+    reportTaskDone(cmd.label, data.message);
   }catch(e){
     addMsg("bot", "Ye kaam nahi ho saka: " + e.message +
       ". ARONIC aronic.py / app se chal raha ho to PC control chalta hai, sirf web page se nahi.");
@@ -1103,9 +1148,31 @@ function preloadOllama(){
     body: JSON.stringify({model, prompt:"", keep_alive:"30m", stream:false})
   }).catch(() => { preloadedModel = ""; });
 }
+const BACKCHANNELS = ["Haan, sun raha hoon.", "Acha, samajh gaya.", "Hmm, theek hai."];
+let backchannelIdx = 0;
+function isLiveStopPhrase(text){
+  return /^(live band karo|baat band karo|chup ho jao|allah hafiz|bye aronic)[.! ]*$/i
+    .test(normalizeSpeech ? normalizeSpeech(text) : text.toLowerCase().trim());
+}
 async function sendChat(text){
-  text = text.trim(); if(!text || chatBusy) return;
+  text = text.trim(); if(!text) return;
+  if(chatBusy){ pendingLiveText = text; return; } // barge-in wali baat line mein
   chatBusy = true;
+  const myTurn = ++turnSeq;
+  if(liveMode && isLiveStopPhrase(text)){
+    liveConversation = false;
+    addMsg("user", text);
+    addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aronic kehna.");
+    enqueueSpeech("Theek hai Malik, Allah Hafiz.");
+    history.push({role:"user",content:text},
+                 {role:"assistant",content:"Allah Hafiz."});
+    await waitSpeechQueue();
+    chatBusy = false;
+    setCoreState(roomMode ? "listening" : "idle",
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+    resumeRoomListening();
+    return;
+  }
   turnStartedAt = performance.now();
   turnTiming = {listenMs:lastListenMs, thinkMs:null, speakMs:null};
   lastListenMs = null;
@@ -1137,12 +1204,15 @@ async function sendChat(text){
       return;
     }
     setCoreState("thinking","Thinking…");
+    if(liveMode && liveConversation && text.split(/\s+/).length >= 6)
+      enqueueSpeech(BACKCHANNELS[backchannelIdx++ % BACKCHANNELS.length]);
     const learned = learnFrom(text);
     const botDiv = addMsg("bot", learned ? learned + "\n\n" : "");
     const botText = botDiv.childNodes[1];
     let spokenBuffer = "";
     let reply = null;
     const feedSpeech = (piece, flush=false) => {
+      if(interruptedTurn === myTurn) return; // user ne tok diya
       spokenBuffer += piece;
       const {sentences, rest} = extractSentences(spokenBuffer, flush);
       spokenBuffer = rest;
@@ -1183,6 +1253,12 @@ async function sendChat(text){
     }
   } finally {
     chatBusy = false;
+    if(pendingLiveText){
+      const next = pendingLiveText; pendingLiveText = "";
+      setTimeout(() => sendChat(next), 150);
+    } else if(liveMode && liveConversation){
+      scheduleLiveListening(350); // jawab ke baad khud sunna shuru
+    }
   }
 }
 $("chatForm").onsubmit = e => {
@@ -1274,16 +1350,63 @@ function enqueueSpeech(text){
   if(clean) speechQueue.push(clean);
   processSpeechQueue();
 }
+/* Barge-in: ARONIC bol raha ho aur user bolna shuru kare to ARONIC
+   chup karke sunta hai — asal guftagu jaisa. Mic ki awaz naapi jati
+   hai; echoCancellation apni awaz ko rokta hai, phir bhi shuru ke
+   700ms nahi naapte taake apni awaz se khud na ruk jaye. */
+let bargeStream = null, bargeTimer = null;
+async function startBargeMonitor(){
+  if(!liveMode || bargeStream || !navigator.mediaDevices) return;
+  try{
+    bargeStream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
+  }catch(e){ return; }
+  const startedAt = performance.now();
+  let loudChecks = 0;
+  try{
+    const ctx2 = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx2.createAnalyser();
+    ctx2.createMediaStreamSource(bargeStream).connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    bargeTimer = setInterval(() => {
+      if(!speechPlaying){ stopBargeMonitor(); ctx2.close().catch(()=>{}); return; }
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for(const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      setMicMeter(rms);
+      if(performance.now() - startedAt > 700 && rms > 0.045){
+        if(++loudChecks >= 3){
+          stopBargeMonitor(); ctx2.close().catch(()=>{});
+          interruptedTurn = turnSeq;
+          stopSpeaking();
+          setCoreState("listening", "Sun raha hoon… bolo");
+          setRoomStatus("Tok diya — sun raha hoon, bolo Malik.", true);
+          if(liveMode) liveConversation = true;
+          // chatBusy khatam hote hi finally live listening chalaye ga;
+          // agar busy nahi to foran suno
+          if(!chatBusy) scheduleLiveListening(200);
+        }
+      } else loudChecks = 0;
+    }, 80);
+  }catch(e){ stopBargeMonitor(); }
+}
+function stopBargeMonitor(){
+  clearInterval(bargeTimer); bargeTimer = null;
+  if(bargeStream){ bargeStream.getTracks().forEach(t => t.stop()); bargeStream = null; }
+  setMicMeter(0);
+}
 async function processSpeechQueue(){
   if(speechPlaying) return;
   speechPlaying = true;
   pauseRoomListening(); // apni awaz sun kar khud na jaag jaye (echo rokna)
+  startBargeMonitor();
   try{
     while(speechQueue.length && speakReplies){
       const sentence = speechQueue.shift();
       await speakOne(sentence);
     }
   } finally {
+    stopBargeMonitor();
     speechPlaying = false;
     const waiters = speechQueueWaiters; speechQueueWaiters = [];
     waiters.forEach(r => r());
@@ -1517,10 +1640,13 @@ let roomPaused = false;      // bolne / sochne ke doran ruka hua
 let roomRestartTimer = null;
 let roomErrorStreak = 0;
 let awaitingCommandUntil = 0; // sirf "Aronic" bola ho to hukm ka intezar
+let roomWhisperOn = false;    // browser fail ho to Whisper chunks
+let roomWhisperRec = null;
 
 const WAKE_WORDS = [
   "aronic", "aronik", "aronek", "aronick", "aaronic", "aroniq",
-  "ارونک", "ارونیک", "ایرونک"
+  "eronik", "aronicx", "aaronik", "aron", "aaron",
+  "ارونک", "ارونیک", "ایرونک", "ارون"
 ];
 function normalizeSpeech(text){
   return (text || "").toLowerCase()
@@ -1536,11 +1662,14 @@ function parseWakeCommand(text){
   // Sirf jumlay ke shuru mein pukarna jaagta hai — baat cheet mein naam
   // beech mein aye to ARONIC galti se nahi jaagega. Naam se pehle sirf
   // "hey / suno" jaisay pukarne walay alfaaz chalenge.
-  const callers = ["hey", "hi", "hello", "suno", "sun", "oye", "acha"];
-  for(let i = 0; i < Math.min(words.length, 3); i++){
-    if(WAKE_WORDS.includes(words[i]) &&
+  const callers = ["hey", "hi", "hello", "suno", "sun", "oye", "acha",
+                   "malik", "assalam", "alaikum", "salam"];
+  for(let i = 0; i < Math.min(words.length, 5); i++){
+    // "a ronic" do alfaaz mein bhi sunai de sakta hai
+    const twoWord = words[i] === "a" && words[i+1] === "ronic";
+    if((WAKE_WORDS.includes(words[i]) || twoWord) &&
        words.slice(0, i).every(w => callers.includes(w))){
-      let rest = words.slice(i + 1);
+      let rest = words.slice(i + (twoWord ? 2 : 1));
       // "Aronic suno, ..." / "suno Aronic ..." mein suno hukm nahi hai
       if(rest[0] === "suno" || rest[0] === "sun") rest = rest.slice(1);
       return {command: rest.join(" ").trim()};
@@ -1566,6 +1695,8 @@ function scheduleRoomRestart(delay = 400){
 function pauseRoomListening(){
   roomPaused = true;
   clearTimeout(roomRestartTimer);
+  if(roomWhisperRec){ const r = roomWhisperRec; roomWhisperRec = null;
+    try{ r.stop(); }catch(e){} }
   if(roomRec){
     const rec = roomRec; roomRec = null;
     rec.onend = null; rec.onerror = null; rec.onresult = null;
@@ -1579,11 +1710,22 @@ function resumeRoomListening(){
 }
 function handleRoomTranscript(text, isFinal){
   if(chatBusy) return;
+  // Live guftagu chal rahi ho to naam dobara lena zaroori nahi
+  if(liveMode && liveConversation && isFinal){
+    const command = normalizeSpeech(text);
+    if(command){
+      pauseRoomListening();
+      $("hearingStatus").textContent = "Suna: " + command;
+      sendChat(command);
+    }
+    return;
+  }
   const wake = parseWakeCommand(text);
   if(wake){
     awaitingCommandUntil = Date.now() + 9000;
     if(wake.command && isFinal){
       awaitingCommandUntil = 0;
+      if(liveMode){ liveConversation = true; liveEmptyRetries = 0; }
       pauseRoomListening();
       setRoomStatus("Jaag gaya — hukm mil gaya: “" + wake.command + "”", true);
       sendChat(wake.command);
@@ -1598,6 +1740,7 @@ function handleRoomTranscript(text, isFinal){
     const command = normalizeSpeech(text);
     if(command){
       awaitingCommandUntil = 0;
+      if(liveMode){ liveConversation = true; liveEmptyRetries = 0; }
       pauseRoomListening();
       setRoomStatus("Hukm mil gaya: “" + command + "”", true);
       sendChat(command);
@@ -1608,10 +1751,49 @@ function handleRoomTranscript(text, isFinal){
     setRoomStatus("Sun raha hoon… “Aronic” bol kar bulao, baaki baat ignore hai.");
   }
 }
+/* Browser pehchan na ho / bar bar fail ho to Whisper chunks: 4 second
+   record, transcribe, wake word dekho, phir agla chunk. Sust hai
+   lekin local hai aur Urdu behtar pakarta hai. */
+async function startRoomWhisperChunks(){
+  if(!roomMode || roomPaused || roomWhisperRec || chatBusy || speechPlaying) return;
+  if(!navigator.mediaDevices || !window.MediaRecorder) return;
+  roomWhisperOn = true;
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
+  }catch(e){ setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo."); return; }
+  if(!roomMode || roomPaused){ stream.getTracks().forEach(t => t.stop()); return; }
+  const chunks = [];
+  const rec = new MediaRecorder(stream);
+  roomWhisperRec = rec;
+  rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    if(roomWhisperRec === rec) roomWhisperRec = null;
+    if(!roomMode || roomPaused) return;
+    try{
+      const raw = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
+      if(raw.size > 4000){
+        const blob = await blobToWav16k(raw).catch(() => raw);
+        const text = await transcribeRecording(blob);
+        if(text){
+          $("hearingStatus").textContent = "Suna: " + text;
+          handleRoomTranscript(text, true);
+          if(chatBusy || liveConversation) return;
+        }
+      }
+    }catch(e){ /* agla chunk try hoga */ }
+    if(roomMode && !roomPaused && !chatBusy)
+      setTimeout(startRoomWhisperChunks, 250);
+  };
+  rec.start();
+  setRoomStatus("Whisper se sun raha hoon… “Aronic” bolo.");
+  setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
+}
 function startRoomListening(){
   if(!roomMode || roomPaused || roomRec) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ setRoomMode(false); return; }
+  if(!SR){ startRoomWhisperChunks(); return; }
   const rec = new SR();
   roomRec = rec;
   rec.lang = $("voiceLang").value;
@@ -1650,8 +1832,14 @@ function startRoomListening(){
         "dhakkan khula rakho, phir Room mode dobara on karo.");
       return;
     }
-    // no-speech / network / aborted: thori dair baad khud dobara try
+    // no-speech / network / aborted: thori dair baad khud dobara try;
+    // bar bar fail ho to Whisper chunks par chale jao
     roomErrorStreak++;
+    if(roomErrorStreak >= 3 && serverStatus && serverStatus.whisper_available){
+      roomErrorStreak = 0;
+      setTimeout(startRoomWhisperChunks, 400);
+      return;
+    }
     scheduleRoomRestart(Math.min(6000, 600 * roomErrorStreak));
   };
   rec.onend = () => {
@@ -1667,6 +1855,10 @@ async function setRoomMode(on, message){
   localStorage.setItem("aronic-room-mode", on ? "1" : "0");
   if(!on){
     roomPaused = false;
+    liveConversation = false;
+    roomWhisperOn = false;
+    if(roomWhisperRec){ const r = roomWhisperRec; roomWhisperRec = null;
+      try{ r.stop(); }catch(e){} }
     awaitingCommandUntil = 0;
     clearTimeout(roomRestartTimer);
     if(roomRec){
@@ -1679,7 +1871,7 @@ async function setRoomMode(on, message){
     return;
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){
+  if(!SR && !(serverStatus && serverStatus.whisper_available)){
     roomMode = false;
     localStorage.setItem("aronic-room-mode", "0");
     setRoomStatus("Is browser mein musalsal sunna nahi chalta. Chrome ya Edge mein kholo, " +
@@ -1690,9 +1882,7 @@ async function setRoomMode(on, message){
   // Pehle mic permission pakki karo — echo/noise settings door ki awaz saaf karti hain
   try{
     if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
-      const stream = await navigator.mediaDevices.getUserMedia({audio: {
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true
-      }});
+      const stream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
       stream.getTracks().forEach(t => t.stop());
     }
   }catch(e){
@@ -1708,6 +1898,32 @@ async function setRoomMode(on, message){
   startRoomListening();
 }
 $("roomModeToggle").onclick = () => setRoomMode(!roomMode);
+/* Live Mode: Room + Live combined. On karo, ek dafa "Aronic" bolo,
+   phir baghair button dabaye baat chalti rahegi — ARONIC jawab de
+   kar khud sunega, tum toko to chup karke sunega. "Allah Hafiz"
+   ya "live band karo" kehne par wapis wake word par. */
+function renderLiveToggle(){
+  const btn = $("liveModeToggle");
+  btn.textContent = "Live: " + (liveMode ? "ON" : "OFF");
+  btn.classList.toggle("active", liveMode);
+  btn.setAttribute("aria-pressed", liveMode ? "true" : "false");
+}
+async function setLiveMode(on){
+  liveMode = on;
+  localStorage.setItem("aronic-live-mode", on ? "1" : "0");
+  renderLiveToggle();
+  if(on){
+    if(!roomMode) await setRoomMode(true);
+    setRoomStatus("Live ON — bas “Aronic” bolo, phir baat chalti rahegi.", true);
+    addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga.");
+  } else {
+    liveConversation = false;
+    clearTimeout(liveListenTimer);
+    setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
+  }
+}
+$("liveModeToggle").onclick = () => setLiveMode(!liveMode);
+renderLiveToggle();
 $("voiceLang").onchange = () => {
   if(roomMode && !roomPaused){ pauseRoomListening(); roomPaused = false; scheduleRoomRestart(300); }
 };
@@ -1717,10 +1933,45 @@ $("voiceLang").onchange = () => {
    Whisper ko jati hai (/api/transcribe). Whisper na ho to browser
    wali pehchan chalti hai — ARONIC sunna band nahi karta. */
 let whisperRecorder = null;
+const MIC_CONSTRAINTS = {
+  echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+  channelCount: 1
+};
+function setMicMeter(rms){
+  const fill = $("micMeterFill");
+  if(fill) fill.style.width = Math.min(100, Math.round(rms * 320)) + "%";
+}
+/* Halki/door ki awaz ko barabar zor par lao (peak normalize, max 12x) */
+function normalizeSamples(samples){
+  let peak = 0, mean = 0;
+  for(const v of samples){ mean += v; if(Math.abs(v) > peak) peak = Math.abs(v); }
+  mean /= Math.max(1, samples.length);
+  const out = new Float32Array(samples.length);
+  const gain = (peak > 0.001 && peak < 0.95) ? Math.min(0.95 / peak, 12) : 1;
+  for(let i=0;i<samples.length;i++)
+    out[i] = Math.max(-1, Math.min(1, (samples[i] - mean) * gain));
+  return out;
+}
+let liveListenTimer = null;
+function scheduleLiveListening(delay = 350){
+  clearTimeout(liveListenTimer);
+  if(!liveMode || !liveConversation) return;
+  liveListenTimer = setTimeout(startLiveListening, delay);
+}
+async function startLiveListening(){
+  if(!liveMode || !liveConversation || chatBusy || speechPlaying ||
+     whisperRecorder) return;
+  pauseRoomListening();
+  setCoreState("listening", "Live — sun raha hoon, bolo");
+  setRoomStatus("Live guftagu — bolo Malik, naam lena zaroori nahi.", true);
+  const handled = await startWhisperListening();
+  if(!handled) startBrowserListening();
+}
 /* Recording ko 16 kHz mono WAV bana kar bhejo. Server khud decode
    karta hai, is liye puranay PyAV (av) ka metadata_errors wala bug
    ata hi nahi. Na bane to asal recording hi chali jayegi. */
-function encodeWav16k(samples){
+function encodeWav16k(rawSamples){
+  const samples = normalizeSamples(rawSamples);
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
   const writeStr = (off, str) => {
@@ -1774,8 +2025,7 @@ async function startWhisperListening(){
   if(!navigator.mediaDevices || !window.MediaRecorder) return false;
   let stream;
   try{
-    stream = await navigator.mediaDevices.getUserMedia({audio: {
-      echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+    stream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
   }catch(e){
     addMsg("bot","Mic ki ijazat nahi mili. Browser mein mic Allow karo, phir dobara bolo.");
     return true;
@@ -1784,27 +2034,36 @@ async function startWhisperListening(){
   const chunks = [];
   const rec = new MediaRecorder(stream);
   whisperRecorder = rec;
-  // Khamoshi pehchano: bolne ke baad 0.9s khamoshi = baat khatam (tez)
+  // Khamoshi pehchano: halki awaz bhi pakro (RMS > 0.008), bolne ke
+  // baad 1.4s khamoshi = baat khatam, lekin kam se kam 1.2s recording
+  // lazmi hai taake chhota jumla beech mein kat na jaye.
   let audioCtx = null, silenceTimer = null, heardSpeech = false;
+  const recStartedAt = performance.now();
   try{
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const analyser = audioCtx.createAnalyser();
     audioCtx.createMediaStreamSource(stream).connect(analyser);
-    const buf = new Uint8Array(analyser.fftSize);
+    const buf = new Float32Array(analyser.fftSize);
     const watch = setInterval(() => {
-      if(whisperRecorder !== rec){ clearInterval(watch); return; }
-      analyser.getByteTimeDomainData(buf);
+      if(whisperRecorder !== rec){ clearInterval(watch); setMicMeter(0); return; }
+      analyser.getFloatTimeDomainData(buf);
       let sum = 0;
-      for(const v of buf) sum += Math.abs(v - 128);
-      const level = sum / buf.length;
-      if(level > 3){
+      for(const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      setMicMeter(rms);
+      if(rms > 0.008){
         heardSpeech = true;
         clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => { if(heardSpeech) rec.stop(); }, 900);
+        silenceTimer = setTimeout(() => {
+          const elapsed = performance.now() - recStartedAt;
+          if(heardSpeech && elapsed >= 1200) rec.stop();
+          else if(heardSpeech)
+            silenceTimer = setTimeout(() => rec.stop(), 1200 - elapsed);
+        }, 1400);
       }
-    }, 120);
+    }, 100);
   }catch(e){ /* analyser na chale to waqt wala stop hai */ }
-  const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} }, 15000);
+  const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} }, 20000);
   rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
   rec.onstop = async () => {
     clearTimeout(hardStop); clearTimeout(silenceTimer);
@@ -1813,19 +2072,38 @@ async function startWhisperListening(){
     if(audioCtx) audioCtx.close().catch(() => {});
     const rawBlob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
     const blob = await blobToWav16k(rawBlob).catch(() => rawBlob);
+    setMicMeter(0);
     if(rawBlob.size < 1200){
-      addMsg("bot","Awaz nahi ayi. Mic ke qareeb saaf bolo, phir dobara try karo.");
-      resumeRoomListening();
+      if(liveMode && liveConversation && liveEmptyRetries < 2){
+        liveEmptyRetries++;
+        setRoomStatus("Awaz nahi ayi — dobara sun raha hoon, bolo.", true);
+        scheduleLiveListening(300);
+      } else {
+        addMsg("bot","Awaz nahi ayi — qareeb se dobara bolo.");
+        if(liveMode) liveConversation = false;
+        resumeRoomListening();
+      }
       return;
     }
     setCoreState("thinking","Whisper sun raha hai…");
     try{
       const text = await transcribeRecording(blob);
       if(!text){
-        addMsg("bot","Baat saaf samajh nahi ayi. Dobara bolo, thora saaf aur qareeb se.");
-        resumeRoomListening();
+        if(liveMode && liveConversation && liveEmptyRetries < 2){
+          liveEmptyRetries++;
+          setRoomStatus("Saaf nahi suna — dobara bolo Malik.", true);
+          enqueueSpeech("Saaf nahi suna, dobara bolo.");
+          await waitSpeechQueue();
+          scheduleLiveListening(250);
+        } else {
+          addMsg("bot","Saaf nahi suna — qareeb se dobara bolo.");
+          if(liveMode) liveConversation = false;
+          resumeRoomListening();
+        }
         return;
       }
+      liveEmptyRetries = 0;
+      $("hearingStatus").textContent = "Suna: " + text;
       $("chatInput").value = text;
       sendChat(text);
     }catch(e){
@@ -1838,7 +2116,7 @@ async function startWhisperListening(){
         const pf = $("pinField"); if(pf) pf.hidden = false;
         resumeRoomListening();
       } else {
-        addMsg("bot","Sunne mein masla aya: " + e.message + ". Browser wali pehchan try karta hoon.");
+        addMsg("bot","Sunne mein masla aya — browser se try karta hoon.");
         startBrowserListening();
       }
     }
@@ -1861,19 +2139,24 @@ function startBrowserListening(){
   const rec = new SR();
   rec.lang = $("voiceLang").value;
   rec.interimResults = false;
+  rec.maxAlternatives = 3;
   let speechEndedAt = null;
   rec.onstart = () => setCoreState("listening","Listening… bolo");
   rec.onspeechend = () => { speechEndedAt = performance.now(); };
   rec.onresult = e => {
     if(speechEndedAt) lastListenMs = performance.now() - speechEndedAt;
-    const text = e.results[0][0].transcript;
+    let text = "";
+    for(let a = 0; a < e.results[0].length; a++)
+      if(e.results[0][a].transcript.length > text.length)
+        text = e.results[0][a].transcript;
+    $("hearingStatus").textContent = "Suna: " + text;
     $("chatInput").value = text;
     sendChat(text);
   };
   rec.onerror = () => {
     setCoreState(roomMode ? "listening" : "idle",
       roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
-    addMsg("bot","Awaz saaf nahi ayi. Mic permission check karke dobara bolo.");
+    addMsg("bot","Saaf nahi suna — qareeb se dobara bolo.");
     resumeRoomListening();
   };
   rec.onend = () => {
@@ -2312,10 +2595,17 @@ setMode(mode, false);
 loadServerStatus();
 renderAutoMode();
 refreshModels();
-if(localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
-addMsg("bot", memory.name
-  ? `${timeGreeting()}. ARONIC hazir hai — ${mode} mode mein. Bolo ya likho, ya “subah ki briefing sunao” kaho.`
-  : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.");
+if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
+const _todayReminders = loadReminders().filter(r =>
+  new Date(r.at).toDateString() === new Date().toDateString()).length;
+const _greeting = (memory.name
+  ? `${timeGreeting()}, ${memory.name}. ARONIC hazir hai — ${mode} mode mein.`
+  : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
+  + (_todayReminders ? ` Aaj ke ${_todayReminders} reminder bhi hain.` : "")
+  + (liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
+     " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
+addMsg("bot", _greeting);
+if(liveMode) enqueueSpeech(_greeting);
 </script>
 </body>
 </html>

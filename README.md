@@ -471,8 +471,13 @@ bhi nahi chahiye.
   lekin sust. Pehli dafa chuna hua model download hoga (tiny ~75 MB,
   base ~145 MB, small ~500 MB), us ke baad sab offline hai.
   `START-ARONIC.bat` faster-whisper khud install/update kar deta hai.
-- Bolo, khamoshi (0.9 second) par recording khud ruk jayegi. Dobara mic
-  dabao to bhi rukti hai.
+- Bolo, khamoshi (1.4 second) par recording khud ruk jayegi, lekin kam
+  se kam 1.2 second record lazmi hai taake jumla beech mein kat na jaye.
+  Upar volume wali patti dikhati hai ke mic tumhari awaz pakar raha hai,
+  aur suna hua jumla "Suna:" line aur chat mein nazar ata hai.
+- Halki ya door ki awaz khud barabar zor par kar di jati hai (normalize),
+  aur pehchan pehle Urdu, phir auto-detect, phir English try karti hai —
+  jo saaf text de wahi ruk jati hai.
 - Agar kabhi **"Whisper fail: open() got an unexpected keyword argument
   'metadata_errors'"** aye to ye puranay PyAV (`av`) package ka bug hai.
   ARONIC ab recording ko WAV bana kar khud decode karta hai, is liye ye
@@ -480,8 +485,31 @@ bhi nahi chahiye.
   `pip install -U av faster-whisper` aur ARONIC dobara kholo.
 - Whisper install na ho to ARONIC khud browser wali pehchan par chala jata
   hai — sunna band nahi hota. Upar "Sunna:" wali line batati hai konsa chal raha hai.
-- Room mode (door se "Aronic") abhi browser pehchan par hai, kyunke musalsal
-  sunna usi se hota hai. Hukm dene ke liye mic button Whisper wala hai.
+- Room mode pehle browser pehchan se naam sunta hai; wo na ho ya bar bar
+  fail ho to khud Whisper chunks (4 second record karke) par chala jata
+  hai — sust hai lekin local hai.
+
+### Live mode — asal guftagu, baghair button dabaye
+
+**Live** wala button on karo (Room mode khud saath on ho jata hai), ek
+dafa **"Aronic"** bolo, phir bas baat karte raho:
+
+- Jawab khatam hote hi ARONIC khud dobara sunna shuru kar deta hai —
+  har dafa button dabana ya naam lena zaroori nahi.
+- Jawab chhota aur dost jaisa hota hai (1-2 jumlay), lambi list nahi.
+- ARONIC bol raha ho aur tum beech mein bolna shuru kar do to wo
+  **chup karke tumhein sunega** (barge-in), phir tumhari nayi baat ka
+  jawab dega.
+- Lambi baat par beech mein "haan, sun raha hoon" jaisi chhoti tasdeeq
+  bhi karta hai, asal insaan ki tarah.
+- Band karna ho to bolo **"Allah Hafiz"** ya **"live band karo"** — wapis
+  sirf "Aronic" naam sun kar jaagega. Live button dobara dabane se bhi
+  band ho jata hai, aur pasand yaad rehti hai.
+
+**Sachi baat:** barge-in mic ki awaz naap kar hota hai. Speaker ki awaz
+bohat unchi ho ya room mein shor ho to kabhi apni goonj par ruk sakta
+hai ya tumhari awaz miss kar sakta hai — aisi surat mein thora saaf aur
+uncha bolo.
 
 ### PC control — bolo, ARONIC kar dega
 
@@ -702,7 +730,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **71 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **79 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -714,7 +742,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 71 tests
+├── test_aronic.py          # 79 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -780,7 +808,8 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 - [x] Subah ki briefing — mausam, reminder aur plan
 - [x] Custom personality, mood, reminders, timer, file search, news, system info
 - [ ] Punjabi awaz
-- [ ] Room mode mein bhi Whisper (musalsal local sunna)
+- [x] Room mode mein Whisper chunks fallback (browser fail ho to)
+- [x] Live mode — musalsal guftagu, barge-in, backchannel
 - [x] Native desktop version — `BUILD-APP.bat` se `ARONIC.exe` banta hai
 
 Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho
@@ -791,5 +820,12 @@ jayegi.
 ## License
 
 MIT — tafseel [LICENSE](LICENSE) file mein hai.
+
+Interface ke neeche **Developed by Malik Ahsan** ka tag bhi hai.
+ARONIC asal assistant ki tarah bartao karta hai: khud salaam karta hai,
+pichli baat aur memory yaad rakhta hai, kaam ho jaye to Roman Urdu mein
+report deta hai, aur sawal sirf tab poochhta hai jab waqai zaroorat ho.
+
+**Developed by Malik Ahsan**
 
 — Malik Ahsan Riaz

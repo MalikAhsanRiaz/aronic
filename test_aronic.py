@@ -162,7 +162,7 @@ class InterfaceTests(unittest.TestCase):
                      "These checks run on your device",
                      "Door se saaf sunne ke liye",
                      "Tell ARONIC things like",
-                     "pc-examples", "<footer", 'class="eyebrow"',
+                     "pc-examples", 'class="eyebrow"',
                      "Voice input works best"):
             self.assertNotIn(gone, body)
         for marker in ('<details class="settings">', ">Settings<",
@@ -773,7 +773,9 @@ class WhisperMetadataErrorsRegressionTests(unittest.TestCase):
                 self.make_wav(), ".wav", "base")
         self.assertEqual(text, "youtube chalao")
         self.assertEqual(seen["audio_type"], "ndarray")
-        self.assertEqual(seen["kwargs"]["beam_size"], 1)
+        self.assertEqual(seen["kwargs"]["beam_size"], 5)
+        self.assertEqual(seen["kwargs"]["temperature"], 0)
+        self.assertEqual(seen["kwargs"]["language"], "ur")
 
     def test_metadata_errors_path_gives_clear_hint(self):
         class FakeModel:
@@ -797,6 +799,94 @@ class WhisperMetadataErrorsRegressionTests(unittest.TestCase):
         with open(os.path.join(HERE, "requirements.txt"),
                   encoding="utf-8") as f:
             self.assertIn("av>=12", f.read())
+
+
+class HearingAndLiveModeTests(unittest.TestCase):
+    """Sunna behtar + Live guftagu (barge-in, loop, backchannel)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
+            cls.html = f.read()
+
+    def test_mic_constraints_meter_and_normalize(self):
+        for marker in ("MIC_CONSTRAINTS", "echoCancellation: true",
+                       "noiseSuppression: true", "autoGainControl: true",
+                       'id="micMeterFill"', "setMicMeter",
+                       "normalizeSamples", "rms > 0.008",
+                       "elapsed >= 1200", "Suna: "):
+            self.assertIn(marker, self.html)
+
+    def test_live_mode_toggle_loop_and_barge_in(self):
+        for marker in ('id="liveModeToggle"', "Live: OFF", "setLiveMode",
+                       "aronic-live-mode", "liveConversation",
+                       "scheduleLiveListening", "startLiveListening",
+                       "startBargeMonitor", "interruptedTurn",
+                       "BACKCHANNELS", "isLiveStopPhrase",
+                       "pendingLiveText", "LIVE MODE:"):
+            self.assertIn(marker, self.html)
+
+    def test_room_whisper_chunk_fallback(self):
+        for marker in ("startRoomWhisperChunks", "roomWhisperRec",
+                       "roomErrorStreak >= 3"):
+            self.assertIn(marker, self.html)
+
+    def test_server_normalizes_quiet_audio(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+        quiet = (np.sin(np.linspace(0, 20, 1600)) * 0.01).astype("float32")
+        loud = aronic.normalize_audio_array(quiet)
+        self.assertGreater(float(np.max(np.abs(loud))), 0.1)  # 12x cap
+        self.assertLessEqual(float(np.max(np.abs(loud))), 1.0)
+
+    def test_transcribe_retries_language_when_empty(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+        calls = []
+
+        class Seg:
+            def __init__(self, text, lp=-0.2, ns=0.05):
+                self.text = text
+                self.avg_logprob = lp
+                self.no_speech_prob = ns
+
+        class FakeModel:
+            def transcribe(self, audio, **kwargs):
+                calls.append(kwargs["language"])
+                if kwargs["language"] == "ur":
+                    return [Seg("", -2.0, 0.9)], None
+                return [Seg("youtube par gana chalao")], None
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+            wav.writeframes(b"\x00\x10" * 4000)
+        with mock.patch.object(aronic, "_load_whisper",
+                               return_value=FakeModel()):
+            text = aronic.transcribe_audio(buf.getvalue(), ".wav", "base")
+        self.assertEqual(text, "youtube par gana chalao")
+        self.assertEqual(calls, ["ur", None])
+
+    def test_professional_polish_and_assistant_behaviour(self):
+        for marker in ("professional polish", "prefers-reduced-motion",
+                       "msgIn", "ASSISTANT_RULE", "reportTaskDone",
+                       "Ho gaya Malik", "_todayReminders",
+                       "Developed by <b>Malik Ahsan</b>"):
+            self.assertIn(marker, self.html)
+
+    def test_footer_credit_tag(self):
+        self.assertIn('class="footer-tag"', self.html)
+        self.assertIn("Developed by <b>Malik Ahsan</b>", self.html)
+
+    def test_transcribe_prompt_echo_stripped(self):
+        self.assertEqual(
+            aronic._clean_transcript(
+                "Assalam o alaikum Malik, main ARONIC hoon. "
+                "YouTube chalao"), "YouTube chalao")
 
 
 class FinalAuditRegressionTests(unittest.TestCase):
