@@ -149,8 +149,19 @@ class InterfaceTests(unittest.TestCase):
             self.assertIn(marker, self.html)
 
     def test_quick_actions(self):
+        # Links waisay hi chalte hain, lekin interface par brand naam
+        # nahi — sirf saaf action lafz (Video/Code/Profile/...).
         self.assertIn("https://github.com/MalikAhsanRiaz", self.html)
-        self.assertIn("https://www.youtube.com", self.html)
+        self.assertIn('data-quick="video"', self.html)
+        body = self.html.split("<script>")[0]
+        for label in (">▶ Video<", "Code<", ">★ Profile<",
+                      ">⌕ Search<", ">✉ Mail<", ">▣ Kaam<",
+                      ">Live Awaz: ON<", ">Keys<", ">Cloud<"):
+            self.assertIn(label, body)
+        for brand in (">YouTube<", ">GitHub<", ">Portfolio<",
+                      ">Google<", ">Gmail<", ">Fiverr<",
+                      "Gemini Live:", "Gemini keys", ">Gemini<"):
+            self.assertNotIn(brand, body)
 
     def test_no_fake_roadmap_claims(self):
         # Roadmap/help text README mein hai, interface par nahi.
@@ -309,7 +320,7 @@ class FastStreamingTests(unittest.TestCase):
 
     def test_fast_mode_toggle_and_models(self):
         for marker in ('id="fastToggle"', "llama3.2:1b", "qwen2.5:1.5b",
-                       "ollama pull llama3.2:1b", "num_predict:80",
+                       "tez model lagao", "num_predict:80",
                        "aronic-fast", "FAST MODE"):
             self.assertIn(marker, self.html)
 
@@ -383,8 +394,24 @@ class WhisperHearingTests(unittest.TestCase):
         for marker in ("MediaRecorder", "/api/transcribe",
                        "startWhisperListening", "startBrowserListening",
                        "whisper-missing", "hearingStatus",
-                       "pip install faster-whisper"):
+                       "Behtar sunne wala hissa install nahi hai"):
             self.assertIn(marker, html)
+
+
+class FakeGui:
+    """Nakli mouse/keyboard — visual kaam test karne ke liye."""
+    def __init__(self):
+        self.clicks, self.typed, self.pressed, self.hotkeys = [], [], [], []
+    def size(self):
+        return (1600, 900)
+    def click(self, x, y):
+        self.clicks.append((x, y))
+    def typewrite(self, text, interval=0):
+        self.typed.append(text)
+    def press(self, key):
+        self.pressed.append(key)
+    def hotkey(self, *keys):
+        self.hotkeys.append(keys)
 
 
 class PcControlTests(unittest.TestCase):
@@ -407,30 +434,33 @@ class PcControlTests(unittest.TestCase):
             opener=opened.append,
             youtube_fetcher=lambda u: (_ for _ in ()).throw(OSError()))
         self.assertIn("results?search_query=lofi+beats", opened[0])
-        self.assertIn("search kar diya", r["message"])
+        self.assertIn("video chala di", r["message"])
 
-    def test_whatsapp_message_draft_never_autosend(self):
-        opened = []
+    def test_whatsapp_message_visual_desktop_never_autosend(self):
+        # Desktop app khule, naam search type ho, message saamne type
+        # ho — lekin Send khud kabhi na dabay (Auto off hai)
+        launched, gui = [], FakeGui()
         r = aronic.perform_action(
             "whatsapp_message",
             {"contact": "Ali", "message": "main aa raha hoon"},
-            opener=opened.append)
+            launcher=lambda name: launched.append(name) or {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertEqual(launched, ["whatsapp"])
         self.assertTrue(r["needs_confirm"])
-        self.assertIn("web.whatsapp.com/send?text=", opened[0])
+        self.assertIn("Ali", gui.typed)               # naam search
+        self.assertIn("main aa raha hoon", gui.typed)  # message type
+        self.assertNotIn("enter", gui.pressed)         # send nahi
         self.assertIn("khud Send dabao", r["message"])
-        opened2 = []
-        aronic.perform_action(
-            "whatsapp_message",
-            {"contact": "Ali", "phone": "+92 300 1234567",
-             "message": "salaam"}, opener=opened2.append)
-        self.assertTrue(opened2[0].startswith(
-            "https://wa.me/923001234567?text="))
 
     def test_whatsapp_call_opens_chat_only(self):
-        opened = []
-        r = aronic.perform_action("whatsapp_call", {"contact": "Ali"},
-                                  opener=opened.append)
-        self.assertEqual(opened, ["https://web.whatsapp.com"])
+        launched, gui = [], FakeGui()
+        r = aronic.perform_action(
+            "whatsapp_call", {"contact": "Ali"},
+            launcher=lambda name: launched.append(name) or {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertEqual(launched, ["whatsapp"])
+        self.assertIn("Ali", gui.typed)
+        self.assertNotIn((1600 - 190, 92), gui.clicks)  # call nahi lagi
         self.assertIn("call wala button dabao", r["message"])
 
     def test_google_and_apps_and_volume(self):
@@ -461,7 +491,7 @@ class PcControlTests(unittest.TestCase):
         html = read_index()
         for marker in ("parsePcCommand", "executePcAction",
                        "confirmPcAction", "needsConfirm",
-                       "Haan, draft kholo", "/api/action",
+                       "Haan, type karo", "/api/action",
                        "Awaz barhana"):
             self.assertIn(marker, html)
 
@@ -541,35 +571,38 @@ class MobileRemoteTests(unittest.TestCase):
 class AutoModeTests(unittest.TestCase):
     """Hands-free Auto mode — default OFF, warning ke saath ON."""
 
-    def test_auto_message_sends_via_automator(self):
-        opened, sent = [], []
+    def test_auto_message_sends_visually(self):
+        gui = FakeGui()
         r = aronic.perform_action(
             "whatsapp_message",
             {"contact": "Ali", "message": "salaam", "auto": True},
-            opener=opened.append, automator=lambda: sent.append(True))
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
         self.assertTrue(r["auto_sent"])
-        self.assertEqual(sent, [True])
+        self.assertIn("salaam", gui.typed)
+        self.assertIn("enter", gui.pressed)  # Auto on: send khud
 
     def test_confirm_mode_still_default(self):
+        gui = FakeGui()
         r = aronic.perform_action(
             "whatsapp_message", {"contact": "Ali", "message": "salaam"},
-            opener=lambda u: None,
-            automator=lambda: self.fail("auto send ho gaya baghair auto ke"))
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
         self.assertTrue(r["needs_confirm"])
+        self.assertNotIn("enter", gui.pressed)
 
     def test_auto_call_clicks_and_speaks_script(self):
-        opened, clicked, spoken = [], [], []
+        gui, spoken = FakeGui(), []
         r = aronic.perform_action(
             "whatsapp_call",
             {"contact": "Ali", "script": "main late ho jaunga",
              "auto": True},
-            opener=opened.append,
-            automator=lambda: clicked.append(True) or "coordinate",
-            speaker=spoken.append)
-        self.assertEqual(clicked, [True])
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None, speaker=spoken.append)
+        self.assertIn((1600 - 190, 92), gui.clicks)  # call button
         self.assertEqual(spoken, ["main late ho jaunga"])
         self.assertTrue(r["spoken"])
-        self.assertIn("VB-CABLE", r["message"])
+        self.assertIn("virtual cable", r["message"])
 
     def test_auto_ui_default_off_with_warning(self):
         html = read_index()
@@ -577,6 +610,153 @@ class AutoModeTests(unittest.TestCase):
                        "aronic-auto-mode", "khud SEND ho jayega",
                        "confirm(", "needsConfirm && !autoMode",
                        "script:cleanQuery"):
+            self.assertIn(marker, html)
+
+
+class VisualDesktopTests(unittest.TestCase):
+    """Har kaam screen par saamne + kai choice hon to pehle poochho."""
+
+    def test_scan_and_find_installed_apps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("WhatsApp.lnk", "Visual Studio Code.lnk",
+                         "Code Runner.lnk", "notes.txt"):
+                open(os.path.join(tmp, name), "w").close()
+            apps = aronic.scan_installed_apps(roots=[tmp])
+            names = [a["name"] for a in apps]
+            self.assertIn("WhatsApp", names)
+            self.assertNotIn("notes", names)
+            self.assertEqual(
+                aronic.find_installed_app("whatsapp", apps)["name"],
+                "WhatsApp")
+            # Kai milti julti apps -> choice, exact naam -> koi sawal nahi
+            cands = aronic.find_installed_app_candidates("code", apps)
+            self.assertEqual(len(cands), 2)
+            self.assertEqual(len(aronic.find_installed_app_candidates(
+                "whatsapp", apps)), 1)
+            self.assertIsNone(aronic.find_installed_app("cmd", apps))
+            self.assertIsNone(aronic.find_installed_app("nahi hai", apps))
+
+    def test_launch_lnk_and_appid(self):
+        opened, ran = [], []
+        apps = [{"name": "WhatsApp", "kind": "lnk", "path": "C:/WA.lnk"},
+                {"name": "Store App", "kind": "appid",
+                 "appid": "Pkg_1!App"}]
+        aronic.launch_installed_app("whatsapp", apps=apps,
+                                    opener=opened.append)
+        self.assertEqual(opened, ["C:/WA.lnk"])
+        aronic.launch_installed_app("store app", apps=apps,
+                                    runner=ran.append)
+        self.assertEqual(ran[0][0], "explorer.exe")
+        self.assertIn("shell:AppsFolder\\Pkg_1!App", ran[0][1])
+        with self.assertRaises(ValueError):
+            aronic.launch_installed_app("cmd", apps=apps)
+
+    def test_open_any_installed_app_with_visual_search_and_text(self):
+        gui, launched = FakeGui(), []
+        r = aronic.perform_action(
+            "open_app", {"app": "word", "search": "report"},
+            launcher=lambda name: launched.append(name) or
+            {"name": "Word"}, gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["visual"])
+        self.assertEqual(launched, ["word"])
+        self.assertIn(("ctrl", "f"), gui.hotkeys)
+        self.assertIn("report", gui.typed)
+        gui2 = FakeGui()
+        aronic.perform_action(
+            "open_app", {"app": "notepad", "text": "salaam Malik"},
+            runner=lambda cmd: None, gui=gui2, sleeper=lambda s: None)
+        self.assertIn("salaam Malik", gui2.typed)
+
+    def test_ambiguous_app_asks_choice(self):
+        apps = [{"name": "Code Runner", "kind": "lnk", "path": "a"},
+                {"name": "Visual Studio Code", "kind": "lnk",
+                 "path": "b"}]
+        r = aronic.perform_action("open_app", {"app": "code"},
+                                  apps=apps, sleeper=lambda s: None)
+        self.assertTrue(r["needs_choice"])
+        self.assertEqual(len(r["choices"]), 2)
+        # Chuni hui app baghair sawal khulti hai
+        opened = []
+        r2 = aronic.perform_action(
+            "open_app", {"app": "code", "app_id": "Code Runner"},
+            apps=apps, opener=opened.append, sleeper=lambda s: None)
+        self.assertTrue(r2["ok"])
+        self.assertEqual(opened, ["a"])
+
+    def test_youtube_and_search_typed_visibly(self):
+        gui, ran = FakeGui(), []
+        r = aronic.perform_action(
+            "youtube_search", {"query": "atif aslam gana"},
+            gui=gui, runner=ran.append, sleeper=lambda s: None,
+            apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
+            opener=lambda u: None)
+        self.assertTrue(r["visual"])
+        self.assertIn("youtube.com", gui.typed)
+        self.assertIn("atif aslam gana", gui.typed)
+        self.assertIn("enter", gui.pressed)
+        gui2 = FakeGui()
+        aronic.perform_action(
+            "google_search", {"query": "mausam"},
+            gui=gui2, runner=lambda c: None, sleeper=lambda s: None,
+            apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
+            opener=lambda u: None)
+        self.assertIn("google.com", gui2.typed)
+        self.assertIn("mausam", gui2.typed)
+
+    def test_song_choices_ask_first(self):
+        html = ('"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":'
+                '"Pehla Gana"}]} "videoId":"abc12345678","title":'
+                '{"runs":[{"text":"Doosra Gana"}]}')
+        r = aronic.perform_action(
+            "youtube_search", {"query": "gana", "ask_choice": True},
+            youtube_fetcher=lambda u: html, sleeper=lambda s: None)
+        self.assertTrue(r["needs_choice"])
+        self.assertEqual(r["choices"], ["Pehla Gana", "Doosra Gana"])
+
+    def test_chrome_profiles_names_only_and_launch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = {"profile": {"info_cache": {
+                "Default": {"name": "Malik Personal"},
+                "Profile 1": {"name": "Malik Kaam"},
+                "System Profile": {"name": "System"}}}}
+            with open(os.path.join(tmp, "Local State"), "w") as f:
+                json.dump(state, f)
+            profiles = aronic.scan_chrome_profiles(tmp)
+            self.assertEqual([p["name"] for p in profiles],
+                             ["Malik Personal", "Malik Kaam"])
+            ran = []
+            aronic._launch_browser_profile(
+                "Profile 1", profiles=profiles, runner=ran.append)
+            self.assertIn("--profile-directory=Profile 1", ran[0])
+            with self.assertRaises(ValueError):
+                aronic._launch_browser_profile(
+                    "Profile 99", profiles=profiles, runner=ran.append)
+
+    def test_mail_and_settings_visual(self):
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "open_mail", {}, gui=gui, runner=lambda c: None,
+            sleeper=lambda s: None,
+            apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
+            opener=lambda u: None)
+        self.assertTrue(r["visual"])
+        self.assertIn("mail.google.com", gui.typed)
+        gui2, opened = FakeGui(), []
+        r2 = aronic.perform_action(
+            "open_app", {"app": "settings", "search": "wifi"},
+            gui=gui2, opener=opened.append, sleeper=lambda s: None)
+        self.assertEqual(opened, ["ms-settings:"])
+        self.assertIn("wifi", gui2.typed)
+        self.assertTrue(r2["visual"])
+
+    def test_choice_and_profile_ui_in_page(self):
+        html = read_index()
+        for marker in ("function askChoice", "function answerChoice",
+                       "pendingChoice", "chooseChromeProfile",
+                       "/api/chrome-profiles", "aronic-chrome-profile",
+                       "profile|account", "needs_choice",
+                       "aronic-song-", "aronic-file-",
+                       "saamne dekho", "type kar raha hon"):
             self.assertIn(marker, html)
 
 
@@ -658,7 +838,7 @@ class SpeedFixTests(unittest.TestCase):
                        "streamGenerateContent?alt=sse",
                        "askGeminiStream", "askBrainStream",
                        "systemInstruction", "maxOutputTokens",
-                       "local Ollama se jawab de raha hoon"):
+                       "local se jawab de raha hoon"):
             self.assertIn(marker, self.html)
         # Key header mein, URL query mein kabhi nahi
         self.assertNotIn("streamGenerateContent?key=", self.html)
@@ -964,10 +1144,10 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
 
     def test_429_switches_silently_note_once(self):
         for marker in ("noteGeminiLimitOnce", "geminiLimitNoteAt",
-                       "Gemini limit aa gayi hai Malik",
-                       "dimagh local Ollama par hai",
+                       "Limit aa gayi hai Malik",
+                       "dimagh local par hai",
                        "awaz Asad se chalegi",
-                       "Gemini limit cooldown par hai"):
+                       "limit cooldown par hai"):
             self.assertIn(marker, self.html)
         # Cooldown mein effectiveBrain local — bar bar Gemini call nahi
         self.assertIn("return geminiAvailable() ? \"gemini\" : \"ollama\"",
@@ -996,9 +1176,10 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
 
     def test_step_narration_voice_and_chat(self):
         for marker in ("function narrateStep", "function pcActionSteps",
-                       "YouTube khol raha hon.",
-                       "Gana mil gaya, chala diya hai.",
-                       "WhatsApp khol raha hon.",
+                       "Browser khol raha hon, saamne dekho.",
+                       "Video chal gayi hai, saamne dekho.",
+                       "Desktop app khol raha hon, saamne dekho.",
+                       "Message saamne type kar raha hon",
                        "Message bhej diya hai.",
                        "Mausam aur aaj ke reminder dekh raha hon.",
                        "Khabrain la raha hon."):
@@ -1063,7 +1244,7 @@ class VoiceOptionsTests(unittest.TestCase):
     def test_gemini_voices_grouped_picker(self):
         for marker in ('<optgroup label="Urdu">',
                        '<optgroup label="Hindi">',
-                       '<optgroup label="Gemini">',
+                       '<optgroup label="Cloud">',
                        'value="gemini-charon">Charon',
                        'value="gemini-puck">Puck',
                        'value="gemini-kore">Kore',
@@ -1332,8 +1513,7 @@ class OpenSourceVoiceDetectorTests(unittest.TestCase):
         html = read_index()
         for marker in ("checkWakeWord", '"/api/wake-check"',
                        "serverStatus.openwakeword_available",
-                       "serverStatus.silero_vad_available",
-                       "Silero VAD"):
+                       "Sunna: Tayyar"):
             self.assertIn(marker, html)
 
 

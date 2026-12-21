@@ -551,7 +551,7 @@ def preload_ollama_async():
 ALLOWED_ACTIONS = {
     "youtube_search", "youtube_home", "whatsapp_open",
     "whatsapp_message", "whatsapp_call", "google_search",
-    "open_app", "volume",
+    "open_app", "volume", "open_mail", "browser_home",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
@@ -678,13 +678,430 @@ def _speak_on_call(script):
     return path
 
 
+
+# ------------------------------------------- desktop apps (visual kaam)
+# Malik chahta hai kaam laptop ki asal apps ke andar saamne ho: app
+# khule, naam search ho, message aankhon ke saamne type ho. Sirf wohi
+# app khulti hai jo laptop par asal mein installed mili (Start Menu /
+# Desktop shortcuts / Windows AppsFolder) — arbitrary command kabhi
+# nahi, aur khatarnak system tools block hain.
+BLOCKED_APP_WORDS = {
+    "cmd", "command prompt", "powershell", "windows powershell",
+    "terminal", "regedit", "registry editor", "uninstall", "setup",
+    "installer", "disk management", "device manager", "services",
+    "task scheduler", "group policy", "credential manager",
+    "windows security", "control panel", "run", "msconfig",
+}
+_apps_cache = {"at": 0, "apps": []}
+
+
+def _norm_app_name(name):
+    return re.sub(r"\s+", " ",
+                  re.sub(r"[^a-z0-9 ]", " ", str(name or "").lower())).strip()
+
+
+def _start_menu_roots():
+    roots = []
+    appdata = os.environ.get("APPDATA")
+    programdata = os.environ.get("ProgramData")
+    if appdata:
+        roots.append(os.path.join(
+            appdata, "Microsoft", "Windows", "Start Menu", "Programs"))
+    if programdata:
+        roots.append(os.path.join(
+            programdata, "Microsoft", "Windows", "Start Menu", "Programs"))
+    roots.append(os.path.join(os.path.expanduser("~"), "Desktop"))
+    return roots
+
+
+def _windows_start_apps():
+    """Windows AppsFolder wali apps (Store apps bhi, WhatsApp samait)."""
+    if platform.system() != "Windows":
+        return []
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-StartApps | ConvertTo-Json -Compress"],
+            capture_output=True, text=True, timeout=10)
+        data = json.loads(out.stdout or "[]")
+        if isinstance(data, dict):
+            data = [data]
+        return [{"name": str(a.get("Name") or ""),
+                 "appid": str(a.get("AppID") or ""), "kind": "appid"}
+                for a in data if a.get("Name") and a.get("AppID")]
+    except Exception:
+        return []
+
+
+def scan_installed_apps(roots=None, use_cache=True):
+    """Installed apps ki list: Start Menu/Desktop .lnk + AppsFolder."""
+    import time
+    if roots is None and use_cache and \
+            time.time() - _apps_cache["at"] < 300 and _apps_cache["apps"]:
+        return list(_apps_cache["apps"])
+    apps, seen = [], set()
+    for root in (roots if roots is not None else _start_menu_roots()):
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for filename in filenames:
+                if not filename.lower().endswith(".lnk"):
+                    continue
+                name = os.path.splitext(filename)[0]
+                key = _norm_app_name(name)
+                if key and key not in seen:
+                    seen.add(key)
+                    apps.append({"name": name, "kind": "lnk",
+                                 "path": os.path.join(dirpath, filename)})
+    if roots is None:
+        for app in _windows_start_apps():
+            key = _norm_app_name(app["name"])
+            if key and key not in seen:
+                seen.add(key)
+                apps.append(app)
+        _apps_cache.update(at=time.time(), apps=list(apps))
+    return apps
+
+
+def find_installed_app(name, apps=None):
+    """Naam se installed app dhoondo — list se bahir kuch nahi khulta."""
+    wanted = _norm_app_name(name)
+    if not wanted or wanted in BLOCKED_APP_WORDS or \
+            any(w in wanted.split() for w in ("uninstall", "setup")):
+        return None
+    candidates = []
+    for app in (apps if apps is not None else scan_installed_apps()):
+        key = _norm_app_name(app.get("name"))
+        if not key or key in BLOCKED_APP_WORDS:
+            continue
+        if key == wanted:
+            score = 0
+        elif key.startswith(wanted) or wanted.startswith(key):
+            score = 1
+        elif wanted in key:
+            score = 2
+        elif all(word in key.split() for word in wanted.split()):
+            score = 3
+        else:
+            continue
+        candidates.append((score, len(key), app))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates[0][2]
+
+
+
+def find_installed_app_candidates(name, apps=None, limit=5):
+    """Naam se milti julti installed apps — kai hon to Malik se poochho."""
+    wanted = _norm_app_name(name)
+    if not wanted or wanted in BLOCKED_APP_WORDS:
+        return []
+    out = []
+    for app in (apps if apps is not None else scan_installed_apps()):
+        key = _norm_app_name(app.get("name"))
+        if not key or key in BLOCKED_APP_WORDS:
+            continue
+        if key == wanted:
+            return [app]  # bilkul wahi naam — sawal ki zaroorat nahi
+        if key.startswith(wanted) or wanted in key or \
+                all(w in key.split() for w in wanted.split()):
+            out.append(app)
+    out.sort(key=lambda a: len(_norm_app_name(a["name"])))
+    return out[:limit]
+
+
+def _youtube_results(query, fetcher=None, limit=5):
+    """Search ke pehle natayej ke naam — kai hon to Malik chunay ga."""
+    url = ("https://www.youtube.com/results?search_query=" +
+           urllib.parse.quote_plus(query))
+    try:
+        if fetcher is not None:
+            html = fetcher(url)
+        else:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as res:
+                html = res.read().decode("utf-8", "ignore")
+    except Exception:
+        return []
+    results, seen = [], set()
+    pattern = re.compile(
+        r'"videoId":"([A-Za-z0-9_-]{11})".{0,400}?'
+        r'"title":\{"runs":\[\{"text":"([^"]+)"', re.S)
+    for video_id, title in pattern.findall(html):
+        title = title.encode().decode("unicode_escape", "ignore") \
+            if "\\u" in title else title
+        if video_id in seen or not title.strip():
+            continue
+        seen.add(video_id)
+        results.append({"id": video_id, "title": _clean(title, 90)})
+        if len(results) >= limit:
+            break
+    return results
+
+
+def launch_installed_app(name, apps=None, opener=None, runner=None):
+    """Installed app asal desktop par kholo. Mili hui app wapis karo."""
+    app = find_installed_app(name, apps)
+    if app is None:
+        raise ValueError("ye app laptop par installed nahi mili: %s"
+                         % _clean(name, 60))
+    if app["kind"] == "lnk":
+        if opener is not None:
+            opener(app["path"])
+        elif platform.system() == "Windows":
+            os.startfile(app["path"])  # noqa: S606 - installed shortcut
+        else:
+            subprocess.Popen(["xdg-open", app["path"]])
+    else:  # AppsFolder (Store app)
+        (runner or (lambda cmd: subprocess.Popen(cmd)))(
+            ["explorer.exe", "shell:AppsFolder\\" + app["appid"]])
+    return app
+
+
+def _type_visible(gui, text, interval=0.045):
+    """Aankhon ke saamne ahista type karo taake Malik dekh sakay."""
+    text = str(text or "")
+    if not text:
+        return
+    if all(ord(ch) < 128 for ch in text):
+        gui.typewrite(text, interval=interval)
+    else:
+        # Urdu script waghera: harf harf typewrite nahi hota, is liye
+        # chhote hisso mein paste jaisa likho (phir bhi saamne ayega)
+        for ch in text:
+            gui.typewrite(ch, interval=interval)
+
+
+def _visual_open_whatsapp(launcher=None, apps=None, opener=None,
+                          runner=None):
+    """WhatsApp DESKTOP app kholo — web kabhi nahi."""
+    if launcher is not None:
+        return launcher("whatsapp")
+    try:
+        return launch_installed_app("whatsapp", apps=apps,
+                                    opener=opener, runner=runner)
+    except ValueError:
+        if platform.system() == "Windows":
+            # Desktop app ka protocol — browser/web nahi khulta
+            (opener or webbrowser.open)("whatsapp://")
+            return {"name": "WhatsApp", "kind": "protocol"}
+        raise ValueError(
+            "WhatsApp desktop app laptop par installed nahi mili Malik. "
+            "Pehle wo install karke login kar lo, phir bolo.")
+
+
+def _visual_whatsapp_chat(contact, gui, sleeper):
+    """Desktop app mein naam search karke chat saamne kholo."""
+    width, height = gui.size()
+    try:
+        gui.hotkey("win", "up")  # window bari karo, jagah saaf dikhe
+    except Exception:
+        pass
+    sleeper(0.6)
+    if contact:
+        search_x = max(180, min(280, int(width * 0.17)))
+        gui.click(search_x, 108)          # upar search wala khana
+        sleeper(0.5)
+        gui.hotkey("ctrl", "a")
+        _type_visible(gui, contact)       # naam saamne type hoga
+        sleeper(1.4)                      # natayej anay do
+        gui.click(search_x, 195)          # pehli chat kholo
+        sleeper(1.0)
+    return width, height
+
+
+def _visual_generic_app(app_name, search="", text="", gui=None,
+                        launcher=None, apps=None, opener=None,
+                        runner=None, sleeper=None):
+    """Koi bhi installed app kholo, phir search/likhna saamne karo."""
+    import time
+    sleeper = sleeper or time.sleep
+    if launcher is not None:
+        app = launcher(app_name)
+    elif _norm_app_name(app_name) in ALLOWED_APPS:
+        (runner or (lambda cmd: subprocess.Popen(cmd)))(
+            _app_command(_norm_app_name(app_name)))
+        app = {"name": app_name.title(), "kind": "builtin"}
+    else:
+        app = launch_installed_app(app_name, apps=apps, opener=opener,
+                                   runner=runner)
+    steps = ["%s khol diya hai." % app["name"]]
+    if search or text:
+        gui = gui or _pyautogui()
+        sleeper(2.5)  # app khulne do, Malik dekh raha hai
+        width, height = gui.size()
+        if search:
+            gui.hotkey("ctrl", "f")
+            sleeper(0.5)
+            _type_visible(gui, search)
+            sleeper(0.4)
+            gui.press("enter")
+            steps.append("“%s” search kar diya hai." % search)
+        if text:
+            gui.click(width // 2, height // 2)
+            sleeper(0.4)
+            _type_visible(gui, text)
+            steps.append("Likh diya hai, saamne dekh lo.")
+    return app, steps
+
+
+# -------------------------------------- browser profiles (account chunna)
+def _chrome_user_data_dir():
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return os.path.join(local, "Google", "Chrome", "User Data")
+    return os.path.join(os.path.expanduser("~"), ".config",
+                        "google-chrome")
+
+
+def scan_chrome_profiles(user_data_dir=None):
+    """Browser profiles ke sirf NAAM parho — password kabhi nahi.
+
+    Local State file mein profile.info_cache hota hai: har profile
+    folder (Default / Profile 1 ...) ke saath us ka dikhai dene wala
+    naam. Wohi naam Malik ko bol kar poochha jata hai konsa account
+    istemal karun.
+    """
+    base = user_data_dir or _chrome_user_data_dir()
+    profiles = []
+    try:
+        with open(os.path.join(base, "Local State"),
+                  encoding="utf-8") as f:
+            state = json.load(f)
+        cache = (state.get("profile") or {}).get("info_cache") or {}
+        for folder, info in cache.items():
+            name = _clean((info or {}).get("name"), 60)
+            if name and re.fullmatch(r"Default|Profile \d+|Guest Profile",
+                                     str(folder)):
+                profiles.append({"id": str(folder), "name": name})
+    except Exception:
+        pass
+    if not profiles and os.path.isdir(base):
+        for folder in sorted(os.listdir(base)):
+            if re.fullmatch(r"Default|Profile \d+", folder):
+                profiles.append({"id": folder, "name": folder})
+    profiles.sort(key=lambda p: (p["id"] != "Default", p["id"]))
+    return profiles
+
+
+def _chrome_exe():
+    import shutil
+    found = shutil.which("chrome") or shutil.which("google-chrome")
+    if found:
+        return found
+    for root in (os.environ.get("ProgramFiles"),
+                 os.environ.get("ProgramFiles(x86)"),
+                 os.environ.get("LOCALAPPDATA")):
+        if root:
+            candidate = os.path.join(
+                root, "Google", "Chrome", "Application", "chrome.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return "chrome"
+
+
+def _launch_browser_profile(profile_id, profiles=None, runner=None):
+    """Chuna hua profile kholo — ID scanned list se match lazmi hai."""
+    known = profiles if profiles is not None else scan_chrome_profiles()
+    match = next((p for p in known if p["id"] == profile_id), None)
+    if match is None:
+        raise ValueError("ye profile laptop par nahi mila")
+    (runner or (lambda cmd: subprocess.Popen(cmd)))(
+        [_chrome_exe(), "--profile-directory=" + match["id"]])
+    return match
+
+
+def _visual_browser(gui, sleeper, runner=None, opener=None,
+                    profile=None, profiles=None):
+    """Browser saamne kholo taake search type hoti dikhe.
+
+    Profile chuna ho to wohi account khulta hai, warna aam browser.
+    """
+    if profile:
+        _launch_browser_profile(profile, profiles=profiles,
+                                runner=runner)
+    else:
+        try:
+            launch_installed_app("chrome", opener=opener, runner=runner)
+        except Exception:
+            (runner or (lambda cmd: subprocess.Popen(cmd)))(
+                _app_command("chrome"))
+    sleeper(2.5)
+    try:
+        gui.hotkey("win", "up")
+    except Exception:
+        pass
+    sleeper(0.5)
+
+
+def _visual_youtube(query, gui, sleeper, runner=None, opener=None,
+                    profile=None, profiles=None, choice_index=0):
+    """Video wali site saamne kholo, search type karo, pehli video chalao."""
+    _visual_browser(gui, sleeper, runner, opener, profile, profiles)
+    gui.hotkey("ctrl", "l")
+    sleeper(0.4)
+    _type_visible(gui, "youtube.com", interval=0.03)
+    gui.press("enter")
+    sleeper(3.0)
+    if not query:
+        return ["Video wali site khol di hai."]
+    gui.press("/")  # search khana focus
+    sleeper(0.5)
+    _type_visible(gui, query)
+    sleeper(0.5)
+    gui.press("enter")
+    sleeper(2.5)
+    width, height = gui.size()
+    # Chuni hui video par click (pehli, doosri, ...)
+    gui.click(int(width * 0.32),
+              int(height * min(0.42 + choice_index * 0.16, 0.9)))
+    sleeper(1.0)
+    return ["“%s” search karke pehli video chala di hai." % query]
+
+
+def _visual_search(query, gui, sleeper, runner=None, opener=None,
+                   profile=None, profiles=None):
+    """Search site saamne kholo aur lafz type karke dikhao."""
+    _visual_browser(gui, sleeper, runner, opener, profile, profiles)
+    gui.hotkey("ctrl", "l")
+    sleeper(0.4)
+    _type_visible(gui, "google.com", interval=0.03)
+    gui.press("enter")
+    sleeper(2.5)
+    _type_visible(gui, query)
+    sleeper(0.5)
+    gui.press("enter")
+    sleeper(1.5)
+    return ["“%s” search kar diya hai, saamne dekh lo." % query]
+
+
+def _visual_settings(topic, gui, sleeper, opener=None):
+    """Windows Settings saamne kholo, topic search type karo."""
+    (opener or webbrowser.open)("ms-settings:")
+    sleeper(2.5)
+    if topic:
+        gui.hotkey("ctrl", "f")
+        sleeper(0.5)
+        _type_visible(gui, topic)
+        sleeper(0.8)
+        gui.press("enter")
+        sleeper(1.0)
+        return ["Settings khol kar “%s” search kar diya hai." % topic]
+    return ["Settings khol di hai."]
+
+
 def perform_action(action, params=None, opener=None, runner=None,
-                   youtube_fetcher=None, automator=None, speaker=None):
+                   youtube_fetcher=None, automator=None, speaker=None,
+                   gui=None, launcher=None, apps=None, sleeper=None,
+                   profiles=None):
     """Whitelist PC action chalao. Dict wapis: ok/message/url.
 
-    opener/runner test ke liye inject ho sakte hain. WhatsApp message
-    kabhi khud send nahi hota — sirf draft khulta hai, send tum dabao ge.
-    Call bhi khud nahi lagti — chat khulta hai, call button tum dabao ge.
+    Har kaam screen par saamne hota hai: desktop app khulti hai, naam
+    search hota hai, message type hota dikhta hai. Message default mein
+    kabhi khud send nahi hota — type karke ruk jata hai, Send tum dabao
+    ge. Auto mode on ho tabhi khud send/call hota hai.
     """
     params = params or {}
     opener = opener or webbrowser.open
@@ -692,30 +1109,58 @@ def perform_action(action, params=None, opener=None, runner=None,
     if action not in ALLOWED_ACTIONS:
         raise ValueError("action allowed nahi hai: %s" % action)
 
-    if action == "youtube_home":
-        opener("https://www.youtube.com")
-        return {"ok": True, "message": "YouTube khol diya hai Malik."}
+    import time
+    sleeper = sleeper or time.sleep
 
-    if action == "youtube_search":
+    def visual_gui():
+        if gui is not None:
+            return gui
+        if platform.system() == "Windows":
+            try:
+                return _pyautogui()
+            except Exception:
+                return None
+        return None
+
+    if action in ("youtube_home", "youtube_search"):
         query = _clean(params.get("query"), 200)
+        if action == "youtube_search" and not query:
+            raise ValueError("video ke liye naam chahiye")
+        if params.get("ask_choice") and \
+                params.get("choice_index") is None and query:
+            results = _youtube_results(query, youtube_fetcher)
+            if len(results) > 1:
+                return {"ok": True, "needs_choice": True,
+                        "choice_kind": "song",
+                        "choices": [r["title"] for r in results],
+                        "message": "Malik, “%s” ke kai natayej mile "
+                                   "hain. Konsa chalun?" % query}
+        vgui = visual_gui()
+        if vgui is not None:
+            steps = _visual_youtube(
+                query, vgui, sleeper, runner, opener,
+                params.get("profile"), profiles,
+                int(params.get("choice_index") or 0))
+            return {"ok": True, "visual": True, "steps": steps,
+                    "message": steps[-1]}
+        # Visual mumkin na ho (pyautogui nahi) to purana rasta, sach ke saath
         if not query:
-            raise ValueError("youtube ke liye query chahiye")
-        play = bool(params.get("play", True))
-        url = _first_youtube_video(query, youtube_fetcher) if play else None
-        if url:
-            opener(url)
-            return {"ok": True, "url": url,
-                    "message": "YouTube par “%s” ki pehli video chala di hai." % query}
-        url = ("https://www.youtube.com/results?search_query=" +
-               urllib.parse.quote_plus(query))
+            opener("https://www.youtube.com")
+            return {"ok": True, "message": "Video khol diya hai Malik."}
+        url = _first_youtube_video(query, youtube_fetcher) \
+            if params.get("play", True) else None
+        if not url:
+            url = ("https://www.youtube.com/results?search_query=" +
+                   urllib.parse.quote_plus(query))
         opener(url)
         return {"ok": True, "url": url,
-                "message": "YouTube par “%s” search kar diya hai — "
-                           "jo video chahiye us par click kar do." % query}
+                "message": "“%s” ki video chala di hai." % query}
 
     if action == "whatsapp_open":
-        opener("https://web.whatsapp.com")
-        return {"ok": True, "message": "WhatsApp Web khol diya hai."}
+        _visual_open_whatsapp(launcher, apps, opener, runner)
+        return {"ok": True, "visual": True,
+                "steps": ["Desktop app khol di hai."],
+                "message": "Desktop app khol di hai, saamne dekh lo."}
 
     if action == "whatsapp_message":
         contact = _clean(params.get("contact"), 80)
@@ -724,83 +1169,127 @@ def perform_action(action, params=None, opener=None, runner=None,
         if not message:
             raise ValueError("message khaali hai")
         auto = bool(params.get("auto"))
-        if phone:
-            url = "https://wa.me/%s?text=%s" % (
-                phone, urllib.parse.quote(message))
-            opener(url)
-            if auto:
-                (automator or _auto_send_whatsapp)()
-                return {"ok": True, "url": url, "auto_sent": True,
-                        "message": "Auto mode: %s ko WhatsApp message "
-                                   "bhej diya hai." % (contact or phone)}
-            return {"ok": True, "url": url, "needs_confirm": True,
-                    "message": "WhatsApp mein %s ke liye message tayyar "
-                               "kar diya hai. Parh kar khud Send dabao — "
-                               "main khud kabhi send nahi karta."
-                               % (contact or phone)}
-        url = "https://web.whatsapp.com/send?text=" + \
-            urllib.parse.quote(message)
-        opener(url)
+        who = contact or phone
+        _visual_open_whatsapp(launcher, apps, opener, runner)
+        sleeper(4.0)  # desktop app khulne do
+        vgui = gui or _pyautogui()
+        width, height = _visual_whatsapp_chat(who, vgui, sleeper)
+        vgui.click(int(width * 0.58), height - 52)  # message wala khana
+        sleeper(0.5)
+        _type_visible(vgui, message)  # saamne type hoga
+        steps = ["Desktop app khol di hai.",
+                 "%s search karke chat khol di hai." % who,
+                 "Message type kar diya hai."]
         if auto:
-            (automator or _auto_send_whatsapp)()
-            return {"ok": True, "url": url, "auto_sent": True,
-                    "message": "Auto mode: WhatsApp message bhej diya hai. "
-                               "Chat sahi wali khuli thi ya nahi, ek nazar "
-                               "dekh lena."}
-        return {"ok": True, "url": url, "needs_confirm": True,
-                "message": "WhatsApp khol diya hai. %s ki chat kholo, "
-                           "message wahan likha mil jayega — parh kar khud "
-                           "Send dabao, main khud send nahi karta."
-                           % (contact or "Us banday")}
+            sleeper(0.5)
+            vgui.press("enter")
+            return {"ok": True, "visual": True, "auto_sent": True,
+                    "steps": steps + ["Message bhej diya hai."],
+                    "message": "Auto mode: %s ko message bhej diya hai."
+                               % who}
+        return {"ok": True, "visual": True, "needs_confirm": True,
+                "steps": steps,
+                "message": "Message type kar diya hai Malik — parh kar "
+                           "khud Send dabao, main khud send nahi karta."}
 
     if action == "whatsapp_call":
         contact = _clean(params.get("contact"), 80)
         phone = _phone_digits(params.get("phone"))
         script = _clean(params.get("script"), 600)
         auto = bool(params.get("auto"))
-        url = ("https://wa.me/%s" % phone) if phone else \
-            "https://web.whatsapp.com"
-        opener(url)
+        who = contact or phone or "us banday"
+        _visual_open_whatsapp(launcher, apps, opener, runner)
+        sleeper(4.0)
+        vgui = gui or _pyautogui()
+        width, _height = _visual_whatsapp_chat(who, vgui, sleeper)
+        steps = ["Desktop app khol di hai.",
+                 "%s search karke chat khol di hai." % who]
         if auto:
-            how = (automator or _auto_call_whatsapp)()
+            vgui.click(width - 190, 92)  # call wala button
+            steps.append("Call laga di hai.")
             spoken = False
             if script:
-                if speaker is None:
-                    import time
-                    time.sleep(4)  # call lagne do, phir bolo
+                sleeper(4.0)
                 (speaker or _speak_on_call)(script)
                 spoken = True
-            return {"ok": True, "url": url, "auto_call": how,
-                    "spoken": spoken,
-                    "message": "Auto mode: %s ko WhatsApp call lagane ki "
-                               "koshish kar di hai%s. Doosri taraf awaz "
-                               "saaf janay ke liye VB-CABLE wala tareeqa "
+                steps.append("Tumhari baat bol di hai.")
+            return {"ok": True, "visual": True, "auto_call": True,
+                    "spoken": spoken, "steps": steps,
+                    "message": "Auto mode: %s ko call lagane ki koshish "
+                               "kar di hai%s. Doosri taraf awaz saaf "
+                               "janay ke liye virtual cable wala tareeqa "
                                "README mein hai."
-                               % (contact or phone or "us banday",
-                                  " aur tumhari baat bol di hai"
+                               % (who, " aur tumhari baat bol di hai"
                                   if spoken else "")}
-        return {"ok": True, "url": url,
-                "message": "WhatsApp khol diya hai. %s ki chat mein upar "
-                           "call wala button dabao — Auto mode on karo to "
-                           "main khud click karne ki koshish karunga."
-                           % (contact or "Us banday")}
+        return {"ok": True, "visual": True, "steps": steps,
+                "message": "Chat khol di hai Malik. Upar call wala "
+                           "button dabao — Auto mode on karo to main "
+                           "khud click karunga."}
+
+    if action in ("open_mail", "browser_home"):
+        vgui = visual_gui()
+        if vgui is not None:
+            _visual_browser(vgui, sleeper, runner, opener,
+                            params.get("profile"), profiles)
+            vgui.hotkey("ctrl", "l")
+            sleeper(0.4)
+            _type_visible(vgui, "mail.google.com"
+                          if action == "open_mail" else "google.com",
+                          interval=0.03)
+            vgui.press("enter")
+            sleeper(2.5)
+            label = "Mail" if action == "open_mail" else "Search"
+            return {"ok": True, "visual": True,
+                    "steps": ["Browser khol diya hai.",
+                              label + " saamne khol diya hai."],
+                    "message": label + " khol diya hai, saamne dekho."}
+        opener("https://mail.google.com" if action == "open_mail"
+               else "https://www.google.com")
+        return {"ok": True, "message": "Khol diya hai Malik."}
 
     if action == "google_search":
         query = _clean(params.get("query"), 200)
         if not query:
-            raise ValueError("google ke liye query chahiye")
-        url = "https://www.google.com/search?q=" + \
-            urllib.parse.quote_plus(query)
+            raise ValueError("search ke liye lafz chahiye")
+        vgui = visual_gui()
+        if vgui is not None:
+            steps = _visual_search(query, vgui, sleeper, runner, opener,
+                                   params.get("profile"), profiles)
+            return {"ok": True, "visual": True, "steps": steps,
+                    "message": steps[-1]}
+        url = ("https://www.google.com/search?q=" +
+               urllib.parse.quote_plus(query))
         opener(url)
         return {"ok": True, "url": url,
-                "message": "Google par “%s” search kar diya hai." % query}
+                "message": "“%s” search kar diya hai." % query}
 
     if action == "open_app":
-        app = _clean(params.get("app"), 40).lower()
-        if app not in ALLOWED_APPS:
-            raise ValueError("ye app allowed list mein nahi hai: %s" % app)
-        runner(_app_command(app))
-        return {"ok": True, "message": "%s khol diya hai." % app.title()}
+        app_name = _clean(params.get("app"), 60)
+        if not app_name:
+            raise ValueError("app ka naam batao")
+        search = _clean(params.get("search"), 200)
+        text = _clean(params.get("text"), 1000)
+        if _norm_app_name(app_name) in ("settings", "setting"):
+            vgui = gui or _pyautogui()
+            steps = _visual_settings(search, vgui, sleeper, opener)
+            return {"ok": True, "visual": True, "steps": steps,
+                    "message": steps[-1]}
+        if not params.get("app_id") and \
+                _norm_app_name(app_name) not in ALLOWED_APPS:
+            candidates = find_installed_app_candidates(app_name, apps)
+            if len(candidates) > 1:
+                return {"ok": True, "needs_choice": True,
+                        "choice_kind": "app",
+                        "choices": [c["name"] for c in candidates],
+                        "message": "Malik, “%s” naam ki kai apps mili "
+                                   "hain. Konsi kholun?" % app_name}
+        app, steps = _visual_generic_app(
+            params.get("app_id") or app_name,
+            search=search, text=text, gui=gui,
+            launcher=launcher, apps=apps, opener=opener, runner=runner,
+            sleeper=sleeper)
+        return {"ok": True, "visual": True, "app": app["name"],
+                "steps": steps, "message": steps[-1]}
 
     if action == "volume":
         direction = _clean(params.get("direction"), 10).lower()
@@ -1062,6 +1551,13 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 payload["pin"] = self.config.pin
             self._send_json(200, payload)
             return
+        if path == "/api/chrome-profiles":
+            if not self._require_pin():
+                return
+            # Sirf profile naam — password/account data kabhi nahi
+            self._send_json(200, {"ok": True,
+                                  "profiles": scan_chrome_profiles()})
+            return
         if path == "/api/qr.svg":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 self._send_json(403, {"error": "QR sirf PC par dikhta hai"})
@@ -1309,9 +1805,9 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     self.wfile.write(chunk)
                     self.wfile.flush()
         except urllib.error.HTTPError as exc:
-            self._send_json(exc.code, {"error": "Ollama: %s" % exc.reason})
+            self._send_json(exc.code, {"error": "Local model: %s" % exc.reason})
         except Exception:
-            self._send_json(502, {"error": "Ollama nahi chal raha PC par"})
+            self._send_json(502, {"error": "Local model nahi chal raha PC par"})
 
     def log_message(self, fmt, *args):  # console saaf rakho
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))

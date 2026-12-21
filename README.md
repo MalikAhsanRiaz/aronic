@@ -48,8 +48,9 @@ bhi baat kar leta hai.
 | **4 personality modes** | Assistant, Mentor, Friend aur Guardian — har mode ka andaaz alag |
 | **Guardian tools** | Phishing link checker, password strength checker aur prompt-injection demo test |
 | **Whisper sunna** | Awaz local Whisper (faster-whisper) se samajhta hai — Urdu/Roman Urdu browser se behtar, offline. Na ho to browser pehchan fallback |
-| **PC control** | Bolo to YouTube par gana/video chala de, WhatsApp khole, Google search kare, Notepad/Calculator/Explorer/Chrome/Spotify khole, awaz barhaye/kam kare — sirf whitelist kaam |
-| **Auto mode (hands-free)** | Default OFF. ON karo to WhatsApp message khud send aur call par tumhari baat khud bol dega — warning ke saath |
+| **PC control (visual)** | Har kaam screen par saamne hota hai: desktop app khulti hai, naam search type hota hai, message aankhon ke saamne type hota hai, browser mein search type hoti dikhti hai. Laptop ki koi bhi installed app naam bol kar khul jati hai, har step bol kar batata hai |
+| **Auto mode (hands-free)** | Default OFF. ON karo to message type karke khud send aur call par tumhari baat khud bol dega — warning ke saath. OFF ho to message type karke ruk jata hai, Send tum dabate ho |
+| **Choice poochhna** | Kai account/profile, kai milti julti apps, kai files ya ganay ke kai natayej hon to pehle awaz + chat mein poochhta hai konsa wala — number ya naam bolo, pasand yaad rehti hai. "Profile badlo" bolo to dobara poochhega |
 | **Mobile remote** | `--lan` se phone (usi WiFi) par ARONIC khulta hai, PIN ke saath. Bahir se Tailscale |
 | **Custom personality** | Naam, andaaz aur khaas hidayat khud likho |
 | **Mood + greeting** | Core ka rang mood se badalta hai, salaam waqt ke hisaab se |
@@ -608,25 +609,38 @@ Awaz ya likh kar hukm do, chat mein har kaam ka log bhi ayega:
 | Bolo | Kya hoga |
 | --- | --- |
 | "YouTube par Atif Aslam ka gana chalao" | Pehli video dhoond kar chala dega |
-| "WhatsApp kholo" | WhatsApp Web khul jayega |
-| "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm maangega, phir draft khulega — **Send tum dabao ge** |
-| "WhatsApp par Ali ko call karo" | Chat khulegi, call button tum dabao ge (Auto mode mein khud click karega) |
-| "Google par mausam search karo" | Google search khul jayegi |
-| "Notepad kholo" | Notepad/Calculator/Explorer/Chrome/Spotify — sirf yehi apps |
+| "WhatsApp kholo" | WhatsApp **desktop app** khulegi (web nahi) |
+| "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm, phir desktop app mein Ali search karke chat khulegi aur message **saamne type** hoga — **Send tum dabao ge** |
+| "WhatsApp par Ali ko call karo" | Desktop app mein Ali search karke chat saamne khulegi, call button tum dabao ge (Auto mode mein khud click karega) |
+| "Google par mausam search karo" | Browser saamne khulega, search type hoti dikhegi |
+| "YouTube par Atif Aslam ka gana chalao" | Browser mein search type hogi; kai natayej hon to pehle poochhega konsa wala, phir wahi chalega |
+| "Word kholo" / "Paint kholo" | Laptop par installed koi bhi app naam se khul jayegi; kai milti julti hon to pehle poochhega |
+| "Word mein report search karo" | App khul kar us mein search saamne type hogi |
+| "Notepad mein likho salaam Malik" | App khul kar saamne likha jayega |
+| "Wifi settings kholo" | Settings saamne khul kar wifi search type hoga |
+| "Gmail kholo" | Browser mein mail saamne khulega; kai account/profile hon to pehle poochhega konsa wala |
 | "Awaz barhao / kam karo / band karo" | System volume badal jayega |
 
-**Hifazat:** sirf yehi whitelist kaam hote hain. Koi arbitrary command,
-koi bhi website, koi aur app — server refuse kar deta hai. WhatsApp message
-default mein **kabhi khud send nahi hota**.
+**Hifazat:** sirf wohi app khulti hai jo laptop par asal mein installed
+mili (Start Menu / Desktop shortcuts / Windows AppsFolder se pehchani
+jati hai) — koi arbitrary command nahi chalti, aur cmd/PowerShell/
+Registry jaisay khatarnak system tools block hain. Browser profiles ke
+sirf naam parhe jate hain, password kabhi nahi. Message default mein
+**kabhi khud send nahi hota** — type karke ruk jata hai.
+
+**Sachi had:** desktop app ka layout badal jaye ya window chhoti ho to
+search/message wali jagah par click miss ho sakta hai — app pehle se
+login aur bari window mein ho to sab se behtar chalta hai. Ek hi naam
+ki kai chats hon to pehli chat khulti hai, is liye pura naam bolo.
 
 ### Auto mode — bilkul hands-free (default OFF)
 
 PC Control wale khane mein **Auto mode** ka toggle hai. Default **OFF** hai.
 ON karne par pehle warning ayegi, kyunke phir:
 
-- WhatsApp message **baghair confirm kiye khud send** ho jayega
-  (pyautogui se Enter dabta hai — `pip install pyautogui`, START wali file
-  khud install kar deti hai).
+- Message desktop app mein saamne type hokar **baghair confirm kiye khud
+  send** ho jayega (pyautogui mouse/keyboard chalata hai —
+  `pip install pyautogui`, START wali file khud install kar deti hai).
 - "Ali ko WhatsApp call karo **aur bolo ke main late ho jaunga**" — call
   button khud click karne ki koshish hogi aur tumhari baat Asad awaz mein
   bol di jayegi.
@@ -635,7 +649,7 @@ ON karne par pehle warning ayegi, kyunke phir:
 **Sachi baatein, zaroor parho:**
 
 - Ghalat chat khuli ho to message **ghalat banday ko ja sakta hai**. Auto
-  mode sirf tab on karo jab WhatsApp Web sahi chat par ho.
+  mode sirf tab on karo jab desktop app login ho aur naam pura bola ho.
 - Call button ki jagah WhatsApp layout par hai — kabhi miss ho sakta hai.
   `docs/whatsapp-call.png` mein call button ki tasveer rakho to pehchan
   behtar ho jati hai.
@@ -820,7 +834,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **110 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **119 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -832,7 +846,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 110 tests
+├── test_aronic.py          # 119 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -863,11 +877,11 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
   ho, lekin ye khaas wake-word chip nahi — browser ki speech recognition
   musalsal chalti hai. Shor, band darwaza ya bohat door se naam miss ho
   sakta hai, aur recognition ke liye internet chahiye ho sakta hai.
-- **PC control sirf whitelist hai.** Notepad, Calculator, Explorer, Chrome,
-  Spotify, YouTube, WhatsApp, Google aur volume — is se bahir koi command
-  nahi chalti. WhatsApp call/message automation layout par munhasir hai,
-  kabhi miss ho sakti hai, aur WhatsApp ki sharaait ke khilaf ja sakti hai
-  (Auto mode is liye default OFF hai).
+- **PC control visual hai lekin layout par munhasir hai.** Sirf installed
+  apps khulti hain, arbitrary command nahi chalti. Desktop app ka layout
+  badle ya window chhoti ho to click miss ho sakta hai. Message/call
+  automation WhatsApp ki sharaait ke khilaf ja sakti hai (Auto mode is
+  liye default OFF hai).
 - **Call par awaz ke liye VB-CABLE chahiye** saaf sunai dene ke liye,
   warna mic speaker se halki awaz pakrega.
 - **Screen awareness vision model mangti hai** (`ollama pull llava`) aur

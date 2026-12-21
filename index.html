@@ -210,12 +210,13 @@ textarea{resize:vertical;min-height:78px}
 
 /* ---------- right panel ---------- */
 .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.quick a{
+.quick a,.quick button{
+  font:inherit;cursor:pointer;
   text-align:center;text-decoration:none;color:var(--text);font-weight:750;font-size:13px;
   background:rgba(255,255,255,.035);border:1px solid var(--line);
   border-radius:14px;padding:13px 6px;transition:.2s;
 }
-.quick a:hover{border-color:var(--red);background:var(--red-soft);transform:translateY(-1px)}
+.quick a:hover,.quick button:hover{border-color:var(--red);background:var(--red-soft);transform:translateY(-1px)}
 .mobile-box{border:1px solid var(--line);border-radius:16px;padding:13px;background:rgba(255,255,255,.03)}
 .mobile-url{font-weight:800;word-break:break-all;color:#fff}
 .mobile-pin{font-size:26px;font-weight:900;letter-spacing:6px;color:var(--red)}
@@ -353,7 +354,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
           <option value="hi-IN-SwaraNeural">Swara</option>
           <option value="hi-IN-MadhurNeural">Madhur</option>
           </optgroup>
-          <optgroup label="Gemini">
+          <optgroup label="Cloud">
           <option value="gemini-charon">Charon</option>
           <option value="gemini-puck">Puck</option>
           <option value="gemini-kore">Kore</option>
@@ -368,7 +369,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <label for="brainPicker">Dimagh</label>
         <select id="brainPicker">
           <option value="auto" selected>Auto</option>
-          <option value="gemini">Gemini</option>
+          <option value="gemini">Cloud</option>
           <option value="ollama">Local</option>
         </select>
         <p class="small" id="brainStatus">—</p>
@@ -390,7 +391,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn active" id="fastToggle" type="button" aria-pressed="true">Fast: ON</button></div>
       </div>
       <div class="field">
-        <label for="geminiKey">Gemini keys</label>
+        <label for="geminiKey">Keys</label>
         <div class="key-row">
           <input id="geminiKey" type="password" autocomplete="off" placeholder="Key, key, key">
           <button class="btn" id="saveGeminiKey" type="button">Save</button>
@@ -420,7 +421,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
           
           <button class="btn" id="roomModeToggle" type="button" aria-pressed="false">Room mode: OFF</button>
           <button class="btn" id="liveModeToggle" type="button" aria-pressed="false">Live: OFF</button>
-          <button class="btn" id="geminiLiveToggle" type="button" aria-pressed="true">Gemini Live: ON</button>
+          <button class="btn" id="geminiLiveToggle" type="button" aria-pressed="true">Live Awaz: ON</button>
         </div>
         <div class="room-status" aria-live="polite">
           <span class="room-dot" aria-hidden="true"></span>
@@ -460,12 +461,12 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   <aside class="right-panel">
     <section class="card">
       <div class="quick">
-        <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
-        <a href="https://github.com/MalikAhsanRiaz" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://malikahsanriaz.github.io" target="_blank" rel="noopener">Portfolio</a>
-        <a href="https://www.google.com" target="_blank" rel="noopener">Google</a>
-        <a href="https://mail.google.com" target="_blank" rel="noopener">Gmail</a>
-        <a href="https://www.fiverr.com" target="_blank" rel="noopener">Fiverr</a>
+        <button type="button" class="quick-btn" data-quick="video" aria-label="Video">▶ Video</button>
+        <a href="https://github.com/MalikAhsanRiaz" target="_blank" rel="noopener" aria-label="Code">&lt;/&gt; Code</a>
+        <a href="https://malikahsanriaz.github.io" target="_blank" rel="noopener" aria-label="Profile">★ Profile</a>
+        <button type="button" class="quick-btn" data-quick="search" aria-label="Search">⌕ Search</button>
+        <button type="button" class="quick-btn" data-quick="mail" aria-label="Mail">✉ Mail</button>
+        <a href="https://www.fiverr.com" target="_blank" rel="noopener" aria-label="Kaam">▣ Kaam</a>
       </div>
     </section>
 
@@ -638,10 +639,10 @@ function noteGeminiLimitOnce(service){
   const now = Date.now();
   if(now - geminiLimitNoteAt < GEMINI_COOLDOWN_MS) return;
   geminiLimitNoteAt = now;
-  addMsg("bot", "Gemini limit aa gayi hai Malik — " +
+  addMsg("bot", "Limit aa gayi hai Malik — " +
     (service === "awaz"
       ? "awaz Asad se chalegi, kaam nahi rukega."
-      : "dimagh local Ollama par hai, kaam nahi rukega."));
+      : "dimagh local par hai, kaam nahi rukega."));
 }
 /* Aam jumlon ke Gemini jawab cache: dobara wohi salaam/haal poochho
    to API call hi nahi hoti, quota bachta hai. */
@@ -818,21 +819,42 @@ function narrateStep(text){
     enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
 }
 function pcActionSteps(cmd){
+  // Har kaam screen par saamne hoga, har step bol kar bhi batayega
   const q = cmd.params.query || "";
   const who = cmd.params.contact || "us banday";
-  return {
-    youtube_search:["YouTube khol raha hon.",
-      "“" + q + "” dhoond raha hon."],
-    youtube_home:["YouTube khol raha hon."],
-    whatsapp_open:["WhatsApp khol raha hon."],
-    whatsapp_message:["WhatsApp khol raha hon.",
-      who + " ke liye message tayyar kar raha hon."],
-    whatsapp_call:["WhatsApp khol raha hon.",
-      who + " ki chat la raha hon."],
-    google_search:["Google par “" + q + "” dhoond raha hon."],
-    open_app:[cmd.label.replace(" kholna", "") + " khol raha hon."],
+  const app = cmd.params.app || cmd.label.replace(" kholna", "");
+  const steps = {
+    youtube_search:["Browser khol raha hon, saamne dekho.",
+      "Search mein “" + q + "” type kar raha hon.",
+      "Pehli video chala raha hon."],
+    youtube_home:["Browser khol raha hon, saamne dekho.",
+      "Video wali site la raha hon."],
+    whatsapp_open:["Desktop app khol raha hon, saamne dekho."],
+    whatsapp_message:["Desktop app khol raha hon, saamne dekho.",
+      who + " ka naam search mein type kar raha hon.",
+      "Chat khol raha hon.",
+      "Message saamne type kar raha hon — parh kar Send tum dabao ge."],
+    whatsapp_call:["Desktop app khol raha hon, saamne dekho.",
+      who + " ka naam search mein type kar raha hon.",
+      "Chat khol raha hon."],
+    google_search:["Browser khol raha hon, saamne dekho.",
+      "Search mein “" + q + "” type kar raha hon."],
+    open_mail:["Browser khol raha hon, saamne dekho.",
+      "Mail saamne la raha hon."],
+    browser_home:["Browser khol raha hon, saamne dekho.",
+      "Search saamne la raha hon."],
     volume:["Awaz theek kar raha hon."]
-  }[cmd.action] || [cmd.label + " — kar raha hon."];
+  }[cmd.action];
+  if(steps) return steps;
+  if(cmd.action === "open_app"){
+    const out = [app + " khol raha hon, saamne dekho."];
+    if(cmd.params.search)
+      out.push("Us mein “" + cmd.params.search + "” search type kar raha hon.");
+    if(cmd.params.text)
+      out.push("Us mein saamne likh raha hon.");
+    return out;
+  }
+  return [cmd.label + " — kar raha hon."];
 }
 let brainChoice = localStorage.getItem("aronic-brain") || "auto";
 /* Har jawab ka waqt teen hisso mein: sunna (awaz->text), sochna
@@ -863,12 +885,12 @@ function renderBrain(){
   const el = $("brainStatus"); if(!el) return;
   const hasKey = hasGeminiKey();
   el.textContent = hasKey && !geminiAvailable()
-    ? "Dimagh: Local Ollama — Gemini limit cooldown par hai."
+    ? "Dimagh: Local — limit cooldown par hai."
     : effectiveBrain() === "gemini"
-    ? "Dimagh: Gemini Flash cloud — fori jawab (internet lazmi, baat Google ko jati hai)."
+    ? "Dimagh: Cloud — fori jawab (internet lazmi)."
     : hasKey
-      ? "Dimagh: Local Ollama — offline, data tumhare PC par."
-      : "Dimagh: Local Ollama. Fori cloud jawab ke liye neeche Gemini key lagao.";
+      ? "Dimagh: Local — offline, data tumhare PC par."
+      : "Dimagh: Local. Fori jawab ke liye neeche key lagao.";
 }
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
 let liveMode = localStorage.getItem("aronic-live-mode") === "1";
@@ -914,7 +936,7 @@ const ASSISTANT_RULE = " ASSISTANT BEHAVIOUR: tum Malik ke asal personal assista
   "Kaam ho jaye to Roman Urdu mein saaf report do ke kya ho gaya. " +
   "Sawal sirf tab poochho jab waqai zaroorat ho (maloomat adhoori ho ya ghalti ka khatra ho), warna khud faisla karke kaam kar do. " +
   "Mauqa ho to khud madad ki peshkash karo, lekin tang mat karo.";
-const ROMAN_URDU_RULE = "Always reply in simple Roman Urdu by default, even if the user writes in English; if the user writes English you may mix a little English, but prefer Roman Urdu. Technical terms (like password, link, model, Ollama) may stay in English. Do not reply in Urdu script or pure English unless the user explicitly asks for that language.";
+const ROMAN_URDU_RULE = "Always reply in simple Roman Urdu by default, even if the user writes in English; if the user writes English you may mix a little English, but prefer Roman Urdu. Technical terms (like password, link, model) may stay in English. Do not reply in Urdu script or pure English unless the user explicitly asks for that language.";
 const PERSONALITIES = {
   Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI, a clear and practical assistant. Answer directly and keep it useful.",
   Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
@@ -1037,9 +1059,7 @@ async function loadServerStatus(){
   if(hs) hs.textContent = !serverStatus
     ? "Sunna: Browser"
     : serverStatus.whisper_available
-      ? "Sunna: Whisper ✓" +
-        (serverStatus.silero_vad_available ? " + Silero VAD" : "") +
-        (serverStatus.openwakeword_available ? " + openWakeWord" : "")
+      ? "Sunna: Tayyar ✓"
       : "Sunna: Browser";
   const info = $("mobileInfo"), details = $("mobileDetails"), pinField = $("pinField");
   if(!info) return;
@@ -1088,42 +1108,45 @@ function parsePcCommand(raw){
   m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+whatsapp\s*(?:par|pe|per)?\s*(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
   if(m) return {action:"whatsapp_message", needsConfirm:true,
     params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
-    label:"WhatsApp message " + cleanQuery(m[1]) + " ko"};
+    label:"Message " + cleanQuery(m[1]) + " ko"};
   m = t.match(/whatsapp\s*(?:par|pe|per)?\s*(.+?)\s+ko\s+(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
   if(m) return {action:"whatsapp_message", needsConfirm:true,
     params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
-    label:"WhatsApp message " + cleanQuery(m[1]) + " ko"};
+    label:"Message " + cleanQuery(m[1]) + " ko"};
   // WhatsApp call
   m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per)?\s*)?call\s*(?:karo|kar do|lagao|mila do)(?:\s+aur\s+(?:bolo|kehna|keh do|bata do)\s*(?:ke|keh|:)?\s*(.+))?/);
   if(m && /whatsapp|call/.test(t)){
     const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
     return {action:"whatsapp_call",
             params:{contact:who, script:cleanQuery(m[2] || "")},
-            label:"WhatsApp call " + who + " ko"};
+            label:"Call " + who + " ko"};
   }
   if(/\bwhatsapp\b/.test(t) && /\b(kholo|open|chalao|start)\b/.test(t))
-    return {action:"whatsapp_open", params:{}, label:"WhatsApp kholna"};
+    return {action:"whatsapp_open", params:{}, label:"Message kholna"};
   // YouTube
   if(/\byoutube\b|\byt\b/.test(t)){
     let q = t.replace(/\b(youtube|yt)\b/g, " ")
       .replace(/\b(par|pe|per|mein|ma)\b/g, " ")
       .replace(/\b(chalao|chala do|play|kholo|open|lagao|laga do|sunao|dikhao|search karo|search|dhoondo)\b/g, " ");
     q = cleanQuery(q);
-    if(!q) return {action:"youtube_home", params:{}, label:"YouTube kholna"};
+    if(!q) return {action:"youtube_home", params:{}, label:"Video kholna"};
     return {action:"youtube_search", params:{query:q, play:true},
-            label:"YouTube: " + q};
+            label:"Video: " + q};
   }
   m = t.match(/^\s*(.+?)\s+(?:ka|ki|ke)?\s*(?:gana|song|video|naat|tilawat)\s+(?:chalao|chala do|lagao|laga do|sunao|play karo)\s*$/);
   if(m) return {action:"youtube_search",
-    params:{query:cleanQuery(m[1]), play:true}, label:"YouTube: " + cleanQuery(m[1])};
+    params:{query:cleanQuery(m[1]), play:true}, label:"Video: " + cleanQuery(m[1])};
   // Google search
   m = t.match(/google\s*(?:par|pe|per)?\s+(.+?)\s*(?:search karo|search|dhoondo|dekho)?\s*$/);
   if(m && /google/.test(t) && /search|dhoondo/.test(t))
     return {action:"google_search", params:{query:cleanQuery(m[1])},
-            label:"Google search: " + cleanQuery(m[1])};
+            label:"Search: " + cleanQuery(m[1])};
   m = t.match(/(?:search karo|dhoondo)\s+(.+)$/);
   if(m) return {action:"google_search", params:{query:cleanQuery(m[1])},
-                label:"Google search: " + cleanQuery(m[1])};
+                label:"Search: " + cleanQuery(m[1])};
+  if(/\b(gmail|mail|email)\b/.test(t) &&
+     /\b(kholo|open|chalao|dikhao)\b/.test(t))
+    return {action:"open_mail", params:{}, label:"Mail kholna"};
   // Apps (whitelist)
   const apps = {notepad:"notepad", calculator:"calculator", calc:"calculator",
     explorer:"explorer", "file explorer":"explorer", chrome:"chrome",
@@ -1132,6 +1155,32 @@ function parsePcCommand(raw){
     if(new RegExp("\\b" + name + "\\b").test(t) &&
        /\b(kholo|open|chalao|start|lagao)\b/.test(t))
       return {action:"open_app", params:{app}, label:name + " kholna"};
+  }
+  // Settings saamne kholo, topic search type karke
+  m = t.match(/^\s*(?:(.+?)\s+)?settings\s+(?:kholo|open karo|chalao)\s*$/);
+  if(m) return {action:"open_app",
+    params:{app:"settings", search:cleanQuery(m[1] || "")},
+    label:"Settings kholna"};
+  // Koi bhi installed app: "<app> mein <x> search karo / likho <text>"
+  const notApp = /^(briefing|khabrain|screen|clipboard|system|timer|link|password|prompt|room|live|auto|awaz|video|gana|message|call|search|settings)$/;
+  m = t.match(/^\s*(.+?)\s+(?:mein|ma)\s+(.+?)\s+search\s+(?:karo|kar do)\s*$/);
+  if(m && !notApp.test(cleanQuery(m[1])))
+    return {action:"open_app",
+      params:{app:cleanQuery(m[1]), search:cleanQuery(m[2])},
+      label:cleanQuery(m[1]) + " mein search"};
+  m = t.match(/^\s*(.+?)\s+(?:mein|ma)\s+(?:likho|type karo)\s+(.+)$/);
+  if(m && !notApp.test(cleanQuery(m[1])))
+    return {action:"open_app",
+      params:{app:cleanQuery(m[1]), text:cleanQuery(m[2])},
+      label:cleanQuery(m[1]) + " mein likhna"};
+  // "<app> kholo" — laptop par installed ho to khul jayegi
+  m = t.match(/^\s*(.+?)\s+(?:kholo|open karo|chalao|start karo)\s*$/);
+  if(m){
+    const appName = cleanQuery(m[1]);
+    if(appName && appName.length <= 40 && !notApp.test(appName) &&
+       !/\b(ko|par|message|call|gana|video)\b/.test(appName))
+      return {action:"open_app", params:{app:appName},
+              label:appName + " kholna"};
   }
   return null;
 }
@@ -1146,7 +1195,7 @@ function renderAutoMode(){
 $("autoModeToggle").onclick = () => {
   if(!autoMode){
     const ok = confirm("Auto mode ON karun?\n\n" +
-      "WhatsApp message baghair confirm kiye khud SEND ho jayega aur " +
+      "Message baghair confirm kiye khud SEND ho jayega aur " +
       "call par ARONIC khud bol dega. Ghalat chat khuli ho to message " +
       "ghalat banday ko ja sakta hai.\n\nPakka on karna hai?");
     if(!ok) return;
@@ -1156,7 +1205,7 @@ $("autoModeToggle").onclick = () => {
   renderAutoMode();
   addMsg("bot", autoMode
     ? "Auto mode ON hai Malik. Ab door se bolo, main khud kar dunga — message send bhi, call par bolna bhi."
-    : "Auto mode OFF. Ab har WhatsApp message pehle tum confirm karo ge.");
+    : "Auto mode OFF. Ab har message pehle tum confirm karo ge.");
 };
 function reportTaskDone(label, message){
   addMsg("bot", "✅ Ho gaya Malik — " + label + ". " + (message || ""));
@@ -1167,10 +1216,96 @@ function reportTaskDone(label, message){
   }
   enqueueSpeech("Ho gaya Malik. " + (message || label));
 }
+/* Kai choice hon to pehle poochho — awaz + chat, number ya naam se
+   jawab, pasand yaad. Account/app/file/gana sab isi se chalta hai. */
+let pendingChoice = null;
+function askChoice(title, options, rememberKey = ""){
+  // options: [{id, label}] — yaad wali pasand ho to baghair poochhe wahi
+  if(rememberKey){
+    const saved = localStorage.getItem(rememberKey) || "";
+    const hit = options.find(o => String(o.id) === saved);
+    if(hit) return Promise.resolve(hit);
+  }
+  if(options.length < 2) return Promise.resolve(options[0] || null);
+  return new Promise(resolve => {
+    pendingChoice = {options, resolve, rememberKey};
+    const list = options.map((o, i) => (i + 1) + ". " + o.label).join("\n");
+    const div = addMsg("bot", title + " Number ya naam bolo:\n" + list);
+    const row = document.createElement("div");
+    row.className = "confirm-row";
+    options.forEach((o, i) => {
+      const b = document.createElement("button");
+      b.className = "btn"; b.type = "button";
+      b.textContent = (i + 1) + ". " + o.label;
+      b.onclick = () => { row.remove(); answerChoice(String(i + 1)); };
+      row.appendChild(b);
+    });
+    div.appendChild(row);
+    $("chat").scrollTop = $("chat").scrollHeight;
+    enqueueSpeech(title + " " +
+      options.map((o, i) => (i + 1) + " number " + o.label).join(", ") +
+      ". Number ya naam bolo.");
+  });
+}
+function answerChoice(text){
+  if(!pendingChoice) return false;
+  const t = " " + String(text || "").toLowerCase().trim() + " ";
+  const words = {ek:1, pehla:1, pehli:1, do:2, doosra:2, dusra:2,
+                 doosri:2, teen:3, teesra:3, teesri:3, char:4,
+                 chaar:4, chotha:4, paanch:5, panch:5, paanchwa:5};
+  let pick = null;
+  const num = t.match(/\b([1-9])\b/);
+  if(num) pick = pendingChoice.options[Number(num[1]) - 1];
+  if(!pick) for(const [word, n] of Object.entries(words))
+    if(new RegExp("\\b" + word + "\\b").test(t))
+      pick = pendingChoice.options[n - 1];
+  if(!pick) pick = pendingChoice.options.find(o =>
+    t.includes(String(o.label).toLowerCase()));
+  if(!pick) return false;
+  if(pendingChoice.rememberKey)
+    localStorage.setItem(pendingChoice.rememberKey, String(pick.id));
+  const resolve = pendingChoice.resolve;
+  pendingChoice = null;
+  addMsg("bot", "Theek hai Malik, " + pick.label + " wala chun liya.");
+  enqueueSpeech("Theek hai Malik, " + pick.label + " wala.");
+  resolve(pick);
+  return true;
+}
+async function chooseChromeProfile(force = false){
+  let profiles = [];
+  try{
+    const res = await fetch("/api/chrome-profiles",
+                            {headers: apiHeaders()});
+    const data = await res.json().catch(() => ({}));
+    profiles = data.profiles || [];
+  }catch(e){ profiles = []; }
+  if(profiles.length < 2) return profiles[0] ? profiles[0].id : "";
+  if(force) localStorage.removeItem("aronic-chrome-profile");
+  const pick = await askChoice(
+    "Malik, laptop par " + profiles.length +
+    " account/profile mile hain. Konsa istemal karun?",
+    profiles.map(p => ({id:p.id, label:p.name})),
+    "aronic-chrome-profile");
+  if(pick) localStorage.setItem("aronic-chrome-profile-name", pick.label);
+  return pick ? pick.id : "";
+}
 async function executePcAction(cmd){
   if(autoMode && (cmd.action === "whatsapp_message" ||
                   cmd.action === "whatsapp_call"))
     cmd = {...cmd, params:{...cmd.params, auto:true}};
+  if(cmd.action === "youtube_search" && cmd.params.query){
+    const songKey = "aronic-song-" + cmd.params.query.toLowerCase();
+    const savedSong = localStorage.getItem(songKey);
+    cmd = {...cmd, params:{...cmd.params,
+      ask_choice: savedSong === null,
+      choice_index: savedSong === null ? null : Number(savedSong)}};
+  }
+  if(["youtube_home","youtube_search","google_search","open_mail",
+      "browser_home"].includes(cmd.action) ||
+     (cmd.action === "open_app" && cmd.params.app === "chrome")){
+    const profile = await chooseChromeProfile();
+    if(profile) cmd = {...cmd, params:{...cmd.params, profile}};
+  }
   for(const step of pcActionSteps(cmd)) narrateStep(step);
   try{
     const res = await fetch("/api/action", {
@@ -1185,13 +1320,25 @@ async function executePcAction(cmd){
       return;
     }
     if(!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if(data.needs_choice && data.choices && data.choices.length > 1){
+      const rememberKey = data.choice_kind === "song"
+        ? "aronic-song-" + (cmd.params.query || "").toLowerCase()
+        : "aronic-app-" + (cmd.params.app || "").toLowerCase();
+      const pick = await askChoice(data.message,
+        data.choices.map((label, i) => ({id:i, label})), rememberKey);
+      if(!pick) return;
+      const next = data.choice_kind === "song"
+        ? {...cmd, params:{...cmd.params, ask_choice:false,
+                           choice_index:Number(pick.id)}}
+        : {...cmd, params:{...cmd.params, app_id:pick.label}};
+      await executePcAction(next);
+      return;
+    }
     if(cmd.action === "youtube_search")
-      narrateStep(data.url && data.url.includes("/watch?")
-        ? "Gana mil gaya, chala diya hai."
-        : "Search khul gayi hai, video chun lo.");
+      narrateStep("Video chal gayi hai, saamne dekho.");
     if(cmd.action === "whatsapp_message")
       narrateStep(data.auto_sent ? "Message bhej diya hai."
-                                 : "Message tayyar hai.");
+                                 : "Message type kar diya hai — parh kar Send dabao.");
     if(cmd.action === "whatsapp_call")
       narrateStep(data.auto_call ? "Call laga di hai."
                                  : "Chat khul gayi hai.");
@@ -1202,13 +1349,13 @@ async function executePcAction(cmd){
   }
 }
 function confirmPcAction(cmd){
-  const div = addMsg("bot", "WhatsApp message tayyar karun?\n" +
+  const div = addMsg("bot", "Message type karun?\n" +
     cmd.params.contact + " ko: “" + cmd.params.message + "”\n" +
-    "Main sirf draft kholunga — Send tum khud dabao ge.");
+    "Main desktop app mein saamne type karunga — Send tum khud dabao ge.");
   const row = document.createElement("div"); row.className = "confirm-row";
   const yes = document.createElement("button");
   yes.className = "btn primary"; yes.type = "button";
-  yes.textContent = "Haan, draft kholo";
+  yes.textContent = "Haan, type karo";
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
   // Tasdeeq (echo) pehle ho chuki hai — seedha kaam karo
@@ -1287,7 +1434,7 @@ function geminiLiveWanted(){
 function renderGeminiLiveToggle(){
   const btn = $("geminiLiveToggle"); if(!btn) return;
   const on = localStorage.getItem("aronic-gemini-live") !== "0";
-  btn.textContent = "Gemini Live: " + (on ? "ON" : "OFF") +
+  btn.textContent = "Live Awaz: " + (on ? "ON" : "OFF") +
     (on && !hasGeminiKey() ? " (key lagao)" : "");
   btn.classList.toggle("active", on && hasGeminiKey());
   btn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -1298,7 +1445,7 @@ function geminiLiveSystemInstruction(){
     " LIVE SPEECH MODE: tum Malik se asal awaz mein guftagu kar rahe ho. " +
     "Hamesha Roman Urdu mein bolo, jawab 1-2 chhote jumlay, dost jaisa " +
     "natural andaaz, koi list nahi, koi lambi taqreer nahi. " +
-    "Jab Malik koi kaam ka hukm de (gana chalao, WhatsApp kholo, message " +
+    "Jab Malik koi kaam ka hukm de (gana chalao, message kholo, message " +
     "karo waghera) to pehle jo suna wohi dohra kar tasdeeq karo: " +
     "'Malik, aap ne kaha: <jo suna>. Abhi kar ke deta hon.' — kaam peeche " +
     "khud ho jayega, tum sirf tasdeeq aur phir mukhtasar report do. " +
@@ -1392,7 +1539,7 @@ function geminiLivePlayChunk(b64){
     src.onended = () => {
       geminiLiveSources = geminiLiveSources.filter(s => s !== src);
       if(!geminiLiveSources.length && geminiLiveActive)
-        setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
+        setCoreState("listening", "Live — sun raha hoon, bolo");
     };
     if(!geminiLiveFirstAudioAt){
       geminiLiveFirstAudioAt = performance.now();
@@ -1405,7 +1552,7 @@ function geminiLivePlayChunk(b64){
         renderTiming();
         setSpeed(geminiLiveFirstAudioAt - geminiLiveTurnStartedAt, null);
         $("hearingStatus").textContent =
-          "Gemini Live — pehli awaz " + secs + "s mein";
+          "Live — pehli awaz " + secs + "s mein";
       }
     }
     setCoreState("speaking", "Speaking…");
@@ -1453,10 +1600,10 @@ function geminiLiveHandleServerMessage(msg){
     geminiLiveSetupAt = Date.now();
     geminiLiveActive = true;
     liveConversation = true;
-    setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
-    setRoomStatus("Gemini Live ON — bas bolo Malik, naam lena " +
+    setCoreState("listening", "Live — sun raha hoon, bolo");
+    setRoomStatus("Live ON — bas bolo Malik, naam lena " +
       "zaroori nahi. Beech mein tok bhi sakte ho.", true);
-    $("hearingStatus").textContent = "Gemini Live — Charon awaz, fori jawab";
+    $("hearingStatus").textContent = "Live — fori jawab";
     if(!geminiLiveGreeted){
       geminiLiveGreeted = true;
       geminiLiveSendText("[System note: Malik aa gaya hai. Ek chhote " +
@@ -1467,7 +1614,7 @@ function geminiLiveHandleServerMessage(msg){
   }
   if(msg.goAway){
     // Server session band karne wala hai — khud dobara jor lo
-    addMsg("bot", "Gemini Live session refresh ho raha hai Malik, " +
+    addMsg("bot", "Live session refresh ho raha hai Malik, " +
       "ek lamha…");
     const ws = geminiLiveWs;
     geminiLiveSetupDone = false;
@@ -1543,7 +1690,7 @@ function geminiLiveHandleServerMessage(msg){
     geminiLiveUserDiv = null; geminiLiveBotDiv = null;
     geminiLiveUserText = ""; geminiLiveBotText = "";
     if(!geminiLiveSources.length)
-      setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
+      setCoreState("listening", "Live — sun raha hoon, bolo");
   }
 }
 /* Mic ki awaz musalsal PCM chunks mein bhejo. AudioWorklet ho to wo,
@@ -1651,8 +1798,8 @@ function stopGeminiLive(silent){
   $("micBtn").textContent = "Bolo";
   if(wasActive && !silent)
     setRoomStatus(liveMode
-      ? "Gemini Live band — purana Live rasta chalega."
-      : "Gemini Live band hai.");
+      ? "Live Awaz band — purana Live rasta chalega."
+      : "Live Awaz band hai.");
 }
 /* Ek key + ek model se jorne ki koshish. Setup mukammal ho jaye to
    true, warna wajah ke saath false — phir agla model/key try hoga. */
@@ -1704,8 +1851,8 @@ function geminiLiveTryConnect(key, model){
       geminiLiveFlushPlayback();
       if(!wasActive || !liveMode) return;
       if(/quota|429|resource|exhausted|limit/i.test(reason)){
-        addMsg("bot", "Gemini Live ki had aa gayi hai Malik — " +
-          "purana Live rasta (browser + Whisper) chala raha hoon, " +
+        addMsg("bot", "Live ki had aa gayi hai Malik — " +
+          "purana Live rasta chala raha hoon, " +
           "baat nahi rukegi.");
         geminiLiveFallbackToOldLive();
       } else {
@@ -1716,12 +1863,12 @@ function geminiLiveTryConnect(key, model){
         else geminiLiveQuickCloses = 0;
         if(geminiLiveQuickCloses >= 3){
           geminiLiveQuickCloses = 0;
-          addMsg("bot", "Gemini Live bar bar toot raha hai Malik — " +
+          addMsg("bot", "Live bar bar toot raha hai Malik — " +
             "purana Live rasta chala raha hoon, baat nahi rukegi.");
           geminiLiveFallbackToOldLive();
           return;
         }
-        addMsg("bot", "Gemini Live connection band ho gaya — " +
+        addMsg("bot", "Live connection band ho gaya — " +
           "dobara jor raha hoon…");
         setTimeout(() => { if(liveMode && geminiLiveWanted())
           startGeminiLive(true); }, 1200);
@@ -1747,8 +1894,8 @@ async function startGeminiLive(isReconnect){
   stopSpeaking();
   roomMode = true;
   localStorage.setItem("aronic-room-mode", "1");
-  setCoreState("thinking", "Gemini Live jor raha hoon…");
-  setRoomStatus("Gemini Live jor raha hoon Malik…", true);
+  setCoreState("thinking", "Live jor raha hoon…");
+  setRoomStatus("Live jor raha hoon Malik…", true);
   try{
     if(!geminiLiveStream) await geminiLiveStartMic();
   }catch(e){
@@ -1782,7 +1929,7 @@ async function startGeminiLive(isReconnect){
     markGeminiCooldown(index, null);
   }
   geminiLiveConnecting = false;
-  addMsg("bot", "Gemini Live nahi jura Malik (key ki had ya model " +
+  addMsg("bot", "Live nahi jura Malik (key ki had ya model " +
     "nahi mila) — purana Live rasta chala raha hoon, baat chalegi " +
     "lekin jawab thora sust hoga.");
   geminiLiveFallbackToOldLive();
@@ -1794,20 +1941,20 @@ $("geminiLiveToggle").onclick = async () => {
     localStorage.setItem("aronic-gemini-live", "0");
     renderGeminiLiveToggle();
     stopGeminiLive();
-    addMsg("bot", "Gemini Live band kar diya. Ab Live puranay rastay " +
-      "(browser + Whisper) se chalega — private, lekin sust.");
+    addMsg("bot", "Live Awaz band kar diya. Ab Live puranay rastay " +
+      "se chalega — private, lekin sust.");
     if(liveMode) geminiLiveFallbackToOldLive();
   } else {
     localStorage.setItem("aronic-gemini-live", "1");
     renderGeminiLiveToggle();
     if(!hasGeminiKey()){
-      addMsg("bot", "Gemini Live ke liye pehle Gemini key lagao " +
-        "Malik — Settings mein Gemini keys wale khane mein. Key " +
+      addMsg("bot", "Live Awaz ke liye pehle key lagao " +
+        "Malik — Settings mein Keys wale khane mein. Key " +
         "lagte hi ye khud on ho jayega.");
       return;
     }
-    addMsg("bot", "Gemini Live on hai — mic ki awaz seedha Google " +
-      "ko jayegi, jawab Charon awaz mein foran ayega.");
+    addMsg("bot", "Live Awaz on hai — mic ki awaz seedha cloud " +
+      "ko jayegi, jawab foran ayega.");
     if(liveMode) startGeminiLive();
   }
 };
@@ -1830,17 +1977,17 @@ function memoryLine(){
 }
 function demoReply(text){
   const learned = learnFrom(text);
-  if(learned) return learned + " Ollama band hai, is liye main demo mode mein jawab de raha hoon.";
+  if(learned) return learned + " Local model band hai, is liye main demo mode mein jawab de raha hoon.";
   const t = text.toLowerCase();
   const name = memory.name ? ` ${memory.name}` : "";
   if(/salam|salaam|assalam|aoa|hello|hi\b|hey/.test(t))
-    return `Walaikum assalam${name}! Main ARONIC hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Ollama chala do to main asal local model se baat karunga.`;
+    return `Walaikum assalam${name}! Main ARONIC hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
   if(/kaun ho|kon ho|who are you|tumhara naam/.test(t))
-    return "Main ARONIC AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par Ollama se chalta hai, kisi monthly cloud ke baghair.";
+    return "Main ARONIC AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
   if(/kaisay ho|kaise ho|kya haal|kia haal|how are you/.test(t))
     return `Main bilkul theek hoon${name}, shukriya. Tum sunao, aaj kya karna hai?`;
   if(/kya kar sakte|kia kar sakte|kya kar sakta|tumhari khasiyat|features|what can you do/.test(t))
-    return "Main Roman Urdu mein baat kar sakta hoon, tumhein yaad rakh sakta hoon, awaz sun aur bol sakta hoon, aur Guardian tools se phishing link, password aur prompt injection check kar sakta hoon. Ollama chal raha ho to asal local model se jawab dunga.";
+    return "Main Roman Urdu mein baat kar sakta hoon, tumhein yaad rakh sakta hoon, awaz sun aur bol sakta hoon, aur Guardian tools se phishing link, password aur prompt injection check kar sakta hoon. Local model chal raha ho to asal jawab dunga.";
   if(/allah hafiz|khuda hafiz|bye|goodbye/.test(t))
     return `Allah Hafiz${name}. Apna khayal rakhna, main yahin hoon jab zaroorat ho.`;
   if(/waqt|time kya|kitne baje|aaj ki tareekh|date kya|what time|today.*date/.test(t)){
@@ -1854,9 +2001,9 @@ function demoReply(text){
   if(/phishing|link|password|security|hack/.test(t))
     return "Guardian mode hazir hai. Neeche Guardian tools mein link ya password check karo — sab kuch tumhare device par hota hai, kahin upload nahi hota.";
   if(/shukriya|thanks|thank/.test(t)) return `Khushi hui${name}. Aur kuch?`;
-  if(mode === "Mentor") return "Demo mode mein hoon, is liye chhota jawab dunga: pehle Ollama install karke model pull karo, phir main har sawal step by step samjhaunga.";
+  if(mode === "Mentor") return "Demo mode mein hoon, is liye chhota jawab dunga: pehle local model lagao, phir main har sawal step by step samjhaunga.";
   if(mode === "Guardian") return "Demo mode hai, lekin Guardian tools asal hain. Koi link mashkook lage to pehle yahan check karo, click baad mein.";
-  return `Samajh gaya${name}. Abhi Ollama nahi mil raha, is liye ye demo jawab hai. Ollama chalte hi main tumhare local model se asal baat karunga.`;
+  return `Samajh gaya${name}. Abhi local model nahi mil raha, is liye ye demo jawab hai. Wo chalte hi main asal baat karunga.`;
 }
 function extractSentences(buffer, flush=false){
   const out = [];
@@ -1903,7 +2050,7 @@ async function askOllamaStream(text, onToken){
         ? {num_predict:80, temperature:0.6, num_ctx:2048}
         : {num_predict:400, temperature:0.7, num_ctx:2048}})
   });
-  if(!res.ok || !res.body) throw new Error("Ollama HTTP " + res.status);
+  if(!res.ok || !res.body) throw new Error("Local HTTP " + res.status);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -1944,7 +2091,7 @@ async function askGeminiStream(text, onToken){
   const keyOrder = geminiKeyOrder();
   if(!keyOrder.length)
     throw new Error(hasGeminiKey()
-      ? "Gemini limit cooldown" : "Gemini key nahi lagi");
+      ? "Limit cooldown" : "Key nahi lagi");
   const fastRule = liveMode
     ? " LIVE MODE: jawab sirf 1-2 chhote jumlay, bilkul guftagu jaisa."
     : fastMode
@@ -1983,11 +2130,11 @@ async function askGeminiStream(text, onToken){
        })});
      if(res.status === 429){
        markGeminiCooldown(index, res); // is key ko thanda karo, agli key
-       lastError = new Error("Gemini HTTP 429");
+       lastError = new Error("Cloud HTTP 429");
        keyLimited = true;
        break;
      }
-     if(!res.ok || !res.body) throw new Error("Gemini HTTP " + res.status);
+     if(!res.ok || !res.body) throw new Error("Cloud HTTP " + res.status);
      const reader = res.body.getReader();
      const decoder = new TextDecoder();
      let buffer = "";
@@ -2021,7 +2168,7 @@ async function askGeminiStream(text, onToken){
        }
      }
      if(buffer.trim()) handleLine(buffer);
-     if(!full.trim()) throw new Error("Gemini khaali jawab");
+     if(!full.trim()) throw new Error("Cloud khaali jawab");
      rememberGeminiModel("aronic-gemini-brain-model", model);
      geminiReplyCacheSet(text, full.trim());
      setSpeed(firstTokenMs, performance.now() - started);
@@ -2035,7 +2182,7 @@ async function askGeminiStream(text, onToken){
    if(keyLimited) continue; // agli key try karo
    if(full) break;
   }
-  throw new Error((lastError ? lastError.message : "Gemini fail") +
+  throw new Error((lastError ? lastError.message : "Cloud fail") +
     " — try kiye models: " + triedModels.join(", "));
 }
 /* Dimagh chuno: Auto mein key ho to Gemini cloud (fori), warna local
@@ -2051,8 +2198,8 @@ async function askBrainStream(text, onToken){
     }catch(e){
       if(emitted) throw e; // aadha jawab bol chuka, dobara shuru nahi
       if(/429|limit|cooldown/i.test(e.message)) noteGeminiLimitOnce("dimagh");
-      else addMsg("bot","Gemini cloud nahi mila (" + e.message +
-        "), local Ollama se jawab de raha hoon.");
+      else addMsg("bot","Cloud nahi mila (" + e.message +
+        "), local se jawab de raha hoon.");
       renderBrain();
     }
   }
@@ -2078,6 +2225,18 @@ function isLiveStopPhrase(text){
 }
 async function sendChat(text){
   text = text.trim(); if(!text) return;
+  // Profile wala sawal khula ho to number/naam wala jawab pehle lo
+  if(pendingChoice && answerChoice(text)){
+    addMsg("user", text);
+    return;
+  }
+  if(/\b(profile|account)\s+(badlo|change karo|badal do)\b/i.test(text)){
+    addMsg("user", text);
+    localStorage.removeItem("aronic-chrome-profile");
+    localStorage.removeItem("aronic-chrome-profile-name");
+    await chooseChromeProfile(true);
+    return;
+  }
   // Gemini Live chal raha ho aur likhi baat hukm na ho to seedha
   // model ko bhejo — jawab Charon awaz mein ayega, transcript bhi
   if(geminiLiveActive && !parseDailyCommand(text) &&
@@ -2243,27 +2402,27 @@ async function refreshModels(){
     const models = (data.models || []).map(m => m.name).filter(Boolean);
     sel.innerHTML = "";
     if(!models.length){
-      sel.innerHTML = '<option value="">Ollama on hai, model pull karo</option>';
-      $("ollamaStatus").textContent = "Ollama online — no model pulled yet";
+      sel.innerHTML = '<option value="">Local on hai, model lagao</option>';
+      $("ollamaStatus").textContent = "Local online — model nahi laga";
     } else {
       for(const name of models){
         const o = document.createElement("option"); o.value=name;
         o.textContent = name + (FAST_MODELS.includes(name) ? " ⚡ fast" : "");
         sel.appendChild(o);
       }
-      $("ollamaStatus").textContent = `Ollama online — ${models.length} model${models.length>1?"s":""}`;
+      $("ollamaStatus").textContent = `Local online — ${models.length} model${models.length>1?"s":""}`;
       if(fastMode){
         const fast = FAST_MODELS.find(m => models.includes(m));
         if(fast) sel.value = fast;
         else $("ollamaStatus").textContent =
-          "Ollama online — tez jawab ke liye: ollama pull llama3.2:1b";
+          "Local online — tez model lagao";
       }
     }
     $("ollamaDot").classList.add("on");
     preloadOllama(); // model garam rakho, pehla jawab fori aye
   }catch{
-    sel.innerHTML = '<option value="">Demo mode (Ollama offline)</option>';
-    $("ollamaStatus").textContent = "Ollama offline — demo mode";
+    sel.innerHTML = '<option value="">Demo mode (local offline)</option>';
+    $("ollamaStatus").textContent = "Local offline — demo mode";
     $("ollamaDot").classList.remove("on");
   }
 }
@@ -2479,7 +2638,7 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
   const keyOrder = geminiKeyOrder();
   if(!keyOrder.length)
     throw new Error(hasGeminiKey()
-      ? "Gemini TTS limit cooldown" : "Gemini key nahi lagi");
+      ? "Awaz limit cooldown" : "Key nahi lagi");
   const triedModels = [];
   let lastError = null;
   for(const {key, index} of keyOrder){
@@ -2502,14 +2661,14 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
          }})});
      if(res.status === 429){
        markGeminiCooldown(index, res);
-       lastError = new Error("Gemini TTS 429");
+       lastError = new Error("Cloud awaz 429");
        keyLimited = true;
        break; // agli key, is key ke doosray model par quota zaya nahi
      }
-     if(!res.ok) throw new Error("Gemini TTS " + res.status);
+     if(!res.ok) throw new Error("Cloud awaz " + res.status);
      const data = await res.json();
      const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
-     if(!part) throw new Error("Gemini audio nahi aya");
+     if(!part) throw new Error("Awaz nahi ayi");
      const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
      rememberGeminiModel("aronic-gemini-tts-model", model);
      return pcmToWavBlob(part.inlineData.data, rate);
@@ -2517,7 +2676,7 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
    }
    if(keyLimited) continue;
   }
-  throw new Error((lastError ? lastError.message : "Gemini TTS fail") +
+  throw new Error((lastError ? lastError.message : "Cloud awaz fail") +
     " — try kiye models: " + triedModels.join(", "));
 }
 function playAudioBlob(blob, seq){
@@ -2578,7 +2737,7 @@ async function speakOne(clean, opts = {}){
         if(seq !== speakSeq) return;
         if(/429|limit|cooldown/i.test(e.message))
           noteGeminiLimitOnce("awaz"); // short note, sirf ek dafa
-        else addMsg("bot","Gemini awaz nahi mili (" + e.message +
+        else addMsg("bot","Cloud awaz nahi mili (" + e.message +
           "), Asad awaz se bol raha hoon.");
       }
       const asadCached = ttsCacheGet("ur-PK-AsadNeural", clean);
@@ -2607,8 +2766,8 @@ $("voicePicker").onchange = () => {
   localStorage.setItem("aronic-voice", $("voicePicker").value);
   if($("voicePicker").value.startsWith("gemini-") &&
      !hasGeminiKey()){
-    addMsg("bot","Gemini awaz ke liye pehle Gemini API key lagao. " +
-      "aistudio.google.com/apikey se muft key banao, upar wale khane mein lagao aur Save dabao. " +
+    addMsg("bot","Cloud awaz ke liye pehle key lagao. " +
+      "Key banao button se muft key banao, upar wale khane mein lagao aur Save dabao. " +
       "Tab tak Asad awaz chalegi.");
     return;
   }
@@ -2645,13 +2804,13 @@ $("brainPicker").onchange = () => {
   localStorage.setItem("aronic-brain", brainChoice);
   renderBrain();
   addMsg("bot", effectiveBrain() === "gemini"
-    ? "Dimagh Gemini Flash cloud par hai — jawab fori ayega, Stonic ki tarah. Internet lazmi hai."
-    : "Dimagh local Ollama par hai — offline chalega, data tumhare PC par rahega.");
+    ? "Dimagh cloud par hai — jawab fori ayega. Internet lazmi hai."
+    : "Dimagh local par hai — offline chalega, data tumhare PC par rahega.");
 };
 $("whisperModel").value = localStorage.getItem("aronic-whisper-model") || "base";
 $("whisperModel").onchange = () => {
   localStorage.setItem("aronic-whisper-model", $("whisperModel").value);
-  addMsg("bot","Sunna ab Whisper " + $("whisperModel").value +
+  addMsg("bot","Sunna ab " + $("whisperModel").value +
     " model se hoga. Pehli dafa ye model download ho sakta hai.");
 };
 renderBrain();
@@ -2666,11 +2825,11 @@ $("saveGeminiKey").onclick = () => {
   renderGeminiLiveToggle();
   if(liveMode && geminiLiveWanted() && !geminiLiveActive)
     startGeminiLive();
-  addMsg("bot","Gemini key save ho gayi (" + geminiKeys().length +
+  addMsg("bot","Key save ho gayi (" + geminiKeys().length +
     "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
-      ? "Dimagh abhi local par hai; fori jawab ke liye Brain mein Auto ya Gemini Flash chuno."
-      : "Dimagh ab Gemini Flash cloud par hai — jawab fori ayega. Awaz ke liye Gemini Charon bhi chun sakte ho."));
+      ? "Dimagh abhi local par hai; fori jawab ke liye Dimagh mein Auto ya Cloud chuno."
+      : "Dimagh ab cloud par hai — jawab fori ayega."));
 };
 $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key");
@@ -2680,7 +2839,7 @@ $("clearGeminiKey").onclick = () => {
   stopGeminiLive(true);
   renderBrain();
   renderGeminiLiveToggle();
-  addMsg("bot","Gemini key hata di. Dimagh local Ollama par, awaz Asad chalegi.");
+  addMsg("bot","Key hata di. Dimagh local par, awaz Asad chalegi.");
 };
 $("speakToggle").onclick = () => {
   speakReplies = !speakReplies;
@@ -2871,7 +3030,7 @@ async function startRoomWhisperChunks(){
       setTimeout(startRoomWhisperChunks, 250);
   };
   rec.start();
-  setRoomStatus("Whisper se sun raha hoon… “Aronic” bolo.");
+  setRoomStatus("Sun raha hoon… “Aronic” bolo.");
   setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
 }
 function startRoomListening(){
@@ -3001,8 +3160,8 @@ async function setLiveMode(on){
   if(on){
     if(geminiLiveWanted()){
       // Asal speech-to-speech: naam pukarna bhi zaroori nahi
-      addMsg("bot", "Gemini Live on hai Malik — bas bolo, jawab " +
-        "Charon awaz mein foran ayega. Beech mein tokna ho to bolna " +
+      addMsg("bot", "Live on hai Malik — bas bolo, jawab " +
+        "foran ayega. Beech mein tokna ho to bolna " +
         "shuru kar dena, main chup karke sununga.");
       startGeminiLive();
       return;
@@ -3010,7 +3169,7 @@ async function setLiveMode(on){
     if(!roomMode) await setRoomMode(true);
     setRoomStatus("Live ON — bas “Aronic” bolo, phir baat chalti rahegi.", true);
     addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
-      (hasGeminiKey() ? "" : " Gemini key laga do to jawab aur bhi fori ho jayega (Gemini Live)."));
+      (hasGeminiKey() ? "" : " Key laga do to jawab aur bhi fori ho jayega."));
   } else {
     stopGeminiLive(true);
     liveConversation = false;
@@ -3415,7 +3574,7 @@ async function startWhisperRace(race, win, finishAttempt){
     }
     if(rec.rawSize < 1200 || !rec.heardSpeech) return;
     if(!race.srFinished)
-      setCoreState("thinking", "Whisper sun raha hai…");
+      setCoreState("thinking", "Sun raha hai…");
     const text = await transcribeRecording(rec.blob);
     if(race.done) return;
     if(text){
@@ -3427,9 +3586,8 @@ async function startWhisperRace(race, win, finishAttempt){
     if(e.message === "pin") race.fatal = "pin";
     if(e.message === "whisper-missing" && !whisperMissingNoteShown){
       whisperMissingNoteShown = true;
-      addMsg("bot", "Whisper install nahi hai, browser wali Urdu pehchan " +
-        "se sun raha hoon. Behtar sunne ke liye PC par: " +
-        "pip install faster-whisper");
+      addMsg("bot", "Behtar sunne wala hissa install nahi hai, " +
+        "browser wali Urdu pehchan se sun raha hoon.");
     }
     // doosra masla: browser pehchan abhi race mein hai
   }finally{
@@ -3603,24 +3761,20 @@ async function searchMyFiles(query){
       return;
     }
     narrateStep(data.files.length + " file mil gayi hain.");
-    const div = addMsg("bot", data.files.length +
-      " file mili hain. Jo kholni hai us par click karo:");
-    const row = document.createElement("div"); row.className = "confirm-row";
-    for(const f of data.files.slice(0, 8)){
-      const b = document.createElement("button");
-      b.className = "btn"; b.type = "button";
-      b.textContent = f.name + " (" + f.folder + ")";
-      b.onclick = async () => {
-        const r = await fetch("/api/files/open", {method:"POST",
-          headers: apiHeaders({"Content-Type":"application/json"}),
-          body: JSON.stringify({path: f.path})});
-        const d = await r.json().catch(() => ({}));
-        addMsg("bot", d.message || d.error || "File khul gayi.");
-      };
-      row.appendChild(b);
-    }
-    div.appendChild(row);
-    enqueueSpeech(data.files.length + " file mili hain, list screen par hai.");
+    const files = data.files.slice(0, 8);
+    const pick = await askChoice(
+      "Malik, " + files.length + " file mili hain. Konsi kholun?",
+      files.map((f, i) => ({id:i, label:f.name + " (" + f.folder + ")"})),
+      "aronic-file-" + query.toLowerCase());
+    if(!pick) return;
+    const f = files[Number(pick.id)];
+    narrateStep(f.name + " saamne khol raha hon, dekho.");
+    const r = await fetch("/api/files/open", {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({path: f.path})});
+    const d = await r.json().catch(() => ({}));
+    addMsg("bot", d.message || d.error || "File khul gayi.");
+    if(d.message) enqueueSpeech(d.message);
   }catch(e){
     speakAndShow("File search ke liye ARONIC server chahiye: " + e.message);
   }
@@ -3760,6 +3914,17 @@ function parseDailyCommand(raw){
   }
   return null;
 }
+document.querySelectorAll("[data-quick]").forEach(b => {
+  b.onclick = () => {
+    const kind = b.dataset.quick;
+    acknowledgeCommand();
+    executePcAction(kind === "video"
+      ? {action:"youtube_home", params:{}, label:"Video kholna"}
+      : kind === "mail"
+      ? {action:"open_mail", params:{}, label:"Mail kholna"}
+      : {action:"browser_home", params:{}, label:"Search kholna"});
+  };
+});
 $("briefingBtn").onclick = morningBriefing;
 $("newsBtn").onclick = readNews;
 $("screenBtn").onclick = screenAwareness;
@@ -3900,7 +4065,7 @@ const _greeting = (memory.name
   : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
   + (_todayReminders ? ` Aaj ke ${_todayReminders} reminder bhi hain.` : "")
   + (liveMode && geminiLiveWanted()
-      ? " Gemini Live on hai, bas bolo aur baat shuru."
+      ? " Live on hai, bas bolo aur baat shuru."
       : liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
      " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
 addMsg("bot", _greeting);
