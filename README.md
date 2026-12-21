@@ -631,15 +631,22 @@ Registry jaisay khatarnak system tools block hain. Browser profiles ke
 sirf naam parhe jate hain, password kabhi nahi. Message default mein
 **kabhi khud send nahi hota** — type karke ruk jata hai.
 
-**Dekh kar click:** WhatsApp mein ab pehle Windows UI Automation
-(`uiautomation` / `pywinauto`, BUILD-APP.bat khud laga deta hai — na
-lage to build nahi rukta) se asal hisse naam/type se pehchane jate
-hain: search khana, chat list mein exact naam wali chat (Ali ke liye
-Alina nahi khulegi), message khana, Send aur voice/video call button.
-Click hamesha usi hisse ke exact center par hota hai aur mouse saamne
-chalta dikhta hai. Ye na mile to screenshot OCR (pytesseract, warna
-easyocr — dono optional), phir icon ki tasveer se template matching,
-aur aakhir mein purana coordinate wala rasta chalta hai.
+**ARONIC Eyes — dekh kar click:** ab ye sirf WhatsApp tak nahi, har
+app aur site par hai. Pehle Windows UI Automation (`uiautomation` /
+`pywinauto`, BUILD-APP.bat khud laga deta hai — na lage to build nahi
+rukta) se asal hisse naam/type se pehchane jate hain: WhatsApp ka
+search khana, exact naam wali chat (Ali ke liye Alina nahi khulegi),
+message khana, Send aur call button; browser mein YouTube/Facebook/
+Instagram/Google/Mail/X/GitHub ka search khana aur query wala natija;
+kisi bhi app ka search/likhne wala hisa; aur Windows Settings ka
+search khana aur topic wali setting. Click hamesha usi hisse ke exact
+center par hota hai, mouse saamne chalta dikhta hai aur ARONIC bolta
+hai "Dekh kar click kar raha hon". UIA na mile to screenshot OCR
+(pytesseract, warna easyocr — dono optional) se likha hua lafz, phir
+icon ki tasveer se template matching, aur aakhir mein purana
+coordinate wala rasta chalta hai. Click ke baad screen dobara parh kar
+verify bhi hota hai; verify saaf fail ho to doosra candidate try hota
+hai.
 
 **Pakka tareeqa:** app khulne ke baad ARONIC pehle us ki window ko
 saamne la kar bari (maximize) karta hai — pehle yehi masla tha ke app
@@ -873,7 +880,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **174 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **180 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -885,7 +892,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 174 tests
+├── test_aronic.py          # 180 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

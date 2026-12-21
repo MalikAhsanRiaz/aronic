@@ -1133,6 +1133,7 @@ def _uia_click(window, gui, kind, steps, label, contact="",
                 pass
             break
     cx, cy = (er[0] + er[2]) // 2, (er[1] + er[3]) // 2
+    _log_step(steps, "Dekh kar click kar raha hon: %s." % label)
     _click_visible(gui, cx, cy)
     _log_step(steps, "Dekh kar %s par click kar diya." % label)
     return True
@@ -1144,6 +1145,12 @@ def _ocr_data(gui):
     Dono optional hain. easyocr bhari hai, is liye sirf tab jab
     pytesseract na mile; model pehli dafa download ho sakta hai.
     """
+    injected = getattr(gui, "ocr_data", None)
+    if injected is not None:
+        try:
+            return injected() if callable(injected) else injected
+        except Exception:
+            return None
     try:
         import pytesseract
         return pytesseract.image_to_data(
@@ -1255,8 +1262,24 @@ def _screenshot_on_failure(gui, steps):
 
 
 def _ocr_screen_text(gui):
-    """Screen par likha parhne ki koshish (optional) — sirf log ke liye,
-    is par kaam kabhi rukta nahi."""
+    """Screen par likha parhne ki koshish (optional).
+
+    Eyes verify bhi yehi istemal karta hai; OCR na ho to khaali
+    jawab ata hai aur kaam rukta nahi.
+    """
+    injected = getattr(gui, "ocr_text", None)
+    if injected is not None:
+        try:
+            if isinstance(injected, list):
+                return str(injected.pop(0)) if injected else ""
+            return str(injected() if callable(injected)
+                       else injected or "")
+        except Exception:
+            return ""
+    data = _ocr_data(gui) if getattr(gui, "ocr_data", None) \
+        is not None else None
+    if data:
+        return " ".join(str(w) for w in data.get("text", []))[:500]
     try:
         import pytesseract  # optional
         shot = gui.screenshot()
@@ -1299,6 +1322,418 @@ def _ocr_exact_chat_click(gui, contact, rect, sidebar):
             _click_visible(gui, x + w // 2, y + h // 2)
             return True
     return False
+
+
+# -------------------------------------- ARONIC Eyes (har jagah dekh kar)
+# WhatsApp wala dekh-kar-click ab aam hai: koi bhi app ya site ho,
+# pehle UIA tree mein naam/type se asal hisa, phir screenshot OCR se
+# likha hua lafz, phir icon ki tasveer (template), aur click hamesha
+# exact center par. Click ke baad screen dobara parh kar verify hota
+# hai; verify saaf fail ho to doosra candidate try hota hai. Kuch na
+# mile to False — purana coordinate rasta caller ke paas rehta hai.
+_EYES_SYNONYMS = {
+    "search": ("search", "find", "search youtube", "search facebook",
+               "search instagram", "search mail", "search settings",
+               "find a setting", "تلاش", "تلاش کریں"),
+    "message": ("type a message", "message", "write a message",
+                "پیغام لکھیں"),
+    "send": ("send", "بھیجیں"),
+    "play": ("play", "play video", "چلائیں"),
+    "pause": ("pause", "روکیں"),
+    "login": ("log in", "login", "sign in", "لاگ ان"),
+    "home": ("home", "ہوم"),
+    "profile": ("profile", "your profile", "account"),
+    "settings": ("settings", "setting", "ترتیبات"),
+    "wifi": ("wi-fi", "wifi", "wi fi", "wireless"),
+    "bluetooth": ("bluetooth",),
+    "next": ("next", "continue", "اگلا"),
+    "back": ("back", "previous", "واپس"),
+    "close": ("close", "dismiss", "بند کریں"),
+    "menu": ("menu", "more options", "more"),
+    "notifications": ("notifications", "notification"),
+    "friends": ("friends", "friend requests"),
+    "watch": ("watch", "videos"),
+    "reels": ("reels",),
+    "subscribe": ("subscribe",),
+    "like": ("like", "پسند"),
+    "comment": ("comment", "write a comment", "تبصرہ"),
+    "share": ("share", "شیئر"),
+    "download": ("download", "save"),
+    "open": ("open", "کھولیں"),
+    "new": ("new", "create", "create post", "what's on your mind",
+            "whats on your mind"),
+    "text": ("text editor", "document", "edit", "write here",
+             "type here"),
+}
+_EYES_CLICKABLE = ("button", "edit", "link", "listitem", "dataitem",
+                   "treeitem", "tabitem", "menuitem", "checkbox",
+                   "radiobutton", "combobox", "document", "text",
+                   "image", "hyperlink")
+
+
+def _eyes_descriptions(description):
+    """Ek description ya list ko naam ke variants mein badlo."""
+    if isinstance(description, (list, tuple)):
+        raw = [str(x) for x in description if str(x).strip()]
+    else:
+        raw = [str(description or "")]
+    out = []
+    for item in raw:
+        key = _norm_uia_text(item)
+        variants = [item] + list(_EYES_SYNONYMS.get(key, ()))
+        for variant in variants:
+            if _norm_uia_text(variant) not in \
+                    [_norm_uia_text(x) for x in out]:
+                out.append(variant)
+    return out
+
+
+def _eyes_text_score(text, descriptions):
+    """Naam kitna pakka match hai; -1 = bilkul nahi.
+
+    Exact sab se upar, phir pura jumla andar, phir alfaaz ka
+    overlap — lekin ek lafz walay naam par sirf exact/word-boundary
+    match, taake "Ali" ke liye "Alina" aur "play" ke liye "display"
+    kabhi click na ho.
+    """
+    name = _norm_uia_text(text)
+    if not name:
+        return -1
+    best = -1
+    for wanted_raw in descriptions:
+        wanted = _norm_uia_text(wanted_raw)
+        if not wanted:
+            continue
+        if name == wanted:
+            best = max(best, 100)
+        elif re.match(re.escape(wanted) + r"\s*[,|:\-–—]", name):
+            best = max(best, 92)
+        elif len(wanted.split()) > 1 and wanted in name:
+            best = max(best, 84)
+        elif re.search(r"(?<![a-z0-9])" + re.escape(wanted) +
+                       r"(?![a-z0-9])", name):
+            best = max(best, 78)
+        else:
+            want_tokens = set(re.findall(r"[a-z0-9]+", wanted))
+            name_tokens = set(re.findall(r"[a-z0-9]+", name))
+            if len(want_tokens) >= 2 and name_tokens:
+                overlap = len(want_tokens & name_tokens) / \
+                    len(want_tokens)
+                if overlap >= 0.6:
+                    best = max(best, int(45 + overlap * 35))
+    return best
+
+
+def _eyes_inside(er, rect):
+    if er is None:
+        return False
+    if not rect:
+        return True
+    return (rect[0] - 4 <= er[0] and er[2] <= rect[2] + 4
+            and rect[1] - 4 <= er[1] and er[3] <= rect[3] + 4)
+
+
+def _eyes_uia_candidates(window, gui, descriptions, rect=None):
+    root = _uia_root(window, gui)
+    if root is None:
+        return []
+    out = []
+    for element in _uia_walk(root):
+        info = _uia_info(element)
+        er = info["rect"]
+        if not _eyes_inside(er, rect):
+            continue
+        enabled = _uia_attr(element, "IsEnabled", "is_enabled",
+                            "enabled")
+        if enabled is False:
+            continue
+        ctype = info["type"]
+        if rect and ctype in ("window", "pane", "group", ""):
+            # Poori window jitna bara hisa button nahi hota
+            if er[2] - er[0] > (rect[2] - rect[0]) * 0.92 and \
+                    er[3] - er[1] > (rect[3] - rect[1]) * 0.6:
+                continue
+        value = str(_uia_attr(element, "Value", "value",
+                              "HelpText", "help_text") or "")
+        score = max(_eyes_text_score(info["name"], descriptions),
+                    _eyes_text_score(info["automation_id"],
+                                     descriptions),
+                    _eyes_text_score(value, descriptions))
+        if score < 55:
+            continue
+        if ctype in _EYES_CLICKABLE:
+            score += 12
+        elif ctype in ("window", "pane", "group"):
+            score -= 20
+        # Chhota, saaf hisa baray container se behtar hai
+        if rect and er[2] - er[0] > (rect[2] - rect[0]) * 0.8:
+            score -= 10
+        out.append({"source": "uia", "name": info["name"],
+                    "type": ctype, "rect": er, "element": element,
+                    "score": score,
+                    "center": ((er[0] + er[2]) // 2,
+                               (er[1] + er[3]) // 2)})
+    return out
+
+
+def _eyes_ocr_candidates(gui, descriptions, rect=None):
+    data = _ocr_data(gui)
+    if not data or not data.get("text"):
+        return []
+    lines = {}
+    for i, word in enumerate(data.get("text", [])):
+        if not str(word).strip():
+            continue
+        try:
+            key = (data["block_num"][i], data["par_num"][i],
+                   data["line_num"][i])
+        except Exception:
+            key = (1, 1, i + 1)
+        lines.setdefault(key, []).append(i)
+    out = []
+    groups = list(lines.values())
+    # Ek lafz wala button line ke andar bhi ho sakta hai
+    groups += [[i] for i, w in enumerate(data.get("text", []))
+               if str(w).strip()]
+    seen = set()
+    for idxs in groups:
+        try:
+            text = " ".join(str(data["text"][i]) for i in idxs)
+            x = min(int(data["left"][i]) for i in idxs)
+            y = min(int(data["top"][i]) for i in idxs)
+            r = max(int(data["left"][i]) + int(data["width"][i])
+                    for i in idxs)
+            b = max(int(data["top"][i]) + int(data["height"][i])
+                    for i in idxs)
+        except Exception:
+            continue
+        er = (x, y, r, b)
+        if er in seen or not _eyes_inside(er, rect):
+            continue
+        seen.add(er)
+        score = _eyes_text_score(text, descriptions)
+        if score < 55:
+            continue
+        out.append({"source": "ocr", "name": text, "type": "text",
+                    "rect": er, "element": None,
+                    "score": score - 4,  # UIA zyada pakka hota hai
+                    "center": ((x + r) // 2, (y + b) // 2)})
+    return out
+
+
+def _template_find(gui, image_path, rect=None):
+    """Icon tasveer ka exact center dhoondo (click kiye baghair)."""
+    if not image_path or not os.path.isfile(image_path):
+        # Test wala nakli gui tasveer ka naam de sakta hai
+        if not hasattr(gui, "locateCenterOnScreen"):
+            return None
+    try:
+        import cv2
+        import numpy as np
+        shot = gui.screenshot()
+        screen = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
+        template = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+        if template is not None and screen.size:
+            ox = oy = 0
+            region = screen
+            if rect:
+                ox, oy = max(0, rect[0]), max(0, rect[1])
+                region = screen[oy:rect[3], ox:rect[2]]
+            best = (0.0, None, None)
+            for scale in (0.75, 0.9, 1.0, 1.15, 1.3):
+                resized = cv2.resize(
+                    template, None, fx=scale, fy=scale,
+                    interpolation=cv2.INTER_AREA)
+                if resized.shape[0] > region.shape[0] or \
+                        resized.shape[1] > region.shape[1]:
+                    continue
+                result = cv2.matchTemplate(region, resized,
+                                           cv2.TM_CCOEFF_NORMED)
+                _min, peak, _minloc, loc = cv2.minMaxLoc(result)
+                if peak > best[0]:
+                    best = (peak, loc, resized.shape)
+            if best[0] >= 0.82 and best[1] is not None:
+                cx = ox + best[1][0] + best[2][1] // 2
+                cy = oy + best[1][1] + best[2][0] // 2
+                w, h = best[2][1], best[2][0]
+                return {"source": "template", "name": image_path,
+                        "type": "image",
+                        "rect": (cx - w // 2, cy - h // 2,
+                                 cx + w // 2, cy + h // 2),
+                        "element": None, "score": 94,
+                        "center": (cx, cy)}
+    except Exception as exc:
+        _visual_log("Eyes template nahi chala: %s" % exc)
+    if hasattr(gui, "locateCenterOnScreen"):
+        try:
+            region = None
+            if rect:
+                region = (rect[0], rect[1], rect[2] - rect[0],
+                          rect[3] - rect[1])
+            try:
+                pos = gui.locateCenterOnScreen(
+                    image_path, confidence=0.8, region=region)
+            except Exception:
+                pos = gui.locateCenterOnScreen(image_path)
+        except Exception:
+            pos = None
+        if pos:
+            cx, cy = int(pos[0]), int(pos[1])
+            return {"source": "template", "name": image_path,
+                    "type": "image",
+                    "rect": (cx - 20, cy - 20, cx + 20, cy + 20),
+                    "element": None, "score": 90,
+                    "center": (cx, cy)}
+    return None
+
+
+def _eyes_template_candidates(gui, descriptions, rect=None,
+                              template=None):
+    paths = []
+    if template:
+        paths.append(template)
+    for desc in descriptions:
+        slug = re.sub(r"[^a-z0-9]+", "-",
+                      _norm_uia_text(desc)).strip("-")
+        if slug:
+            paths.append(os.path.join(HERE, "docs", "icons",
+                                      slug + ".png"))
+            paths.append(os.path.join(HERE, "docs", slug + ".png"))
+    out, seen = [], set()
+    for path in paths:
+        if path in seen:
+            continue
+        seen.add(path)
+        found = _template_find(gui, path, rect=rect)
+        if found:
+            out.append(found)
+    return out
+
+
+def _eyes_candidates(window, gui, description, rect=None,
+                     template=None):
+    """Saaray pakkay candidate, behtreen pehle (UIA > OCR > tasveer)."""
+    descriptions = _eyes_descriptions(description)
+    found = []
+    found += _eyes_uia_candidates(window, gui, descriptions, rect)
+    found += _eyes_ocr_candidates(gui, descriptions, rect)
+    found += _eyes_template_candidates(gui, descriptions, rect,
+                                       template)
+    found.sort(key=lambda c: -c["score"])
+    # Ek hi jagah do raston se aye to ek hi rakho
+    out, centers = [], []
+    for cand in found:
+        cx, cy = cand["center"]
+        if any(abs(cx - x) <= 12 and abs(cy - y) <= 12
+               for x, y in centers):
+            continue
+        centers.append((cx, cy))
+        out.append(cand)
+    for cand in out[:3]:
+        _visual_log("Eyes candidate: %s name=%r rect=%s score=%s"
+                    % (cand["source"], cand["name"], cand["rect"],
+                       cand["score"]))
+    return out
+
+
+def _eyes_find(window, gui, description, rect=None, template=None):
+    candidates = _eyes_candidates(window, gui, description, rect,
+                                  template)
+    return candidates[0] if candidates else None
+
+
+def _eyes_verify(gui, verify_text="", before=""):
+    """Click ke baad screen parh kar check: True/False/None.
+
+    None = pata nahi chal saka (OCR nahi hai) — is par dobara
+    click nahi hota, warna sahi click bhi ulta par sakta hai.
+    False sirf tab jab screen parha gaya aur matlooba lafz nahi mila.
+    """
+    checker = getattr(gui, "eyes_verify", None)
+    if callable(checker):
+        try:
+            result = checker(verify_text)
+            return None if result is None else bool(result)
+        except Exception:
+            return None
+    if not verify_text:
+        return None
+    after = _ocr_screen_text(gui)
+    if not after.strip():
+        return None
+    return _norm_uia_text(verify_text) in _norm_uia_text(after)
+
+
+def _eyes_click(window, gui, description, steps, label=None,
+                rect=None, verify_text="", sleeper=None,
+                template=None, retries=2):
+    """ARONIC Eyes: dekh kar exact jagah click, verify, retry.
+
+    True = click ho gaya. Kuch pakka na mile to False aur caller
+    purana coordinate rasta chala sakta hai.
+    """
+    import time
+    sleeper = sleeper or time.sleep
+    label = label or (description if isinstance(description, str)
+                      else description[0])
+    candidates = _eyes_candidates(window, gui, description, rect,
+                                  template)
+    if not candidates:
+        _visual_log("Eyes ko %r nahi mila." % (label,))
+        return False
+    _log_step(steps, "Dekh kar click kar raha hon: %s." % label)
+    before = _ocr_screen_text(gui) if verify_text else ""
+    for attempt, cand in enumerate(candidates[:max(1, retries + 1)]):
+        element = cand.get("element")
+        if element is not None:
+            for method in ("SetFocus", "set_focus"):
+                fn = getattr(element, method, None)
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+                    break
+        cx, cy = cand["center"]
+        _click_visible(gui, cx, cy)
+        sleeper(0.45)
+        verdict = _eyes_verify(gui, verify_text, before)
+        if verdict is False and attempt < len(candidates) - 1 \
+                and attempt < retries:
+            _log_step(steps, "Dekh kar check kiya, %s wahan nahi "
+                             "khula — doosri jagah try kar raha hon."
+                      % label)
+            continue
+        if verdict is True:
+            _log_step(steps, "Dekh kar %s par exact jagah click kar "
+                             "diya, screen par confirm bhi ho gaya."
+                      % label)
+        else:
+            _log_step(steps, "Dekh kar %s par exact jagah click kar "
+                             "diya." % label)
+        return True
+    return False
+
+
+def _eyes_focus_and_type(window, gui, description, text, sleeper,
+                         steps, label="search", rect=None):
+    """Eyes se khana dhoond kar click + type + parh kar verify."""
+    if not _eyes_click(window, gui, description, steps,
+                       label=label + " walay khanay", rect=rect,
+                       sleeper=sleeper):
+        return False
+    sleeper(0.2)
+    try:
+        gui.hotkey("ctrl", "a")
+        sleeper(0.06)
+        gui.press("backspace")
+        sleeper(0.08)
+        _type_and_verify(gui, text, sleeper, steps,
+                         what=label + " search")
+        return True
+    except VisualActionError:
+        _visual_log("Eyes %s khana focus verify nahi hua." % label)
+        return False
 
 
 # ------------------------------------------------- window saamne lana
@@ -2327,19 +2762,34 @@ def _visual_generic_app(app_name, search="", text="", gui=None,
         left, top, right, bottom = rect
         width, height = right - left, bottom - top
         if search:
-            positions = [(left + int(width * 0.5), top + 80),
-                         (left + 220, top + 90),
-                         (left + int(width * 0.85), top + 80)]
-            _focus_search_and_type(
-                gui, search, sleeper, steps, positions,
-                shortcuts=[("ctrl", "f"), ("ctrl", "k"), ("ctrl", "e")],
-                what="search")
+            # ARONIC Eyes pehle: search khana dekh kar exact click
+            if not _eyes_focus_and_type(
+                    window, gui,
+                    ["search", "find", "search %s" % app["name"]],
+                    search, sleeper, steps, label="search",
+                    rect=rect):
+                positions = [(left + int(width * 0.5), top + 80),
+                             (left + 220, top + 90),
+                             (left + int(width * 0.85), top + 80)]
+                _focus_search_and_type(
+                    gui, search, sleeper, steps, positions,
+                    shortcuts=[("ctrl", "f"), ("ctrl", "k"),
+                               ("ctrl", "e")],
+                    what="search")
             sleeper(0.6)
             gui.press("enter")
             sleeper(1.0)
             _log_step(steps, "“%s” search kar diya hai." % search)
         if text:
-            _click_visible(gui, left + width // 2, top + height // 2)
+            # Likhne wala hisa bhi dekh kar; na mile to beech wala
+            # purana rasta
+            if not _eyes_click(window, gui,
+                               ["text", "document", "edit",
+                                app["name"]],
+                               steps, label="likhne walay hisse",
+                               rect=rect, sleeper=sleeper):
+                _click_visible(gui, left + width // 2,
+                               top + height // 2)
             sleeper(0.5)
             existing = _field_text(gui, sleeper) or ""
             prefix = (existing + " ") if existing.strip() and \
@@ -2515,6 +2965,22 @@ VISUAL_SITES = {
 }
 
 
+# Har site ke search khanay ke asal naam — Eyes inhein UIA/OCR mein
+# dhoondta hai, coordinate andaza sirf fallback hai
+_EYES_SITE_SEARCH = {
+    "youtube": ["search youtube", "search"],
+    "facebook": ["search facebook", "search"],
+    "instagram": ["search instagram", "search"],
+    "google": ["search google", "search"],
+    "gmail": ["search mail", "search"],
+    "x": ["search", "search x"],
+    "github": ["search or jump to", "search github", "search"],
+}
+for _site_name, _eyes_names in _EYES_SITE_SEARCH.items():
+    if _site_name in VISUAL_SITES:
+        VISUAL_SITES[_site_name]["eyes_search"] = _eyes_names
+
+
 def _visual_browser(gui, sleeper, runner=None, opener=None,
                     profile=None, profiles=None, steps=None, url=None,
                     require_window=True):
@@ -2596,12 +3062,18 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
     rect = _window_rect(window) or (0, 0) + gui.size()
     left, top, right, bottom = rect
     width, height = right - left, bottom - top
-    positions = []
-    for x, y in info["search_pos"]:
-        positions.append((left + int(width * x) if x < 2 else left + int(x),
-                          top + int(height * y) if y < 2 else top + int(y)))
-    _focus_search_and_type(gui, query, sleeper, steps, positions,
-                           shortcuts=info["search_keys"], what="search")
+    # ARONIC Eyes pehle: site ka asal search khana dekh kar click
+    if not _eyes_focus_and_type(
+            window, gui, info.get("eyes_search", ["search"]),
+            query, sleeper, steps, label="search", rect=rect):
+        positions = []
+        for x, y in info["search_pos"]:
+            positions.append(
+                (left + int(width * x) if x < 2 else left + int(x),
+                 top + int(height * y) if y < 2 else top + int(y)))
+        _focus_search_and_type(gui, query, sleeper, steps, positions,
+                               shortcuts=info["search_keys"],
+                               what="search")
     sleeper(0.25)
     gui.press("enter")
     sleeper(0.5 if choice_id else 1.0)
@@ -2617,10 +3089,19 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
     elif click_result:
         results = info["result_pos"]
         idx = max(0, min(int(choice_index or 0), len(results) - 1))
-        x, y = results[idx]
-        _click_visible(gui, left + width * x, top + height * y)
-        sleeper(0.4)
-        _log_step(steps, "Pehla natija khol diya hai, saamne dekho.")
+        # Pehla natija Eyes se: query wala title/naam dekh kar exact
+        # click; doosri pasand ho to purana coordinate rasta
+        if idx == 0 and _eyes_click(
+                window, gui, query, steps,
+                label="“%s” walay natijay" % query, rect=rect,
+                sleeper=sleeper):
+            _log_step(steps, "Natija khol diya hai, saamne dekho.")
+        else:
+            x, y = results[idx]
+            _click_visible(gui, left + width * x, top + height * y)
+            sleeper(0.4)
+            _log_step(steps, "Pehla natija khol diya hai, "
+                             "saamne dekho.")
     return steps
 
 
@@ -2649,13 +3130,23 @@ def _visual_settings(topic, gui, sleeper, opener=None):
         rect = _window_rect(window) or (0, 0) + gui.size()
         left, top = rect[0], rect[1]
         width = rect[2] - rect[0]
-        _focus_search_and_type(
-            gui, topic, sleeper, steps,
-            [(left + 220, top + 90), (left + int(width * 0.2), top + 90)],
-            shortcuts=[("ctrl", "f")], what="settings search")
+        if not _eyes_focus_and_type(
+                window, gui,
+                ["find a setting", "search settings", "search"],
+                topic, sleeper, steps, label="settings search",
+                rect=rect):
+            _focus_search_and_type(
+                gui, topic, sleeper, steps,
+                [(left + 220, top + 90),
+                 (left + int(width * 0.2), top + 90)],
+                shortcuts=[("ctrl", "f")], what="settings search")
         sleeper(0.8)
         gui.press("enter")
         sleeper(1.0)
+        # Natijon mein topic dekh kar exact click, verify ke saath
+        _eyes_click(window, gui, topic, steps,
+                    label="“%s” wali setting" % topic, rect=rect,
+                    verify_text=topic, sleeper=sleeper)
         _log_step(steps, "Settings mein “%s” search kar diya hai." % topic)
     else:
         _log_step(steps, "Settings khol di hai.")

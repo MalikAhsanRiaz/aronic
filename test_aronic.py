@@ -673,6 +673,132 @@ class UiaSeeAndClickTests(unittest.TestCase):
             None, gui, "voice", [], "call", rect=(0, 0, 1600, 900)))
 
 
+def fake_ocr_data(lines):
+    """lines: [(text, x, y, w, h)] — pytesseract jaisa dict."""
+    data = {"text": [], "left": [], "top": [], "width": [],
+            "height": [], "block_num": [], "par_num": [],
+            "line_num": []}
+    for i, (text, x, y, w, h) in enumerate(lines):
+        words = text.split()
+        step = w // max(1, len(words))
+        for j, word in enumerate(words):
+            data["text"].append(word)
+            data["left"].append(x + j * step)
+            data["top"].append(y)
+            data["width"].append(step)
+            data["height"].append(h)
+            data["block_num"].append(1)
+            data["par_num"].append(1)
+            data["line_num"].append(i + 1)
+    return data
+
+
+class AronicEyesTests(unittest.TestCase):
+    """ARONIC Eyes: har app/site par dekh kar exact click."""
+
+    def test_eyes_uia_generic_button_exact_not_similar(self):
+        gui = FakeGui()
+        gui.uia_root = FakeUiaElement("Chrome", "Window",
+                                      (0, 0, 1600, 900), [
+            FakeUiaElement("Display settings", "Button",
+                           (100, 100, 300, 150)),
+            FakeUiaElement("Play", "Button", (700, 400, 760, 460)),
+            FakeUiaElement("Playlist", "Button",
+                           (900, 400, 1100, 460)),
+        ])
+        steps = []
+        self.assertTrue(aronic._eyes_click(
+            None, gui, "play", steps, rect=(0, 0, 1600, 900),
+            sleeper=lambda s: None))
+        self.assertEqual(gui.clicks, [(730, 430)])
+        self.assertTrue(any("Dekh kar click kar raha hon" in s
+                            for s in steps))
+
+    def test_eyes_ocr_exact_line_center(self):
+        gui = FakeGui()
+        gui.ocr_data = fake_ocr_data([
+            ("Alina", 100, 200, 120, 30),
+            ("Ali Raza", 100, 300, 200, 30),
+        ])
+        found = aronic._eyes_find(None, gui, "Ali Raza",
+                                  rect=(0, 0, 1600, 900))
+        self.assertEqual(found["source"], "ocr")
+        self.assertEqual(found["center"], (200, 315))
+
+    def test_eyes_template_icon_center(self):
+        gui = FakeGui()
+        gui.locateCenterOnScreen = lambda *a, **k: (700, 300)
+        steps = []
+        self.assertTrue(aronic._eyes_click(
+            None, gui, "play", steps, rect=(0, 0, 1600, 900),
+            template="play.png", sleeper=lambda s: None))
+        self.assertEqual(gui.clicks, [(700, 300)])
+
+    def test_eyes_verify_fail_retries_alternate(self):
+        gui = FakeGui()
+        gui.uia_root = FakeUiaElement("Settings", "Window",
+                                      (0, 0, 1600, 900), [
+            FakeUiaElement("Wi-Fi", "Button", (100, 200, 300, 250)),
+            FakeUiaElement("Wi-Fi", "Button", (100, 400, 300, 450)),
+        ])
+        # pehle screen, pehle click ke baad ghalat, doosre ke baad sahi
+        gui.ocr_text = ["Settings", "Bluetooth", "Wi-Fi connected"]
+        steps = []
+        self.assertTrue(aronic._eyes_click(
+            None, gui, "wifi", steps, rect=(0, 0, 1600, 900),
+            verify_text="Wi-Fi", sleeper=lambda s: None))
+        self.assertEqual(gui.clicks, [(200, 225), (200, 425)])
+        self.assertTrue(any("doosri jagah" in s for s in steps))
+
+    def test_eyes_site_search_and_result_facebook(self):
+        gui = FakeGui()
+        gui.uia_root = FakeUiaElement("Chrome", "Window",
+                                      (0, 0, 1600, 900), [
+            FakeUiaElement("Search Facebook", "Edit",
+                           (80, 100, 320, 140)),
+            FakeUiaElement("Ali Raza", "Link",
+                           (500, 360, 900, 420)),
+        ])
+        steps = aronic._visual_site_search(
+            "facebook", "Ali Raza", gui, lambda s: None,
+            runner=lambda cmd: None, profiles=[])
+        self.assertIn((200, 120), gui.clicks)   # search exact
+        self.assertIn((700, 390), gui.clicks)   # natija exact
+        self.assertIn("Ali Raza", gui.typed)
+        self.assertTrue(any("Dekh kar click kar raha hon" in s
+                            for s in steps))
+
+    def test_eyes_generic_app_and_settings(self):
+        gui = FakeGui(windows=[FakeWindow("ARONIC AI"),
+                               FakeWindow("Word"),
+                               FakeWindow("Settings")])
+        gui.uia_root = FakeUiaElement("Word", "Window",
+                                      (0, 0, 1600, 900), [
+            FakeUiaElement("Search", "Edit", (600, 60, 1000, 100)),
+        ])
+        app, steps = aronic._visual_generic_app(
+            "word", search="report", gui=gui,
+            launcher=lambda name: {"name": "Word"},
+            sleeper=lambda s: None)
+        self.assertIn((800, 80), gui.clicks)
+        self.assertIn("report", gui.typed)
+
+        gui2 = FakeGui()
+        gui2.uia_root = FakeUiaElement("Settings", "Window",
+                                       (0, 0, 1600, 900), [
+            FakeUiaElement("Find a setting", "Edit",
+                           (60, 70, 340, 110)),
+            FakeUiaElement("Wi-Fi", "ListItem",
+                           (100, 300, 500, 360)),
+        ])
+        gui2.ocr_text = ["Settings", "Wi-Fi"]
+        steps2 = aronic._visual_settings(
+            "Wi-Fi", gui2, lambda s: None, opener=lambda u: None)
+        self.assertIn((200, 90), gui2.clicks)    # search exact
+        self.assertIn((300, 330), gui2.clicks)   # topic exact
+        self.assertIn("Wi-Fi", gui2.typed)
+
+
 class MobileRemoteTests(unittest.TestCase):
     """LAN mode, PIN hifazat, mobile URL/QR."""
 
