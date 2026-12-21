@@ -235,6 +235,22 @@ textarea{resize:vertical;min-height:78px}
 
 
 /* ---------- responsive collapse ---------- */
+/* 14-inch laptop: 1366x768, ya 1920x1080 par 150% scaling se
+   1280x720 — teen column tang ho jate thay aur core/chat neeche
+   kat jata tha, is liye pehle hi column patlay kar do */
+@media(max-width:1400px){
+  .app-shell{grid-template-columns:262px minmax(0,1fr) 302px;gap:14px;
+    padding:14px 14px 18px}
+  .sidebar,.right-panel{gap:14px}
+  .card{padding:16px}
+}
+@media(max-height:820px){
+  .topbar{padding:9px clamp(14px,2.4vw,30px)}
+  #core{width:min(100%,380px)}
+  .core-wrap{padding:6px 12px 44px}
+  #chat{height:min(32vh,300px);min-height:180px}
+  .sidebar,.right-panel{top:68px;max-height:calc(100vh - 84px)}
+}
 @media(max-width:1240px){
   .app-shell{grid-template-columns:272px minmax(0,1fr) 312px}
 }
@@ -492,7 +508,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <div id="mobileDetails" hidden>
           <div class="mobile-url" id="mobileUrl"></div>
           <div class="mobile-pin" id="mobilePin"></div>
-          <img id="mobileQr" alt="Mobile URL QR code" src="/api/qr.svg"
+          <img id="mobileQr" alt="Mobile URL QR code"
                onerror="this.style.display='none'">
         </div>
         <div class="field" id="pinField" hidden>
@@ -559,11 +575,36 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+/* Koi fetch hamesha ke liye atka na rahe — atka hua Gemini/Ollama/
+   TTS pehle poori chat (chatBusy) aur Live ko rok deta tha. */
+async function fetchWithTimeout(url, opts = {}, timeoutMs = 30000){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try{
+    return await fetch(url, {...opts, signal: ctrl.signal});
+  }catch(e){
+    if(e && e.name === "AbortError")
+      throw new Error("timeout — jawab nahi aya");
+    throw e;
+  }finally{ clearTimeout(timer); }
+}
+function storedObject(key){
+  try{
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return (v && typeof v === "object" && !Array.isArray(v)) ? v : null;
+  }catch(e){ return null; }
+}
+function storedArray(key){
+  try{
+    const v = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(v) ? v : [];
+  }catch(e){ return []; }
+}
 const OLLAMA = "http://localhost:11434";
 let ollamaViaProxy = false; // mobile par chat PC ke proxy se jati hai
 let coreState = "idle"; // idle | listening | thinking | speaking
 let mode = localStorage.getItem("aronic-mode") || "Friend";
-let speakReplies = true;
+let speakReplies = localStorage.getItem("aronic-speak") !== "0";
 let chatBusy = false;
 let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
@@ -604,9 +645,7 @@ function geminiKeys(){
 }
 function hasGeminiKey(){ return geminiKeys().length > 0; }
 function geminiCooldowns(){
-  try{ return JSON.parse(
-    localStorage.getItem("aronic-gemini-cooldowns") || "{}"); }
-  catch(e){ return {}; }
+  return storedObject("aronic-gemini-cooldowns") || {};
 }
 function geminiKeyOrder(){
   const keys = geminiKeys();
@@ -665,8 +704,7 @@ function geminiReplyCacheGet(text){
   const key = commonPhraseKey(text);
   if(!key) return "";
   try{
-    const cache = JSON.parse(
-      localStorage.getItem("aronic-gemini-reply-cache") || "{}");
+    const cache = storedObject("aronic-gemini-reply-cache") || {};
     const hit = cache[key];
     if(hit && Date.now() - hit.at < 24 * 60 * 60 * 1000) return hit.reply;
   }catch(e){}
@@ -676,8 +714,7 @@ function geminiReplyCacheSet(text, reply){
   const key = commonPhraseKey(text);
   if(!key || !reply) return;
   try{
-    const cache = JSON.parse(
-      localStorage.getItem("aronic-gemini-reply-cache") || "{}");
+    const cache = storedObject("aronic-gemini-reply-cache") || {};
     cache[key] = {reply, at: Date.now()};
     const keys = Object.keys(cache);
     while(keys.length > 40) delete cache[keys.shift()];
@@ -904,6 +941,11 @@ function effectiveBrain(){
   // Gemini ko bar bar nahi bulana)
   return geminiAvailable() ? "gemini" : "ollama";
 }
+function setSelectValue(id, value, fallback){
+  const el = $(id); if(!el) return;
+  el.value = value || fallback;
+  if(el.selectedIndex < 0) el.value = fallback; // purani/ghalat value
+}
 function renderBrain(){
   const el = $("brainStatus"); if(!el) return;
   const hasKey = hasGeminiKey();
@@ -926,8 +968,7 @@ let interruptedTurn = -1;
 const MOOD_COLORS = {calm:"255,46,77", happy:"255,190,40",
   guardian:"60,140,255", sleepy:"150,90,255", excited:"255,120,30"};
 let currentMood = localStorage.getItem("aronic-mood") || "calm";
-let customPersonality = JSON.parse(
-  localStorage.getItem("aronic-custom-personality") || "null");
+let customPersonality = storedObject("aronic-custom-personality");
 function timeGreeting(){
   const hr = new Date().getHours();
   if(hr < 5) return "Raat bohat ho gayi hai Malik";
@@ -953,6 +994,12 @@ function systemPrompt(){
 }
 let memory = loadMemory();
 let history = [];
+function pushHistory(userText, assistantText){
+  if(userText) history.push({role:"user", content:userText});
+  if(assistantText)
+    history.push({role:"assistant", content:assistantText});
+  if(history.length > 40) history = history.slice(-40);
+}
 
 const ASSISTANT_RULE = " ASSISTANT BEHAVIOUR: tum Malik ke asal personal assistant ho, insaan jaisay natural andaaz mein. " +
   "Pichli guftagu aur memory ka context yaad rakho, wohi baat dobara mat poochho jo pehle bata di gayi ho. " +
@@ -1023,8 +1070,7 @@ requestAnimationFrame(drawCore);
 
 /* ---------- memory ---------- */
 function loadMemory(){
-  try { return JSON.parse(localStorage.getItem("aronic-memory-v1") || "{}"); }
-  catch { return {}; }
+  return storedObject("aronic-memory-v1") || {};
 }
 function saveMemory(){
   localStorage.setItem("aronic-memory-v1", JSON.stringify(memory));
@@ -1089,22 +1135,27 @@ function collectSettings(){
 }
 let _backupTimer = null;
 let _backupDeleted = new Set();
+let _backupReady = false; // restore se pehle save purani keys na uraye
+let _backupPending = false;
 function scheduleSettingsBackup(){
+  if(!_backupReady){ _backupPending = true; return; }
   clearTimeout(_backupTimer);
   _backupTimer = setTimeout(async () => {
     const deleted = [..._backupDeleted];
     try{
-      const res = await fetch("/api/settings-backup", {method:"POST",
+      const res = await fetchWithTimeout("/api/settings-backup",
+        {method:"POST",
         headers: apiHeaders({"Content-Type":"application/json"}),
-        body: JSON.stringify({items: collectSettings(), deleted})});
+        body: JSON.stringify({items: collectSettings(), deleted})},
+        5000);
       if(res.ok) deleted.forEach(k => _backupDeleted.delete(k));
     }catch(e){ /* server na ho to localStorage hi sahara hai */ }
   }, 800);
 }
 async function restoreSettingsBackup(){
   try{
-    const res = await fetch("/api/settings-backup",
-                            {headers: apiHeaders()});
+    const res = await fetchWithTimeout("/api/settings-backup",
+                            {headers: apiHeaders()}, 4000);
     if(!res.ok) return false;
     const data = await res.json().catch(() => ({}));
     const items = data.items || {};
@@ -1123,10 +1174,14 @@ async function restoreSettingsBackup(){
       addMsg("bot", "Purani settings wapis la di hain Malik — keys, " +
         "memory aur pasand sab mehfooz hain, dobara dalna nahi parega.");
     }
-    // Jo local mein hai wo backup mein bhi pakka kar do (migration)
-    scheduleSettingsBackup();
     return restored > 0;
   }catch(e){ return false; }
+  finally{
+    // Restore khatam — ab jo local mein hai wo backup mein pakka
+    // kar do (migration), aur restore se pehle ke badlao bhi
+    _backupReady = true;
+    scheduleSettingsBackup();
+  }
 }
 /* Har badlao par backup — localStorage.setItem ko lapet kar */
 const _origSetItem = localStorage.setItem.bind(localStorage);
@@ -1150,8 +1205,7 @@ localStorage.removeItem = k => {
 /* Kaam ki tareekh + contacts yaad rakho */
 function rememberTask(label, ok){
   try{
-    const list = JSON.parse(
-      localStorage.getItem("aronic-task-history") || "[]");
+    const list = storedArray("aronic-task-history");
     list.push({label, ok: !!ok, at: new Date().toISOString()});
     localStorage.setItem("aronic-task-history",
                          JSON.stringify(list.slice(-50)));
@@ -1160,8 +1214,7 @@ function rememberTask(label, ok){
 function rememberContact(name){
   if(!name) return;
   try{
-    const list = JSON.parse(
-      localStorage.getItem("aronic-contacts") || "[]");
+    const list = storedArray("aronic-contacts");
     if(!list.includes(name)){
       list.push(name);
       localStorage.setItem("aronic-contacts",
@@ -1172,7 +1225,7 @@ function rememberContact(name){
 
 async function loadServerStatus(){
   try{
-    const res = await fetch("/api/status");
+    const res = await fetchWithTimeout("/api/status", {}, 5000);
     if(!res.ok) throw new Error(res.status);
     serverStatus = await res.json();
   }catch(e){ serverStatus = null; }
@@ -1190,6 +1243,8 @@ async function loadServerStatus(){
     details.hidden = false;
     $("mobileUrl").textContent = serverStatus.mobile_url;
     $("mobilePin").textContent = serverStatus.pin || "";
+    const qr = $("mobileQr");
+    if(qr){ qr.style.display = ""; qr.src = "/api/qr.svg"; }
   } else if(serverStatus && serverStatus.pin_required){
     info.textContent = "PIN lagao";
     pinField.hidden = false;
@@ -1206,6 +1261,8 @@ $("savePin").onclick = () => {
   localStorage.setItem("aronic-pin", v);
   $("pinInput").value = "";
   $("pinStatus").textContent = "PIN ✓";
+  restoreSettingsBackup();
+  loadServerStatus();
   refreshModels();
 };
 
@@ -1236,7 +1293,7 @@ function parsePcCommand(raw){
     params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
     label:"Message " + cleanQuery(m[1]) + " ko"};
   // WhatsApp call
-  m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per)?\s*)?call\s*(?:karo|kar do|lagao|mila do)(?:\s+aur\s+(?:bolo|kehna|keh do|bata do)\s*(?:ke|keh|:)?\s*(.+))?/);
+  m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per)?\s*)?(?:video\s+|voice\s+)?call\s*(?:karo|kar do|lagao|mila do)(?:\s+aur\s+(?:bolo|kehna|keh do|bata do)\s*(?:ke|keh|:)?\s*(.+))?/);
   if(m && /whatsapp|call/.test(t)){
     const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
     return {action:"whatsapp_call",
@@ -1244,6 +1301,15 @@ function parsePcCommand(raw){
                     video:/\bvideo\b/.test(t)},
             label:"Call " + who + " ko"};
   }
+  // WhatsApp search: "whatsapp par ali search karo", "ali ki chat kholo"
+  m = t.match(/whatsapp\s*(?:par|pe|per|mein)?\s+(.+?)\s+(?:ko\s+)?(?:search karo|search|dhoondo)\s*$/);
+  if(m) return {action:"whatsapp_open",
+    params:{contact:cleanQuery(m[1])},
+    label:cleanQuery(m[1]) + " ki chat"};
+  m = t.match(/(.+?)\s+(?:ki|ka)\s+(?:whatsapp\s+)?chat\s+(?:kholo|open karo|dikhao)\s*$/);
+  if(m && /whatsapp|chat/.test(t)) return {action:"whatsapp_open",
+    params:{contact:cleanQuery(m[1].replace(/\bwhatsapp\b/g, " "))},
+    label:cleanQuery(m[1]) + " ki chat"};
   if(/\bwhatsapp\b/.test(t) && /\b(kholo|open|chalao|start)\b/.test(t))
     return {action:"whatsapp_open", params:{}, label:"Message kholna"};
   // YouTube
@@ -1268,7 +1334,7 @@ function parsePcCommand(raw){
       let q = t.replace(new RegExp("\\b" + name + "\\b", "g"), " ")
         .replace(/\b(par|pe|per|mein|ma)\b/g, " ")
         .replace(/\b(search karo|search|dhoondo|kholo|open|chalao|dikhao|lagao)\b/g, " ");
-      q = cleanQuery(q);
+      q = cleanQuery(q).replace(/\s+ko$/i, "").trim();
       return {action:"site_search", params:{site, query:q},
               label:name + (q ? " search: " + q : " kholna")};
     }
@@ -1364,6 +1430,12 @@ function askChoice(title, options, rememberKey = ""){
     if(hit) return Promise.resolve(hit);
   }
   if(options.length < 2) return Promise.resolve(options[0] || null);
+  // Pehla sawal khula ho aur doosra aa jaye to pehle wala hamesha
+  // ke liye atka rehta tha (chatBusy kabhi khatam nahi hota tha)
+  if(pendingChoice){
+    const old = pendingChoice; pendingChoice = null;
+    old.resolve(null);
+  }
   return new Promise(resolve => {
     pendingChoice = {options, resolve, rememberKey};
     const list = options.map((o, i) => (i + 1) + ". " + o.label).join("\n");
@@ -1397,7 +1469,11 @@ function answerChoice(text){
   let pick = null;
   const num = t.match(/\b([1-9])\b/);
   if(num) pick = pendingChoice.options[Number(num[1]) - 1];
-  if(!pick) for(const [word, n] of Object.entries(words))
+  // "do/char" aam alfaaz bhi hain ("kar do") — number wala lafz
+  // sirf chhote jawab ya "number/wala" ke saath hi ginna hai
+  const wordy = t.trim().split(/\s+/).length <= 4 ||
+    /\b(number|wala|wali|option)\b/.test(t);
+  if(!pick && wordy) for(const [word, n] of Object.entries(words))
     if(new RegExp("\\b" + word + "\\b").test(t))
       pick = pendingChoice.options[n - 1];
   if(!pick) pick = pendingChoice.options.find(o =>
@@ -1416,8 +1492,8 @@ function answerChoice(text){
 async function chooseChromeProfile(force = false){
   let profiles = [];
   try{
-    const res = await fetch("/api/chrome-profiles",
-                            {headers: apiHeaders()});
+    const res = await fetchWithTimeout("/api/chrome-profiles",
+                            {headers: apiHeaders()}, 8000);
     const data = await res.json().catch(() => ({}));
     profiles = data.profiles || [];
   }catch(e){ profiles = []; }
@@ -1440,16 +1516,23 @@ async function executePcAction(cmd){
   if(autoMode && (cmd.action === "whatsapp_message" ||
                   cmd.action === "whatsapp_call"))
     cmd = {...cmd, params:{...cmd.params, auto:true}};
-  if(cmd.action === "youtube_search" && cmd.params.query){
+  if(cmd.action === "youtube_search" && cmd.params.query &&
+     !cmd.params.choice_id){
     const songKey = "aronic-song-" + cmd.params.query.toLowerCase();
     const savedSong = localStorage.getItem(songKey);
+    // Yaad wali pasand video ki ID hai (11 harf) — wahi video
+    // khulegi, list par andaza click nahi hoga. Purani number
+    // wali pasand bhi chalegi.
     cmd = {...cmd, params:{...cmd.params,
       ask_choice: savedSong === null,
-      choice_index: savedSong === null ? null : Number(savedSong)}};
+      choice_id: savedSong && savedSong.length === 11 ? savedSong : "",
+      choice_index: savedSong === null || savedSong.length === 11
+        ? null : Number(savedSong)}};
   }
   if(["youtube_home","youtube_search","google_search","open_mail",
       "browser_home","site_search"].includes(cmd.action) ||
-     (cmd.action === "open_app" && cmd.params.app === "chrome")){
+     (cmd.action === "open_app" &&
+      /^(google )?chrome$/i.test(cmd.params.app_id || cmd.params.app || ""))){
     const profile = await chooseChromeProfile();
     if(profile) cmd = {...cmd, params:{...cmd.params, profile}};
   }
@@ -1458,11 +1541,11 @@ async function executePcAction(cmd){
   const _firstSteps = pcActionSteps(cmd);
   if(_firstSteps.length) narrateStep(_firstSteps[0]);
   try{
-    const res = await fetch("/api/action", {
+    const res = await fetchWithTimeout("/api/action", {
       method:"POST",
       headers: apiHeaders({"Content-Type":"application/json"}),
       body: JSON.stringify({action:cmd.action, params:cmd.params})
-    });
+    }, 150000);
     const data = await res.json().catch(() => ({}));
     if(res.status === 401){
       addMsg("bot", "PIN chahiye Malik. Mobile Remote wale khane mein PC par dikha PIN lagao, phir dobara bolo.");
@@ -1490,7 +1573,10 @@ async function executePcAction(cmd){
         ? {...cmd, params:{...cmd.params, profile:String(pick.id)}}
         : data.choice_kind === "song"
         ? {...cmd, params:{...cmd.params, ask_choice:false,
-                           choice_index:Number(pick.id)}}
+                           choice_id:String(pick.id).length === 11
+                             ? String(pick.id) : "",
+                           choice_index:String(pick.id).length === 11
+                             ? null : Number(pick.id)}}
         : {...cmd, params:{...cmd.params, app_id:pick.label}};
       await executePcAction(next);
       return;
@@ -1518,15 +1604,16 @@ function answerConfirm(text){
   if(!pendingConfirm) return false;
   const t = " " + String(text || "").toLowerCase().trim() + " ";
   const cmd = pendingConfirm;
+  // "mat karo / nahi karo" mein "karo" hai — mana pehle check karo
+  if(/\b(nahi|na|no|rehne do|mat karo|mat bhejo)\b/.test(t)){
+    pendingConfirm = null;
+    addMsg("bot", "Theek hai, message nahi bheja.");
+    return true;
+  }
   if(/\b(haan|han|yes|type karo|kar do|karo|bhej do)\b/.test(t)){
     pendingConfirm = null;
     addMsg("bot", "Theek hai Malik, abhi type karta hon — saamne dekho.");
     executePcAction(cmd);
-    return true;
-  }
-  if(/\b(nahi|na|no|rehne do|mat karo)\b/.test(t)){
-    pendingConfirm = null;
-    addMsg("bot", "Theek hai, message nahi bheja.");
     return true;
   }
   return false;
@@ -1589,16 +1676,26 @@ let geminiLiveLastCommand = "";   // ek hukm dobara na chale
 let geminiLiveLastCommandAt = 0;
 let geminiLiveGreeted = false;
 let geminiLiveCommandTimer = null;
+let geminiLiveGen = 0;        // purani connect koshish nayi se na takraye
+let geminiLiveResumeHandle = ""; // session resumption (context bacha rahe)
+let geminiLiveCurrentKeyIndex = -1;
 /* Jawab shuru ho jaye to hukm turnComplete ka intezar kiye baghair
    chala do (tasdeeq ke saath saath kaam). Thora ruk kar taake
    transcript mukammal ho jaye; dedupe dobara chalne se rokta hai. */
 function geminiLiveScheduleCommandCheck(){
-  if(geminiLiveCommandTimer || !geminiLiveUserText.trim()) return;
+  if(!geminiLiveUserText.trim()) return;
+  // Transcript abhi barh raha ho to adhoora hukm na chalao
+  // ("gana chalao" pehle, "atif aslam gana chalao" baad mein) —
+  // alfaaz thehar jayen tab check karo
+  const seen = geminiLiveUserText.trim();
+  clearTimeout(geminiLiveCommandTimer);
   geminiLiveCommandTimer = setTimeout(() => {
     geminiLiveCommandTimer = null;
-    if(geminiLiveUserText.trim())
-      geminiLiveMaybeCommand(geminiLiveUserText.trim());
-  }, 1200);
+    if(geminiLiveUserText.trim() !== seen){
+      geminiLiveScheduleCommandCheck(); return;
+    }
+    if(seen) geminiLiveMaybeCommand(seen);
+  }, 900);
 }
 /* Kaam ho jaye to model ko khabar do — lekin us ki tasdeeq wali
    awaz kat na jaye, is liye bolna khatam honay ka intezar karo. */
@@ -1654,6 +1751,8 @@ function geminiLiveSetupMessage(model){
       temperature:0.7
     },
     systemInstruction:{parts:[{text: geminiLiveSystemInstruction()}]},
+    ...(geminiLiveResumeHandle
+      ? {sessionResumption:{handle: geminiLiveResumeHandle}} : {}),
     inputAudioTranscription:{},
     outputAudioTranscription:{},
     realtimeInputConfig:{
@@ -1789,6 +1888,11 @@ function geminiLiveMaybeCommand(transcript){
   else executePcAction(pc);
 }
 function geminiLiveHandleServerMessage(msg){
+  if(msg.sessionResumptionUpdate){
+    const upd = msg.sessionResumptionUpdate;
+    if(upd.newHandle) geminiLiveResumeHandle = upd.newHandle;
+    else if(upd.resumable === false) geminiLiveResumeHandle = "";
+  }
   if(msg.setupComplete){
     geminiLiveSetupDone = true;
     geminiLiveSetupAt = Date.now();
@@ -1815,8 +1919,11 @@ function geminiLiveHandleServerMessage(msg){
     geminiLiveActive = false;
     if(ws){ ws.onclose = null; try{ ws.close(1000); }catch(e){} }
     geminiLiveWs = null;
-    setTimeout(() => { if(liveMode && geminiLiveWanted())
-      startGeminiLive(true); }, 600);
+    if(liveMode && geminiLiveWanted()){
+      const gen = geminiLiveGen;
+      setTimeout(() => { if(gen === geminiLiveGen && liveMode &&
+          geminiLiveWanted()) startGeminiLive(true); }, 600);
+    } else stopGeminiLive(true); // mic khula na reh jaye
     return;
   }
   const sc = msg.serverContent;
@@ -1877,9 +1984,9 @@ function geminiLiveHandleServerMessage(msg){
     const heard = geminiLiveUserText.trim();
     const reply = geminiLiveBotText.trim();
     if(heard) learnFrom(heard);
-    if(heard || reply)
-      history.push({role:"user", content:heard},
-                   {role:"assistant", content:reply});
+    if(heard) history.push({role:"user", content:heard});
+    if(reply) history.push({role:"assistant", content:reply});
+    if(history.length > 40) history = history.slice(-40);
     if(heard) geminiLiveMaybeCommand(heard);
     geminiLiveUserDiv = null; geminiLiveBotDiv = null;
     geminiLiveUserText = ""; geminiLiveBotText = "";
@@ -1967,6 +2074,10 @@ function geminiLiveCleanupSocket(){
   }
 }
 function stopGeminiLive(silent){
+  geminiLiveGen++; // chalti connect koshish purani ho gayi
+  geminiLiveResumeHandle = "";
+  clearTimeout(geminiLiveCommandTimer);
+  geminiLiveCommandTimer = null;
   const wasActive = geminiLiveActive || geminiLiveConnecting;
   geminiLiveActive = false;
   geminiLiveConnecting = false;
@@ -1997,23 +2108,35 @@ function stopGeminiLive(silent){
 }
 /* Ek key + ek model se jorne ki koshish. Setup mukammal ho jaye to
    true, warna wajah ke saath false — phir agla model/key try hoga. */
-function geminiLiveTryConnect(key, model){
+function geminiLiveFailKind(reason, code){
+  const r = String(reason || "");
+  if(r === "network" || r === "timeout") return "network";
+  if(/quota|429|resource|exhausted|limit/i.test(r)) return "quota";
+  if(/api key|api_key|invalid.*key|permission|unauthenticated|401|403/i
+      .test(r)) return "auth";
+  if(/not found|not supported|unsupported|model/i.test(r)) return "model";
+  if(!r && (code === 1006 || code === undefined)) return "network";
+  return "other";
+}
+function geminiLiveTryConnect(key, model, keyIndex){
   return new Promise(resolve => {
     let settled = false;
-    const done = ok => { if(!settled){ settled = true; resolve(ok); } };
+    const done = result => {
+      if(!settled){ settled = true; resolve(result); } };
     let ws;
     try{ ws = new WebSocket(geminiLiveWsUrl(key)); }
-    catch(e){ done(false); return; }
+    catch(e){ done({ok:false, reason:"network"}); return; }
     geminiLiveWs = ws;
+    geminiLiveCurrentKeyIndex = (keyIndex === undefined ? -1 : keyIndex);
     const timer = setTimeout(() => {
       if(!geminiLiveSetupDone){
         if(geminiLiveWs === ws) geminiLiveCleanupSocket();
-        done(false);
+        done({ok:false, reason:"timeout"});
       }
     }, 8000);
     ws.onopen = () => {
       try{ ws.send(JSON.stringify(geminiLiveSetupMessage(model))); }
-      catch(e){ clearTimeout(timer); done(false); }
+      catch(e){ clearTimeout(timer); done({ok:false, reason:"network"}); }
     };
     ws.onmessage = async event => {
       let msg;
@@ -2026,18 +2149,22 @@ function geminiLiveTryConnect(key, model){
         clearTimeout(timer);
         rememberGeminiModel("aronic-gemini-live-model", model);
         geminiLiveHandleServerMessage(msg);
-        done(true);
+        done({ok:true});
         return;
       }
       geminiLiveHandleServerMessage(msg);
     };
     ws.onerror = () => {
-      if(!geminiLiveSetupDone){ clearTimeout(timer); done(false); }
+      if(!geminiLiveSetupDone){
+        clearTimeout(timer); done({ok:false, reason:"network"}); }
     };
     ws.onclose = event => {
       clearTimeout(timer);
       const reason = (event && event.reason) || "";
-      if(!geminiLiveSetupDone){ done(false); return; }
+      if(!geminiLiveSetupDone){
+        done({ok:false, reason:reason, code:event && event.code});
+        return;
+      }
       // Session chal raha tha aur band ho gaya
       const wasActive = geminiLiveActive;
       geminiLiveActive = false;
@@ -2045,6 +2172,8 @@ function geminiLiveTryConnect(key, model){
       geminiLiveFlushPlayback();
       if(!wasActive || !liveMode) return;
       if(/quota|429|resource|exhausted|limit/i.test(reason)){
+        if(geminiLiveCurrentKeyIndex >= 0)
+          markGeminiCooldown(geminiLiveCurrentKeyIndex, null);
         addMsg("bot", "Live ki had aa gayi hai Malik — " +
           "purana Live rasta chala raha hoon, " +
           "baat nahi rukegi.");
@@ -2064,8 +2193,9 @@ function geminiLiveTryConnect(key, model){
         }
         addMsg("bot", "Live connection band ho gaya — " +
           "dobara jor raha hoon…");
-        setTimeout(() => { if(liveMode && geminiLiveWanted())
-          startGeminiLive(true); }, 1200);
+        const gen = geminiLiveGen;
+        setTimeout(() => { if(gen === geminiLiveGen && liveMode &&
+            geminiLiveWanted()) startGeminiLive(true); }, 1200);
       }
     };
   });
@@ -2082,6 +2212,7 @@ function geminiLiveFallbackToOldLive(){
 async function startGeminiLive(isReconnect){
   if(geminiLiveActive || geminiLiveConnecting) return true;
   if(!geminiLiveWanted()) return false;
+  const gen = ++geminiLiveGen;
   geminiLiveConnecting = true;
   pauseRoomListening();
   stopVoiceRace();
@@ -2093,10 +2224,18 @@ async function startGeminiLive(isReconnect){
   try{
     if(!geminiLiveStream) await geminiLiveStartMic();
   }catch(e){
+    if(gen !== geminiLiveGen) return false;
     geminiLiveConnecting = false;
     addMsg("bot", "Mic ki ijazat nahi mili Malik. Browser mein mic " +
       "Allow karo, phir Live dobara on karo.");
     setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo.");
+    return false;
+  }
+  if(gen !== geminiLiveGen || !geminiLiveConnecting){
+    // Mic milne ke intezar mein user ne band kar diya tha. Nayi
+    // koshish chal rahi ho to us ka mic haath na lagao.
+    if(!geminiLiveConnecting && !geminiLiveActive)
+      stopGeminiLive(true);
     return false;
   }
   const keyOrder = geminiKeyOrder();
@@ -2106,21 +2245,56 @@ async function startGeminiLive(isReconnect){
     geminiLiveFallbackToOldLive();
     return false;
   }
+  // Har key x har model andha-dhund try karne se 3 keys par 15
+  // koshishen aur 2 minute tak lag sakte thay, aur har key bina
+  // wajah cooldown par chali jati thi. Ab wajah dekh kar faisla:
+  // quota/auth = agli key, model = agla model, network = ruk jao.
+  const deadline = Date.now() + 25000;
+  let attempts = 0, networkFails = 0, abortAll = false;
+  outer:
   for(const {key, index} of keyOrder){
     for(const model of geminiModelOrder(
         GEMINI_LIVE_MODELS, "aronic-gemini-live-model")){
-      if(!liveMode && !isReconnect){ /* user ne band kar diya */ }
-      const ok = await geminiLiveTryConnect(key, model);
-      if(ok){
-        geminiLiveConnecting = false;
-        $("micBtn").textContent = "Ruko";
-        return true;
+      let retriedWithoutHandle = false;
+      let keyDone = false;
+      while(true){
+        if(attempts >= 8 || Date.now() > deadline) break outer;
+        attempts++;
+        const hadHandle = !!geminiLiveResumeHandle;
+        const result = await geminiLiveTryConnect(key, model, index);
+        if(gen !== geminiLiveGen || !geminiLiveConnecting)
+          return false; // user ne rok diya / nayi koshish shuru hai
+        if(result.ok){
+          geminiLiveConnecting = false;
+          $("micBtn").textContent = "Ruko";
+          return true;
+        }
+        geminiLiveCleanupSocket();
+        const kind = result.reason === "timeout" ? "network"
+          : geminiLiveFailKind(result.reason, result.code);
+        if(hadHandle && !retriedWithoutHandle &&
+           kind !== "quota" && kind !== "auth" && kind !== "network"){
+          // Purana resumption handle expire ho gaya hoga — baghair
+          // handle ke ek dafa phir wahi model/key
+          geminiLiveResumeHandle = "";
+          retriedWithoutHandle = true;
+          continue;
+        }
+        if(kind === "quota" || kind === "auth"){
+          markGeminiCooldown(index, null);
+          keyDone = true; // baaki model try karna quota zaya hai
+          break;
+        }
+        if(kind === "network"){
+          if(++networkFails >= 3){ abortAll = true; break outer; }
+          keyDone = true; // network masla, model badalne se nahi hoga
+          break;
+        }
+        break; // model/other: agla model, wohi key
       }
-      if(!geminiLiveConnecting) return false; // user ne rok diya
-      geminiLiveCleanupSocket();
+      if(keyDone) break; // agli key
+      if(abortAll) break outer;
     }
-    // Is key par koi model nahi chala — shayad limit hai, thanda karo
-    markGeminiCooldown(index, null);
   }
   geminiLiveConnecting = false;
   addMsg("bot", "Live nahi jura Malik (key ki had ya model " +
@@ -2208,6 +2382,13 @@ function extractSentences(buffer, flush=false){
     out.push(m[1].trim());
     rest = rest.slice(m[0].length);
   }
+  // "Ji. Phir ..." jaisa chhota pehla jumla poori awaz rok deta
+  // tha — agla jumla bhi aa gaya ho to chhota bhi bol do
+  if(!out.length && (m = rest.match(re)) &&
+     rest.slice(m[0].length).trim().length >= 8){
+    out.push(m[1].trim());
+    rest = rest.slice(m[0].length);
+  }
   if(flush && rest.trim()){ out.push(rest.trim()); rest = ""; }
   return {sentences: out, rest};
 }
@@ -2233,7 +2414,7 @@ async function askOllamaStream(text, onToken){
   const started = performance.now();
   let firstTokenMs = null;
   const chatUrl = ollamaViaProxy ? "/api/ollama/chat" : OLLAMA + "/api/chat";
-  const res = await fetch(chatUrl, {
+  const res = await fetchWithTimeout(chatUrl, {
     method:"POST",
     headers: apiHeaders({"Content-Type":"application/json"}),
     body: JSON.stringify({model, messages, stream:true,
@@ -2243,7 +2424,7 @@ async function askOllamaStream(text, onToken){
         : fastMode
         ? {num_predict:80, temperature:0.6, num_ctx:2048}
         : {num_predict:400, temperature:0.7, num_ctx:2048}})
-  });
+  }, 90000);
   if(!res.ok || !res.body) throw new Error("Local HTTP " + res.status);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -2299,15 +2480,17 @@ async function askGeminiStream(text, onToken){
   const started = performance.now();
   let firstTokenMs = null;
   const triedModels = [];
+  const deadModels = new Set(); // 404 wala model har key par na try karo
   let lastError = null;
   let full = "";
   for(const {key, index} of keyOrder){
    let keyLimited = false;
    for(const model of geminiModelOrder(
       GEMINI_BRAIN_MODELS, "aronic-gemini-brain-model")){
+    if(deadModels.has(model)) continue;
     if(!triedModels.includes(model)) triedModels.push(model);
     try{
-     const res = await fetch(
+     const res = await fetchWithTimeout(
       "https://generativelanguage.googleapis.com/v1beta/models/" +
         model + ":streamGenerateContent?alt=sse",
       {method:"POST",
@@ -2321,14 +2504,18 @@ async function askGeminiStream(text, onToken){
            maxOutputTokens: liveMode ? 60 : fastMode ? 100 : 350,
            ...(model.includes("2.5")
              ? {thinkingConfig:{thinkingBudget:0}} : {})}
-       })});
+       })}, 45000);
      if(res.status === 429){
        markGeminiCooldown(index, res); // is key ko thanda karo, agli key
        lastError = new Error("Cloud HTTP 429");
        keyLimited = true;
        break;
      }
-     if(!res.ok || !res.body) throw new Error("Cloud HTTP " + res.status);
+     if(!res.ok || !res.body){
+       const err = new Error("Cloud HTTP " + res.status);
+       err.status = res.status;
+       throw err;
+     }
      const reader = res.body.getReader();
      const decoder = new TextDecoder();
      let buffer = "";
@@ -2370,7 +2557,14 @@ async function askGeminiStream(text, onToken){
     }catch(e){
      lastError = e;
      if(full) throw e; // aadha jawab bol chuka, dobara nahi
-     // 404/model na mile to agla model, wohi key
+     if(e.status === 404) deadModels.add(model);
+     // Key hi ghalat ho to baaki model bhi fail honge — agli key
+     if(e.status === 400 || e.status === 401 || e.status === 403){
+       keyLimited = true; break;
+     }
+     // Network/timeout par har key x model try karna sirf dair hai
+     if(!e.status) throw e;
+     // 404/5xx: agla model, wohi key
     }
    }
    if(keyLimited) continue; // agli key try karo
@@ -2406,10 +2600,11 @@ function preloadOllama(){
   if(!model || model === preloadedModel) return;
   preloadedModel = model;
   const url = ollamaViaProxy ? "/api/ollama/generate" : OLLAMA + "/api/generate";
-  fetch(url, {method:"POST",
+  fetchWithTimeout(url, {method:"POST",
     headers: apiHeaders({"Content-Type":"application/json"}),
     body: JSON.stringify({model, prompt:"", keep_alive:"30m", stream:false})
-  }).catch(() => { preloadedModel = ""; });
+  }, 120000).then(res => { if(!res.ok) preloadedModel = ""; })
+    .catch(() => { preloadedModel = ""; });
 }
 const BACKCHANNELS = ["Haan, sun raha hoon.", "Acha, samajh gaya.", "Hmm, theek hai."];
 let backchannelIdx = 0;
@@ -2439,12 +2634,14 @@ async function sendChat(text){
   // model ko bhejo — jawab Charon awaz mein ayega, transcript bhi
   if(geminiLiveActive && !parseDailyCommand(text) &&
      !parsePcCommand(text) && !isLiveStopPhrase(text)){
-    addMsg("user", text);
-    learnFrom(text);
-    geminiLiveTurnStartedAt = performance.now();
-    geminiLiveFirstAudioAt = 0;
-    geminiLiveSendText(text);
-    return;
+    if(geminiLiveSendText(text)){
+      addMsg("user", text);
+      learnFrom(text);
+      geminiLiveTurnStartedAt = performance.now();
+      geminiLiveFirstAudioAt = 0;
+      return;
+    }
+    // Session toot gaya hai — likhi baat ghayab na ho, aam chat chalegi
   }
   if(chatBusy){ // barge-in wali baat line mein, suna hua jumla saath
     pendingLiveText = text;
@@ -2459,8 +2656,7 @@ async function sendChat(text){
     addMsg("user", text);
     addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aronic kehna.");
     enqueueSpeech("Theek hai Malik, Allah Hafiz.");
-    history.push({role:"user",content:text},
-                 {role:"assistant",content:"Allah Hafiz."});
+    pushHistory(text, "Allah Hafiz.");
     await waitSpeechQueue();
     chatBusy = false;
     setCoreState(roomMode ? "listening" : "idle",
@@ -2481,9 +2677,10 @@ async function sendChat(text){
       if(voiceHeard) acknowledgeCommand(voiceHeard);
       else if(!/\b(pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(pc|computer)\b/i.test(text))
         acknowledgeCommand(); // awaz aur kaam saath saath (parallel)
-      await dailyCmd();
-      history.push({role:"user",content:text},
-                   {role:"assistant",content:"Roz ka kaam kar diya."});
+      try{ await dailyCmd(); }
+      catch(e){ addMsg("bot", "Ye kaam ruk gaya hai Malik: " +
+        e.message); }
+      pushHistory(text, "Roz ka kaam kar diya.");
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
         roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
@@ -2498,8 +2695,7 @@ async function sendChat(text){
         confirmPcAction(pcCmd);
       }
       else { acknowledgeCommand(voiceHeard); await executePcAction(pcCmd); }
-      history.push({role:"user",content:text},
-                   {role:"assistant",content:"PC action: " + pcCmd.label});
+      pushHistory(text, "PC action: " + pcCmd.label);
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
         roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
@@ -2532,8 +2728,10 @@ async function sendChat(text){
       }
     };
     if(learned) feedSpeech(learned + " ");
+    let partialReply = "";
     try{
       reply = await askBrainStream(text, (piece, full) => {
+        partialReply = full;
         if(turnTiming.thinkMs === null){
           turnTiming.thinkMs = performance.now() - turnStartedAt;
           renderTiming();
@@ -2542,7 +2740,7 @@ async function sendChat(text){
         $("chat").scrollTop = $("chat").scrollHeight;
         feedSpeech(piece); // pehla mukammal jumla foran bolna shuru
       });
-    }catch(e){ reply = null; }
+    }catch(e){ reply = partialReply.trim() ? partialReply : null; }
     if(reply){
       feedSpeech("", true);
       botText.textContent = (learned ? learned + "\n\n" : "") + reply;
@@ -2558,7 +2756,7 @@ async function sendChat(text){
       setSpeed(null, null);
       enqueueSpeech(reply);
     }
-    history.push({role:"user",content:text},{role:"assistant",content:reply});
+    pushHistory(text, reply);
     await waitSpeechQueue(); // room mode jawab khatam honay par resume hota hai
     if(!speakReplies){
       setCoreState(roomMode ? "listening" : "idle",
@@ -2583,17 +2781,21 @@ $("chatForm").onsubmit = e => {
 };
 
 /* ---------- models ---------- */
+let _refreshingModels = false;
 async function refreshModels(){
+  if(_refreshingModels) return;
+  _refreshingModels = true;
   const sel = $("modelSelect");
   try{
     let res;
     try{
-      res = await fetch("/api/ollama/tags", {headers: apiHeaders()});
+      res = await fetchWithTimeout("/api/ollama/tags",
+        {headers: apiHeaders()}, 6000);
       if(!res.ok) throw new Error(res.status);
       ollamaViaProxy = true;
     }catch(e){
       ollamaViaProxy = false;
-      res = await fetch(OLLAMA + "/api/tags");
+      res = await fetchWithTimeout(OLLAMA + "/api/tags", {}, 4000);
       if(!res.ok) throw new Error(res.status);
     }
     const data = await res.json();
@@ -2609,7 +2811,10 @@ async function refreshModels(){
         sel.appendChild(o);
       }
       $("ollamaStatus").textContent = `Local online — ${models.length} model${models.length>1?"s":""}`;
-      if(fastMode){
+      const savedModel = localStorage.getItem("aronic-model") || "";
+      if(savedModel && models.includes(savedModel)){
+        sel.value = savedModel; // Malik ki pasand refresh par na badle
+      } else if(fastMode){
         const fast = FAST_MODELS.find(m => models.includes(m));
         if(fast) sel.value = fast;
         else $("ollamaStatus").textContent =
@@ -2622,9 +2827,14 @@ async function refreshModels(){
     sel.innerHTML = '<option value="">Demo mode (local offline)</option>';
     $("ollamaStatus").textContent = "Local offline — demo mode";
     $("ollamaDot").classList.remove("on");
-  }
+  }finally{ _refreshingModels = false; }
 }
 $("refreshModels").onclick = refreshModels;
+$("modelSelect").onchange = () => {
+  localStorage.setItem("aronic-model", $("modelSelect").value);
+  preloadedModel = "";
+  preloadOllama();
+};
 
 /* ---------- personality ---------- */
 function setMode(next, announce=true){
@@ -2682,12 +2892,23 @@ function prepareTtsText(text){
 function enqueueSpeech(text, opts = {}){
   if(!speakReplies) return;
   if(geminiLiveActive) return; // awaz Gemini Live (Charon) ki hai
-  const clean = prepareTtsText(text).slice(0, 600);
+  const clean = prepareTtsText(text);
   if(!clean) return;
-  const item = {text:clean, voice:opts.voice || "", cache:!!opts.cache};
+  // Lambi baat 600 par kaat kar baaki phenkna nahi — tukron mein bolo
+  const chunks = [];
+  let rest = clean;
+  while(rest.length > 500){
+    let cut = rest.lastIndexOf(" ", 500);
+    if(cut < 200) cut = 500;
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if(rest) chunks.push(rest);
+  const items = chunks.map(c =>
+    ({text:c, voice:opts.voice || "", cache:!!opts.cache}));
   // Tasdeeq (ack) hamesha line ke aage — hukm sunte hi awaz aye
-  if(opts.priority) speechQueue.unshift(item);
-  else speechQueue.push(item);
+  if(opts.priority) speechQueue.unshift(...items);
+  else speechQueue.push(...items);
   processSpeechQueue();
 }
 /* TTS audio cache: aam jumlay (tasdeeq, salaam, ho gaya) ek dafa
@@ -2838,14 +3059,16 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
     throw new Error(hasGeminiKey()
       ? "Awaz limit cooldown" : "Key nahi lagi");
   const triedModels = [];
+  const deadModels = new Set();
   let lastError = null;
   for(const {key, index} of keyOrder){
    let keyLimited = false;
    for(const model of geminiModelOrder(
       GEMINI_TTS_MODELS, "aronic-gemini-tts-model")){
+    if(deadModels.has(model)) continue;
     if(!triedModels.includes(model)) triedModels.push(model);
     try{
-     const res = await fetch(
+     const res = await fetchWithTimeout(
       "https://generativelanguage.googleapis.com/v1beta/models/" +
         model + ":generateContent",
       {method:"POST",
@@ -2856,21 +3079,32 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
          generationConfig:{
            responseModalities:["AUDIO"],
            speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:GEMINI_VOICES[voice] || "Charon"}}}
-         }})});
+         }})}, 30000);
      if(res.status === 429){
        markGeminiCooldown(index, res);
        lastError = new Error("Cloud awaz 429");
        keyLimited = true;
        break; // agli key, is key ke doosray model par quota zaya nahi
      }
-     if(!res.ok) throw new Error("Cloud awaz " + res.status);
+     if(!res.ok){
+       const err = new Error("Cloud awaz " + res.status);
+       err.status = res.status;
+       throw err;
+     }
      const data = await res.json();
      const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
      if(!part) throw new Error("Awaz nahi ayi");
      const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
      rememberGeminiModel("aronic-gemini-tts-model", model);
      return pcmToWavBlob(part.inlineData.data, rate);
-    }catch(e){ lastError = e; /* agla TTS model try karo */ }
+    }catch(e){
+      lastError = e;
+      if(e.status === 404) deadModels.add(model);
+      if(e.status === 400 || e.status === 401 || e.status === 403){
+        keyLimited = true; break; // key ghalat, agli key
+      }
+      if(!e.status) throw e; // network/timeout: dair na karo
+    }
    }
    if(keyLimited) continue;
   }
@@ -2880,11 +3114,13 @@ async function geminiTtsBlob(clean, voice = "gemini-charon"){
 function playAudioBlob(blob, seq){
   return new Promise((resolve, reject) => {
     if(seq !== speakSeq){ resolve(); return; }
-    const audio = new Audio(URL.createObjectURL(blob));
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
     currentAudio = audio;
     speechResolve = resolve;
     audio.onplay = () => { markSpeakingStarted(); setCoreState("speaking","Speaking…"); };
     audio.onended = () => {
+      URL.revokeObjectURL(url);
       if(currentAudio === audio) currentAudio = null;
       if(seq === speakSeq){
         setCoreState(roomMode ? "listening" : "idle",
@@ -2892,30 +3128,41 @@ function playAudioBlob(blob, seq){
       }
       finishSpeaking(seq);
     };
-    audio.onerror = () => { finishSpeaking(seq); reject(new Error("audio play fail")); };
-    audio.play().catch(err => { finishSpeaking(seq); reject(err); });
+    audio.onerror = () => { URL.revokeObjectURL(url);
+      finishSpeaking(seq); reject(new Error("audio play fail")); };
+    audio.play().catch(err => { URL.revokeObjectURL(url);
+      finishSpeaking(seq); reject(err); });
   });
 }
 async function fetchNeuralBlob(clean, voice){
-  const res = await fetch("/api/speak", {
+  const res = await fetchWithTimeout("/api/speak", {
     method:"POST",
     headers:apiHeaders({"Content-Type":"application/json"}),
     body:JSON.stringify({text:clean, voice})
-  });
+  }, 25000);
   if(!res.ok) throw new Error("speak " + res.status);
   return res.blob();
 }
 /* Agli awaz pehle se bana kar cache mein rakho (parallel), taake
    jumlon ke beech khamoshi na aye. Fail ho to speakOne khud try karega. */
+const ttsInFlight = new Map();
+function makeSpeechBlob(voice, text){
+  const key = ttsCacheKey(voice, text);
+  if(ttsInFlight.has(key)) return ttsInFlight.get(key);
+  const make = (GEMINI_VOICES[voice]
+    ? geminiTtsBlob(text, voice)
+    : fetchNeuralBlob(text, voice))
+    .then(blob => { ttsCacheSet(voice, text, blob); return blob; })
+    .finally(() => ttsInFlight.delete(key));
+  ttsInFlight.set(key, make);
+  return make;
+}
 function prefetchSpeech(item){
   try{
     const voice = item.voice || $("voicePicker").value;
     if(voice === "browser" || ttsCacheGet(voice, item.text)) return;
-    const make = GEMINI_VOICES[voice]
-      ? geminiTtsBlob(item.text, voice)
-      : fetchNeuralBlob(item.text, voice);
-    make.then(blob => ttsCacheSet(voice, item.text, blob))
-        .catch(() => {});
+    // Pehle se ban rahi ho to doosri API call nahi (quota/dair)
+    makeSpeechBlob(voice, item.text).catch(() => {});
   }catch(e){}
 }
 async function speakOne(clean, opts = {}){
@@ -2928,8 +3175,7 @@ async function speakOne(clean, opts = {}){
     if(cached){ await playAudioBlob(cached, seq); return; }
     if(GEMINI_VOICES[voice]){
       try{
-        const blob = await geminiTtsBlob(clean, voice);
-        ttsCacheSet(voice, clean, blob);
+        const blob = await makeSpeechBlob(voice, clean);
         await playAudioBlob(blob, seq); return;
       }catch(e){
         if(seq !== speakSeq) return;
@@ -2940,13 +3186,11 @@ async function speakOne(clean, opts = {}){
       }
       const asadCached = ttsCacheGet("ur-PK-AsadNeural", clean);
       if(asadCached){ await playAudioBlob(asadCached, seq); return; }
-      const asadBlob = await fetchNeuralBlob(clean, "ur-PK-AsadNeural");
-      ttsCacheSet("ur-PK-AsadNeural", clean, asadBlob);
+      const asadBlob = await makeSpeechBlob("ur-PK-AsadNeural", clean);
       await playAudioBlob(asadBlob, seq); return;
     }
     if(voice !== "browser"){
-      const blob = await fetchNeuralBlob(clean, voice);
-      ttsCacheSet(voice, clean, blob);
+      const blob = await makeSpeechBlob(voice, clean);
       await playAudioBlob(blob, seq); return;
     }
     throw new Error("browser voice");
@@ -2959,7 +3203,7 @@ async function speak(text){
   enqueueSpeech(text);
   await waitSpeechQueue();
 }
-$("voicePicker").value = localStorage.getItem("aronic-voice") || "ur-PK-AsadNeural";
+setSelectValue("voicePicker", localStorage.getItem("aronic-voice"), "ur-PK-AsadNeural");
 $("voicePicker").onchange = () => {
   localStorage.setItem("aronic-voice", $("voicePicker").value);
   if($("voicePicker").value.startsWith("gemini-") &&
@@ -2996,7 +3240,8 @@ $("fastToggle").onclick = () => {
     : "Fast mode band. Ab jawab tafseeli hoga, lekin waqt zyada lagega.");
 };
 renderFast();
-$("brainPicker").value = brainChoice;
+setSelectValue("brainPicker", brainChoice, "auto");
+  brainChoice = $("brainPicker").value;
 $("brainPicker").onchange = () => {
   brainChoice = $("brainPicker").value;
   localStorage.setItem("aronic-brain", brainChoice);
@@ -3005,7 +3250,7 @@ $("brainPicker").onchange = () => {
     ? "Dimagh cloud par hai — jawab fori ayega. Internet lazmi hai."
     : "Dimagh local par hai — offline chalega, data tumhare PC par rahega.");
 };
-$("whisperModel").value = localStorage.getItem("aronic-whisper-model") || "base";
+setSelectValue("whisperModel", localStorage.getItem("aronic-whisper-model"), "base");
 $("whisperModel").onchange = () => {
   localStorage.setItem("aronic-whisper-model", $("whisperModel").value);
   addMsg("bot","Sunna ab " + $("whisperModel").value +
@@ -3021,8 +3266,11 @@ $("saveGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key-index");
   renderBrain();
   renderGeminiLiveToggle();
-  if(liveMode && geminiLiveWanted() && !geminiLiveActive)
+  if(liveMode && geminiLiveWanted()){
+    // Purani key wala session chal raha ho to nayi key se dobara joro
+    if(geminiLiveActive || geminiLiveConnecting) stopGeminiLive(true);
     startGeminiLive();
+  }
   addMsg("bot","Key save ho gayi (" + geminiKeys().length +
     "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
@@ -3035,14 +3283,22 @@ $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key-index");
   $("geminiKey").value = "";
   stopGeminiLive(true);
+  if(liveMode) geminiLiveFallbackToOldLive();
   renderBrain();
   renderGeminiLiveToggle();
   addMsg("bot","Key hata di. Dimagh local par, awaz Asad chalegi.");
 };
-$("speakToggle").onclick = () => {
-  speakReplies = !speakReplies;
+function renderSpeakToggle(){
   $("speakToggle").textContent = "Awaz: " + (speakReplies ? "ON" : "OFF");
   $("speakToggle").classList.toggle("active", speakReplies);
+  $("speakToggle").setAttribute("aria-pressed",
+    speakReplies ? "true" : "false");
+}
+renderSpeakToggle();
+$("speakToggle").onclick = () => {
+  speakReplies = !speakReplies;
+  localStorage.setItem("aronic-speak", speakReplies ? "1" : "0");
+  renderSpeakToggle();
   if(!speakReplies){
     stopSpeaking(true);
     setCoreState(roomMode ? "listening" : "idle",
@@ -3132,6 +3388,10 @@ function pauseRoomListening(){
 function resumeRoomListening(){
   if(!roomMode || geminiLiveActive || geminiLiveConnecting) return;
   roomPaused = false;
+  if(roomWhisperOn){
+    setTimeout(startRoomWhisperChunks, 250);
+    return;
+  }
   scheduleRoomRestart(250); // jawab ki goonj khatam honay do
 }
 function handleRoomTranscript(text, isFinal){
@@ -3190,7 +3450,8 @@ async function startRoomWhisperChunks(){
   let stream;
   try{
     stream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
-  }catch(e){ setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo."); return; }
+  }catch(e){ roomWhisperOn = false;
+    setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo."); return; }
   if(!roomMode || roomPaused){ stream.getTracks().forEach(t => t.stop()); return; }
   const chunks = [];
   const rec = new MediaRecorder(stream);
@@ -3232,7 +3493,7 @@ async function startRoomWhisperChunks(){
   setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
 }
 function startRoomListening(){
-  if(!roomMode || roomPaused || roomRec ||
+  if(!roomMode || roomPaused || roomRec || roomWhisperOn ||
      geminiLiveActive || geminiLiveConnecting) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ startRoomWhisperChunks(); return; }
@@ -3243,24 +3504,30 @@ function startRoomListening(){
   rec.interimResults = true;   // wake word foran pakarna
   rec.maxAlternatives = 3;     // door ki awaz ke liye zyada mauqay
   rec.onstart = () => {
-    roomErrorStreak = 0;
+    // Error streak yahan reset nahi: start ho kar bar bar error
+    // dene par Whisper fallback kabhi ata hi nahi tha
     if(!chatBusy) setCoreState("listening", "Room mode — “Aronic” bolo");
     setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
   };
   rec.onresult = e => {
+    roomErrorStreak = 0; // asal natija aya, pehchan chal rahi hai
     for(let i = e.resultIndex; i < e.results.length; i++){
       const result = e.results[i];
       // Har alternative check karo — door se naam kisi ek mein saaf aa sakta hai
       let handled = false;
       for(let a = 0; a < result.length; a++){
         const text = result[a].transcript;
-        if(parseWakeCommand(text) || (result.isFinal && Date.now() < awaitingCommandUntil)){
+        if(parseWakeCommand(text) || (result.isFinal &&
+            (Date.now() < awaitingCommandUntil ||
+             (liveMode && liveConversation)))){
           handleRoomTranscript(text, result.isFinal);
           handled = true;
           break;
         }
       }
       if(!handled && result.isFinal) handleRoomTranscript(result[0].transcript, true);
+      else if(!handled && liveMode && liveConversation)
+        showInterimTranscript(result[0].transcript);
     }
   };
   rec.onerror = e => {
@@ -3279,6 +3546,8 @@ function startRoomListening(){
     roomErrorStreak++;
     if(roomErrorStreak >= 3 && serverStatus && serverStatus.whisper_available){
       roomErrorStreak = 0;
+      roomWhisperOn = true; // SR restart is ke saath na takraye
+      if(roomRec === rec) roomRec = null;
       setTimeout(startRoomWhisperChunks, 400);
       return;
     }
@@ -3287,7 +3556,8 @@ function startRoomListening(){
   rec.onend = () => {
     if(roomRec === rec) roomRec = null;
     // Chrome khamoshi par khud band kar deta hai — room mode mein dobara chalao
-    if(roomMode && !roomPaused) scheduleRoomRestart(350);
+    if(roomMode && !roomPaused && !roomWhisperOn)
+      scheduleRoomRestart(350);
   };
   try { rec.start(); }
   catch(e){ if(roomRec === rec) roomRec = null; scheduleRoomRestart(900); }
@@ -3373,11 +3643,15 @@ async function setLiveMode(on){
     liveConversation = false;
     clearTimeout(liveListenTimer);
     setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
+    resumeRoomListening(); // roomPaused atka na rahe
   }
 }
 $("liveModeToggle").onclick = () => setLiveMode(!liveMode);
 renderLiveToggle();
+setSelectValue("voiceLang", localStorage.getItem("aronic-voice-lang"),
+  "ur-PK");
 $("voiceLang").onchange = () => {
+  localStorage.setItem("aronic-voice-lang", $("voiceLang").value);
   if(roomMode && !roomPaused){ pauseRoomListening(); roomPaused = false; scheduleRoomRestart(300); }
 };
 
@@ -3461,11 +3735,11 @@ async function blobToWav16k(blob){
 /* openWakeWord wake check (server par, optional custom model).
    Available na ho to null — browser wake word hi rasta hai. */
 async function checkWakeWord(blob){
-  const res = await fetch("/api/wake-check", {
+  const res = await fetchWithTimeout("/api/wake-check", {
     method:"POST",
     headers: apiHeaders({"Content-Type": blob.type || "audio/wav"}),
     body: blob
-  });
+  }, 15000);
   if(!res.ok) return null;
   return res.json().catch(() => null);
 }
@@ -3478,11 +3752,12 @@ async function transcribeRecording(blob){
   // Parallel: transcribe ke saath tasdeeq awaz cache aur dimagh garam
   prewarmAckVoice();
   if(effectiveBrain() === "ollama") preloadOllama();
-  const res = await fetch("/api/transcribe?model=" + encodeURIComponent(model), {
+  const res = await fetchWithTimeout(
+    "/api/transcribe?model=" + encodeURIComponent(model), {
     method:"POST",
     headers: apiHeaders({"Content-Type": blob.type || "audio/webm"}),
     body: blob
-  });
+  }, 120000);
   lastListenMs = performance.now() - started; // sunna = awaz se text tak
   const data = await res.json().catch(() => ({}));
   if(res.status === 501) throw new Error("whisper-missing");
@@ -3644,9 +3919,12 @@ function startBrowserRace(race, win, finishAttempt){
       const result = e.results[i];
       for(let a = 0; a < result.length; a++){
         const alt = result[a];
-        if(alt.transcript && alt.transcript.trim())
+        if(alt.transcript && alt.transcript.trim()){
           race.candidates.push({text:alt.transcript.trim(),
             confidence:alt.confidence});
+          if(race.candidates.length > 60)
+            race.candidates.splice(0, race.candidates.length - 60);
+        }
       }
       if(result.isFinal){
         const best = bestTranscript(Array.from(result).map(alt =>
@@ -3725,7 +4003,9 @@ function recordWhisperOnce(race){
           for(const v of buf) sum += v * v;
           const rms = Math.sqrt(sum / buf.length);
           setMicMeter(rms / 2.2);
-          if(rms > 0.006){
+          // 0.006 par pankhay ka shor bhi "awaz" ban kar silence
+          // timer reset karta rehta tha aur recording 20s chalti thi
+          if(rms > 0.016){
             heardSpeech = true;
             clearTimeout(silenceTimer);
             silenceTimer = setTimeout(() => {
@@ -3805,7 +4085,9 @@ $("micBtn").onclick = async () => {
     liveMode = false;
     localStorage.setItem("aronic-live-mode", "0");
     renderLiveToggle();
-    setCoreState("idle", "Idle — ready");
+    setCoreState(roomMode ? "listening" : "idle",
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+    resumeRoomListening();
     return;
   }
   if(geminiLiveWanted()){
@@ -3838,9 +4120,11 @@ async function morningBriefing(){
         navigator.geolocation.getCurrentPosition(res, rej, {timeout:3000}));
       lat = pos.coords.latitude; lon = pos.coords.longitude; place = "tumhari jagah";
     }catch(e){ /* default sheher */ }
-    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" +
+    const res = await fetchWithTimeout(
+      "https://api.open-meteo.com/v1/forecast?latitude=" +
       lat + "&longitude=" + lon +
-      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto");
+      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto",
+      {}, 8000);
     const data = await res.json();
     weather = place + " mein abhi " + Math.round(data.current.temperature_2m) +
       " degree hai, aaj zyada se zyada " +
@@ -3860,8 +4144,9 @@ async function morningBriefing(){
     weather + ". " + plan + note + " Batao, aaj kya karna hai?");
 }
 function loadReminders(){
-  try{ return JSON.parse(localStorage.getItem("aronic-reminders") || "[]"); }
-  catch(e){ return []; }
+  return storedArray("aronic-reminders")
+    .filter(r => r && typeof r.text === "string" &&
+      Number.isFinite(Number(r.at)));
 }
 function saveReminders(list){
   localStorage.setItem("aronic-reminders", JSON.stringify(list));
@@ -3919,7 +4204,8 @@ function startTimer(minutes, label){
 async function readNews(){
   narrateStep("Khabrain la raha hon.");
   try{
-    const res = await fetch("/api/news?feed=urdu", {headers: apiHeaders()});
+    const res = await fetchWithTimeout("/api/news?feed=urdu",
+      {headers: apiHeaders()}, 15000);
     const data = await res.json();
     if(!res.ok || !data.headlines?.length) throw new Error(data.error || "khaali");
     speakAndShow("Aaj ki bari khabrain: " +
@@ -3931,7 +4217,8 @@ async function readNews(){
 async function systemInfo(){
   narrateStep("System ki halat dekh raha hon.");
   try{
-    const res = await fetch("/api/system", {headers: apiHeaders()});
+    const res = await fetchWithTimeout("/api/system",
+      {headers: apiHeaders()}, 10000);
     const d = await res.json();
     let text = "System: " + d.system + ", CPU cores " + d.cpu_cores + ".";
     if(d.battery_percent != null)
@@ -3949,8 +4236,8 @@ async function systemInfo(){
 async function searchMyFiles(query){
   narrateStep("“" + query + "” file dhoond raha hon.");
   try{
-    const res = await fetch("/api/files/search?q=" +
-      encodeURIComponent(query), {headers: apiHeaders()});
+    const res = await fetchWithTimeout("/api/files/search?q=" +
+      encodeURIComponent(query), {headers: apiHeaders()}, 20000);
     const data = await res.json();
     if(!res.ok) throw new Error(data.error || res.status);
     if(!data.files.length){
@@ -3962,14 +4249,17 @@ async function searchMyFiles(query){
     const files = data.files.slice(0, 8);
     const pick = await askChoice(
       "Malik, " + files.length + " file mili hain. Konsi kholun?",
-      files.map((f, i) => ({id:i, label:f.name + " (" + f.folder + ")"})),
+      // id path hai, number nahi — file order badle to purani
+      // pasand ghalat file na khol de
+      files.map(f => ({id:f.path,
+        label:f.name + " (" + f.folder + ")"})),
       "aronic-file-" + query.toLowerCase());
     if(!pick) return;
-    const f = files[Number(pick.id)];
+    const f = files.find(x => x.path === pick.id) || files[0];
     narrateStep(f.name + " saamne khol raha hon, dekho.");
-    const r = await fetch("/api/files/open", {method:"POST",
+    const r = await fetchWithTimeout("/api/files/open", {method:"POST",
       headers: apiHeaders({"Content-Type":"application/json"}),
-      body: JSON.stringify({path: f.path})});
+      body: JSON.stringify({path: f.path})}, 15000);
     const d = await r.json().catch(() => ({}));
     addMsg("bot", d.message || d.error || "File khul gayi.");
     if(d.message) enqueueSpeech(d.message);
@@ -4005,14 +4295,20 @@ async function screenAwareness(){
     return;
   }
   const video = document.createElement("video");
-  video.srcObject = stream; await video.play();
   const canvasEl = document.createElement("canvas");
-  canvasEl.width = Math.min(960, video.videoWidth || 960);
-  canvasEl.height = Math.round(canvasEl.width *
-    (video.videoHeight || 540) / (video.videoWidth || 960));
-  canvasEl.getContext("2d").drawImage(video, 0, 0,
-    canvasEl.width, canvasEl.height);
-  stream.getTracks().forEach(t => t.stop());
+  try{
+    video.srcObject = stream; await video.play();
+    canvasEl.width = Math.min(960, video.videoWidth || 960);
+    canvasEl.height = Math.round(canvasEl.width *
+      (video.videoHeight || 540) / (video.videoWidth || 960));
+    canvasEl.getContext("2d").drawImage(video, 0, 0,
+      canvasEl.width, canvasEl.height);
+  }catch(e){
+    speakAndShow("Screen ki tasveer nahi ban saki Malik.");
+    return;
+  }finally{
+    stream.getTracks().forEach(t => t.stop());
+  }
   const img = $("screenPreview");
   img.src = canvasEl.toDataURL("image/png"); img.hidden = false;
   const models = [...$("modelSelect").options].map(o => o.value);
@@ -4027,13 +4323,13 @@ async function screenAwareness(){
   try{
     const b64 = canvasEl.toDataURL("image/png").split(",")[1];
     const url = ollamaViaProxy ? "/api/ollama/chat" : OLLAMA + "/api/chat";
-    const res = await fetch(url, {method:"POST",
+    const res = await fetchWithTimeout(url, {method:"POST",
       headers: apiHeaders({"Content-Type":"application/json"}),
       body: JSON.stringify({model: vision, stream:false, messages:[
         {role:"system", content: systemPrompt()},
         {role:"user", content:"Is screen par kya hai? Roman Urdu mein batao, " +
           "aur agar koi error ya kaam ki cheez hai to wo bhi.",
-         images:[b64]}]})});
+         images:[b64]}]})}, 90000);
     const data = await res.json();
     speakAndShow(data?.message?.content ||
       "Screen samajh nahi ayi, dobara try karo.");
@@ -4055,9 +4351,9 @@ function confirmPower(action, label){
     acknowledgeCommand();
     narrateStep(label + " — kar raha hon.");
     try{
-      const res = await fetch("/api/power", {method:"POST",
+      const res = await fetchWithTimeout("/api/power", {method:"POST",
         headers: apiHeaders({"Content-Type":"application/json"}),
-        body: JSON.stringify({action, confirm:true})});
+        body: JSON.stringify({action, confirm:true})}, 10000);
       const d = await res.json().catch(() => ({}));
       addMsg("bot", d.message || d.error || "Ho gaya.");
       if(d.message) enqueueSpeech(d.message);
@@ -4097,8 +4393,10 @@ function parseDailyCommand(raw){
   if(m){
     let hr = parseInt(m[1]);
     if(m[3] === "pm" && hr < 12) hr += 12;
+    if(m[3] === "am" && hr === 12) hr = 0;
     const at = new Date(); at.setHours(hr, parseInt(m[2] || "0"), 0, 0);
-    if(/kal/.test(t) || at < new Date()) at.setDate(at.getDate() + 1);
+    if(/^\s*kal\b/.test(t) || at < new Date())
+      at.setDate(at.getDate() + 1);
     const text = cleanQuery(m[4]);
     return () => addReminder(text, at);
   }
@@ -4129,7 +4427,8 @@ $("screenBtn").onclick = screenAwareness;
 $("clipboardBtn").onclick = () => readClipboard(false);
 $("systemBtn").onclick = systemInfo;
 $("timerBtn").onclick = () => startTimer(5, "");
-$("moodSelect").value = currentMood;
+setSelectValue("moodSelect", currentMood, "calm");
+  currentMood = $("moodSelect").value;
 $("moodSelect").onchange = e => {
   currentMood = e.target.value;
   localStorage.setItem("aronic-mood", currentMood);
@@ -4172,7 +4471,10 @@ function checkPhishing(raw){
   if(host.split(".").length >= 5){ score += 10; reasons.push("Bohat zyada subdomains hain — asal naam chhup sakta hai."); }
   const brands = ["youtube","google","facebook","instagram","whatsapp","fiverr","paypal","microsoft","apple","amazon","netflix"];
   for(const brand of brands){
-    if(full.includes(brand) && !host.endsWith(brand + ".com") && !host.endsWith(brand + ".co.uk")){
+    if(full.includes(brand) &&
+       host !== brand + ".com" && !host.endsWith("." + brand + ".com") &&
+       host !== brand + ".co.uk" &&
+       !host.endsWith("." + brand + ".co.uk")){
       score += 35; reasons.push(`"${brand}" ka naam hai lekin website ${brand} ki asal domain nahi hai.`); break;
     }
   }
@@ -4255,18 +4557,40 @@ $("checkInjection").onclick = () => {
    karna parta tha. */
 (async () => {
 await restoreSettingsBackup();
+// Backup se wapis ayi har setting foran lagu karo — pehle sirf
+// key/memory lagu hoti thi, baaki refresh ke baad ati thi aur
+// Live button bhi purani halat dikhata tha
 mode = localStorage.getItem("aronic-mode") || mode;
 liveMode = localStorage.getItem("aronic-live-mode") === "1";
 autoMode = localStorage.getItem("aronic-auto-mode") === "1";
 brainChoice = localStorage.getItem("aronic-brain") || brainChoice;
+fastMode = localStorage.getItem("aronic-fast") !== "0";
+speakReplies = localStorage.getItem("aronic-speak") !== "0";
+currentMood = localStorage.getItem("aronic-mood") || currentMood;
+customPersonality = storedObject("aronic-custom-personality");
 memory = loadMemory();
-$("voicePicker").value =
-  localStorage.getItem("aronic-voice") || $("voicePicker").value;
-$("brainPicker").value = brainChoice;
-$("whisperModel").value =
-  localStorage.getItem("aronic-whisper-model") || $("whisperModel").value;
+setSelectValue("voicePicker", localStorage.getItem("aronic-voice"),
+  "ur-PK-AsadNeural");
+setSelectValue("brainPicker", brainChoice, "auto");
+brainChoice = $("brainPicker").value;
+setSelectValue("whisperModel",
+  localStorage.getItem("aronic-whisper-model"), "base");
+setSelectValue("voiceLang",
+  localStorage.getItem("aronic-voice-lang"), "ur-PK");
+setSelectValue("moodSelect", currentMood, "calm");
+currentMood = $("moodSelect").value;
+if(customPersonality){
+  $("customName").value = customPersonality.name || "";
+  $("customTone").value = customPersonality.tone || "";
+  $("customInstructions").value =
+    customPersonality.instructions || "";
+}
 $("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
 renderMemory();
+renderReminders();
+renderFast();
+renderSpeakToggle();
+renderLiveToggle();
 setMode(mode, false);
 renderBrain();
 renderGeminiLiveToggle();

@@ -12,7 +12,8 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ARONIC AI.lnk\"); $s.TargetPath=\"$env:USERPROFILE\Desktop\ARONIC.exe\"; $s.WorkingDirectory=\"$env:USERPROFILE\Desktop\"; $s.Save()"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ARONIC AI.lnk\"); $s.TargetPath=\"$env:USERPROFILE\Desktop\ARONIC.exe\"; $s.WorkingDirectory=\"$env:USERPROFILE\Desktop\"; $s.IconLocation=\"$env:USERPROFILE\Desktop\ARONIC.exe\"; $s.Save()"
+if errorlevel 1 echo Start Menu shortcut nahi bana, Desktop wali app phir bhi chalegi.
 echo.
 echo ARONIC Desktop aur Start Menu mein lag gaya.
 set /p AUTO="Laptop on hote hi ARONIC khud khule? (Y/N) "

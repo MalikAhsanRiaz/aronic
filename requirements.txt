@@ -3,6 +3,10 @@ pywebview>=5.0
 faster-whisper>=1.0
 qrcode>=7.4
 pyautogui>=0.9
+# pyautogui ke saathi — exe bundle aur window focus ke liye lazmi
+pygetwindow>=0.0.9; sys_platform == "win32"
+pyperclip>=1.8
+Pillow>=10.0
 psutil>=5.9
 av>=12.0
 # Optional open-source voice detector — na ho to ARONIC browser wake

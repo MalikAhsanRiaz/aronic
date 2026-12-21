@@ -110,7 +110,7 @@ class NeuralVoiceTests(unittest.TestCase):
         self.assertIn('<option value="ur-PK-AsadNeural" selected>', html)
         self.assertIn('<option value="ur-PK-UzmaNeural">', html)
         self.assertIn('<option value="browser">', html)
-        self.assertIn('fetch("/api/speak"', html)
+        self.assertIn('fetchWithTimeout("/api/speak"', html)
         self.assertIn("browserSpeak", html)  # offline fallback stays
 
 
@@ -341,7 +341,7 @@ class FastStreamingTests(unittest.TestCase):
         self.assertNotIn("generateContent?key=", self.html)
 
     def test_gemini_fallback_to_asad(self):
-        self.assertIn('fetchNeuralBlob(clean, "ur-PK-AsadNeural")',
+        self.assertIn('makeSpeechBlob("ur-PK-AsadNeural", clean)',
                       self.html)
 
     def test_speed_indicator(self):
@@ -450,9 +450,9 @@ class FakeGui:
         self.moves.append((x, y, duration))
     def click(self, x, y):
         self.clicks.append((x, y))
-        if y < 150:
+        if y < 210:
             self.focus = "search"
-        elif y > 700:
+        elif y > 740:
             self.focus = "message"
         else:
             self.focus = "main"
@@ -682,7 +682,7 @@ class AutoModeTests(unittest.TestCase):
              "auto": True},
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None, speaker=spoken.append)
-        self.assertIn((1600 - 110, 62), gui.clicks)  # voice call button
+        self.assertIn((1600 - 100, 60), gui.clicks)  # voice call button
         self.assertEqual(spoken, ["main late ho jaunga"])
         self.assertTrue(r["spoken"])
         self.assertIn("virtual cable", r["message"])
@@ -876,7 +876,7 @@ class VisualDesktopTests(unittest.TestCase):
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None)
         self.assertTrue(r["auto_call"])
-        self.assertIn((1600 - 150, 62), gui.clicks)  # video icon
+        self.assertIn((1600 - 136, 60), gui.clicks)  # video icon
         self.assertEqual(gui.fields.get("search"), "Ali")
 
     def test_site_search_facebook_visual(self):
@@ -966,8 +966,8 @@ class VisualDesktopTests(unittest.TestCase):
             {"contact": "Ali", "auto": True},
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None)
-        call_clicks = [c for c in gui.clicks if c[1] == 62]
-        self.assertEqual(call_clicks, [(1600 - 110, 62)])
+        call_clicks = [c for c in gui.clicks if c[1] == 60]
+        self.assertEqual(call_clicks, [(1600 - 100, 60)])
 
     def test_restore_before_start_and_remove_backup(self):
         html = read_index()
@@ -1050,8 +1050,8 @@ class VisualDesktopTests(unittest.TestCase):
         self.assertTrue(r["needs_confirm"])
         self.assertEqual(gui.fields.get("search"), "Ali")
         self.assertEqual(gui.fields.get("message"), "salaam")
-        # Message click window ke neeche walay hisse mein (top+height-52)
-        self.assertTrue(any(y == 100 + 700 - 52 for _x, y in gui.clicks))
+        # Message click khane ke center par (bottom-34), chat par nahi
+        self.assertTrue(any(y == 100 + 700 - 34 for _x, y in gui.clicks))
         # Search Ctrl+F se focus hua (shortcut pehle)
         self.assertIn(("ctrl", "f"), gui.hotkeys)
 
@@ -1068,7 +1068,7 @@ class VisualDesktopTests(unittest.TestCase):
         self.assertLess(lay["video"][0], lay["voice"][0])
         # Window beech mein ho tab bhi call click rect ke andar
         lay2 = aronic._whatsapp_layout((200, 50, 1566, 818))
-        self.assertEqual(lay2["voice"], (1566 - 96, 106))
+        self.assertEqual(lay2["voice"], (1566 - 100, 110))
 
     def test_choice_voice_answer_in_live_ui(self):
         html = read_index()
@@ -1076,6 +1076,143 @@ class VisualDesktopTests(unittest.TestCase):
                        "choice_ids", "choice_kind === \"profile\"",
                        "Malik se ye sawal Roman Urdu"):
             self.assertIn(marker, html)
+
+    def test_ctypes_window_rect_no_recursion(self):
+        # _CtypesWindow ke left/top properties _window_rect ko bulati
+        # thi aur _window_rect unhi ko parhta tha — ctypes wala rasta
+        # (pygetwindow fail ho to) RecursionError se crash karta tha
+        win = aronic._CtypesWindow(12345)
+        self.assertIsNone(aronic._window_rect(win))  # crash nahi
+        self.assertEqual((win.left, win.top, win.width, win.height),
+                         (0, 0, 0, 0))
+
+    def test_whatsapp_web_tab_not_picked_over_desktop_app(self):
+        # Chrome mein khuli WhatsApp Web tab desktop app se pehle
+        # mil jati thi aur message browser mein type hota tha
+        web = FakeWindow("WhatsApp Web - Google Chrome")
+        web.process = "chrome.exe"
+        app = FakeWindow("WhatsApp")
+        app.process = "WhatsApp.exe"
+        gui = FakeGui(windows=[FakeWindow("ARONIC AI"), web, app])
+        self.assertIs(aronic._find_window(["whatsapp"], gui), app)
+        # Sirf web tab ho to koi window nahi — ghalat jagah type nahi
+        gui2 = FakeGui(windows=[FakeWindow("ARONIC AI"), web])
+        self.assertIsNone(aronic._find_window(["whatsapp"], gui2))
+
+    def test_required_window_missing_fails_loud_no_alt_tab(self):
+        # Window na mile to Alt+Tab se kisi bhi app mein type nahi —
+        # saaf error, koi hotkey/click nahi
+        gui = FakeGui(windows=[FakeWindow("ARONIC AI")])
+        with self.assertRaises(aronic.VisualActionError):
+            aronic.perform_action(
+                "whatsapp_message",
+                {"contact": "Ali", "message": "salaam"},
+                launcher=lambda name: {"name": "WA"},
+                gui=gui, sleeper=lambda s: None)
+        self.assertNotIn(("alt", "tab"), gui.hotkeys)
+        self.assertEqual(gui.typed, [])
+
+    def test_minimize_aronic_only_own_window(self):
+        # Title mein aronic anay wali har window minimize nahi hoti —
+        # code editor / folder wali window mehfooz rahe
+        code = FakeWindow("aronic.py - Visual Studio Code")
+        code.isMinimized = False
+        desk = FakeWindow("ARONIC AI")
+        desk.isMinimized = False
+        gui = FakeGui(windows=[code, desk])
+        aronic._minimize_aronic(gui, lambda s: None, ["whatsapp"])
+        self.assertFalse(code.isMinimized)
+        self.assertTrue(desk.isMinimized)
+        # Chrome saamne lana ho to ARONIC wali Chrome window peeche nahi
+        tab = FakeWindow("ARONIC AI - Google Chrome")
+        tab.isMinimized = False
+        gui2 = FakeGui(windows=[tab])
+        aronic._minimize_aronic(gui2, lambda s: None, ["chrome"])
+        self.assertFalse(tab.isMinimized)
+
+    def test_site_search_click_below_browser_chrome(self):
+        # Search click address bar (y<92) par nahi, site ke khane par
+        for site in ("youtube", "facebook", "github", "gmail", "x"):
+            for _x, y in aronic.VISUAL_SITES[site]["search_pos"]:
+                self.assertGreater(y, 100, site)
+        # Facebook par Ctrl+K address bar kholta hai, shortcut nahi
+        self.assertEqual(aronic.VISUAL_SITES["facebook"]["search_keys"],
+                         [])
+        # Chrome window beech mein ho to click uske rect se
+        chrome = FakeWindow("Google Chrome", left=100, top=50,
+                            width=1366, height=768)
+        gui = FakeGui(windows=[FakeWindow("ARONIC AI"), chrome])
+        aronic.perform_action(
+            "site_search", {"site": "facebook", "query": "Ali Raza"},
+            gui=gui, runner=lambda c: None, sleeper=lambda s: None,
+            opener=lambda u: None, profiles=[])
+        self.assertIn((100 + 235, 50 + 120), gui.clicks)
+        self.assertEqual(gui.fields.get("search"), "Ali Raza")
+
+    def test_profile_picker_never_launched_without_choice(self):
+        # Kai profiles, chuna hua nahi: browser khulta hi nahi
+        profiles = [{"id": "Default", "name": "Personal"},
+                    {"id": "Profile 1", "name": "Kaam"}]
+        ran = []
+        with self.assertRaises(aronic.VisualActionError):
+            aronic._visual_browser(FakeGui(), lambda s: None,
+                                   runner=ran.append,
+                                   profiles=profiles,
+                                   url="https://youtube.com")
+        self.assertEqual(ran, [])
+        # "google chrome" naam par bhi profile sawal pehle
+        r = aronic.perform_action(
+            "open_app", {"app": "google chrome"}, gui=FakeGui(),
+            runner=ran.append, sleeper=lambda s: None,
+            profiles=profiles)
+        self.assertTrue(r["needs_choice"])
+        self.assertEqual(r["choice_kind"], "profile")
+        self.assertEqual(ran, [])
+
+    def test_song_choice_id_opens_chosen_video(self):
+        html = ('"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":'
+                '"Pehla Gana"}]} "videoId":"abc12345678","title":'
+                '{"runs":[{"text":"Doosra Gana"}]}')
+        r = aronic.perform_action(
+            "youtube_search", {"query": "gana", "ask_choice": True},
+            youtube_fetcher=lambda u: html, sleeper=lambda s: None)
+        self.assertEqual(r["choice_ids"],
+                         ["dQw4w9WgXcQ", "abc12345678"])
+        # Chuni hui (doosri) video seedhi khulti hai, andaza click nahi
+        gui = FakeGui()
+        aronic.perform_action(
+            "youtube_search",
+            {"query": "gana", "choice_id": "abc12345678"},
+            gui=gui, runner=lambda c: None, sleeper=lambda s: None,
+            opener=lambda u: None, profiles=[])
+        self.assertIn("youtube.com/watch?v=abc12345678&autoplay=1",
+                      gui.typed)
+
+    def test_whatsapp_search_opens_chat_only(self):
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "whatsapp_open", {"contact": "Ali"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["visual"])
+        self.assertEqual(gui.fields.get("search"), "Ali")
+        self.assertIn("Ali ki chat", r["message"])
+
+    def test_14inch_layout_and_window_size(self):
+        html = read_index()
+        self.assertIn("@media(max-width:1400px)", html)
+        self.assertIn("@media(max-height:820px)", html)
+        import desktop
+        # 1366x768 (taskbar ke baad ~728) aur 1280x720 scaled
+        self.assertEqual(desktop.window_size((1366, 728)), (1280, 704))
+        self.assertEqual(desktop.window_size((1280, 680)), (1256, 656))
+        self.assertEqual(desktop.window_size((1920, 1040)), (1280, 800))
+        build = open(os.path.join(HERE, "BUILD-APP.bat"),
+                     encoding="utf-8").read()
+        for marker in ("--collect-all pyperclip", "--collect-all PIL",
+                       "--check-visual", "Pillow"):
+            self.assertIn(marker, build)
+
 
 
 class DailyCompanionTests(unittest.TestCase):
@@ -1335,7 +1472,7 @@ class HearingAndLiveModeTests(unittest.TestCase):
         for marker in ("MIC_CONSTRAINTS", "echoCancellation: true",
                        "noiseSuppression: true", "autoGainControl: true",
                        'id="micMeterFill"', "setMicMeter",
-                       "normalizeSamples", "rms > 0.006",
+                       "normalizeSamples", "rms > 0.016",
                        "elapsed >= minRecordMs", "Suna: "):
             self.assertIn(marker, self.html)
 
@@ -1415,7 +1552,7 @@ class FinalAuditRegressionTests(unittest.TestCase):
     def test_speak_sends_pin_header_for_mobile(self):
         with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        speak = html.split('fetch("/api/speak"')[1][:300]
+        speak = html.split('fetchWithTimeout("/api/speak"')[1][:300]
         self.assertIn("apiHeaders", speak)
 
     def test_static_files_whitelist_no_code_leak(self):
@@ -1556,7 +1693,7 @@ class VoiceOptionsTests(unittest.TestCase):
     def test_tts_preprocessing_client(self):
         for marker in ("function prepareTtsText", "Whats App",
                        "You Tube", "giga byte",
-                       "prepareTtsText(text).slice(0, 600)"):
+                       "const clean = prepareTtsText(text);"):
             self.assertIn(marker, self.html)
 
     def test_gemini_voices_grouped_picker(self):
@@ -1623,7 +1760,7 @@ class UrduVoiceDetectorTests(unittest.TestCase):
     def test_mic_gain_and_noise_settings(self):
         for marker in ("echoCancellation: true", "noiseSuppression: true",
                        "autoGainControl: true", "sampleRate: {ideal: 48000}",
-                       "gain.gain.value = 2.2", "rms > 0.006"):
+                       "gain.gain.value = 2.2", "rms > 0.016"):
             self.assertIn(marker, self.html)
 
     def test_fuzzy_urdu_commands_in_node(self):
@@ -2154,16 +2291,130 @@ WebSocket.instances = [];
             os.unlink(path)
         self.assertEqual(res.returncode, 0, res.stderr)
         out = json.loads(res.stdout)
-        self.assertEqual(out["modelsTried"],
-                         ["models/model-a", "models/model-b"])
+        # Network error par har model try karna aur key ko bina
+        # wajah cooldown par dalna purani susti thi
+        self.assertEqual(out["modelsTried"], ["models/model-a"])
         self.assertFalse(out["result"])
         self.assertFalse(out["active"])
-        self.assertTrue(out.get("cooldown"))
+        self.assertFalse(out.get("cooldown"))
         # Sach bata kar purana Live rasta
         self.assertTrue(any("purana Live rasta" in m
                             for m in out["msgs"]))
         self.assertTrue(out.get("fallbackLive") or
                         out.get("fallbackRoom"))
+
+
+
+class AuditFixRegressionTests(unittest.TestCase):
+    """Live/hearing/speed + keys persistence + interface + bats audit."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_host_origin_guard_blocks_rebinding(self):
+        self.assertTrue(aronic._host_allowed("127.0.0.1:8765", False))
+        self.assertTrue(aronic._host_allowed("localhost:8765", False))
+        self.assertFalse(aronic._host_allowed("evil.example.com", False))
+        self.assertFalse(aronic._host_allowed("evil.example.com", True))
+        self.assertTrue(aronic._host_allowed("192.168.1.5:8765", True))
+        self.assertFalse(aronic._host_allowed("8.8.8.8:8765", True))
+        server = aronic.make_server(0)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever,
+                         daemon=True).start()
+        try:
+            for headers in ({"Host": "evil.example.com"},
+                            {"Origin": "https://evil.example.com"}):
+                req = urllib.request.Request(
+                    "http://127.0.0.1:%d/api/settings-backup" % port,
+                    headers=headers)
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(cm.exception.code, 403)
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/aronic.py" % port, method="HEAD")
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(cm.exception.code, 404)
+        finally:
+            server.shutdown(); server.server_close()
+
+    def test_duplicate_port_bind_fails(self):
+        server = aronic.make_server(0)
+        try:
+            with self.assertRaises(OSError):
+                aronic.make_server(server.server_address[1])
+        finally:
+            server.server_close()
+
+    def test_settings_backup_oversize_and_bad_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            aronic.save_settings_backup(
+                {"aronic-memory-v1": '{"name":"Malik"}'}, path=path)
+            # Adhoora JSON banane wali kaat nahi: bari value chhoro,
+            # purani sahi value mehfooz rahe; ghalat type bhi na jaye
+            aronic.save_settings_backup(
+                {"aronic-memory-v1": "x" * 200001,
+                 "aronic-gemini-key": None,
+                 "aronic-mode": 123}, path=path)
+            loaded = aronic.load_settings_backup(path)
+            self.assertEqual(loaded["aronic-memory-v1"],
+                             '{"name":"Malik"}')
+            self.assertNotIn("aronic-gemini-key", loaded)
+            self.assertNotIn("aronic-mode", loaded)
+
+    def test_visual_log_not_in_repo_folder(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("APPDATA", None)
+            os.environ.pop("ARONIC_VISUAL_LOG", None)
+            self.assertNotEqual(
+                os.path.dirname(aronic._visual_log_path()), HERE)
+
+    def test_transcribe_accepts_good_text_without_retry(self):
+        calls = []
+
+        class Seg:
+            text = "youtube par gana chalao"
+            avg_logprob = -2.5
+            no_speech_prob = 0.2
+
+        class Model:
+            def transcribe(self, audio, language=None, **kw):
+                calls.append(language)
+                return [Seg()], None
+
+        with mock.patch.object(aronic, "_load_whisper",
+                               return_value=Model()):
+            text = aronic.transcribe_audio(b"RIFFfake", ".wav")
+        self.assertEqual(text, "youtube par gana chalao")
+        self.assertEqual(calls, ["ur"])  # 3 zubaanen dobara nahi
+
+    def test_js_audit_markers(self):
+        for marker in ("fetchWithTimeout", "geminiLiveGen",
+                       "geminiLiveFailKind", "sessionResumption",
+                       "storedObject", "storedArray",
+                       "_backupReady", "renderLiveToggle();\nsetMode",
+                       "aronic-speak", "aronic-voice-lang",
+                       "aronic-model", "makeSpeechBlob",
+                       "URL.revokeObjectURL", "pushHistory",
+                       "partialReply", "roomWhisperOn = true",
+                       "resumeRoomListening(); // roomPaused",
+                       "id:f.path", 'hr = 0'):
+            self.assertIn(marker, self.html, marker)
+
+    def test_bats_exe_lean_and_autostart(self):
+        def read(name):
+            with open(os.path.join(HERE, name),
+                      encoding="utf-8") as f:
+                return f.read()
+        build = read("BUILD-APP.bat")
+        self.assertIn("--exclude-module torch", build)
+        self.assertIn("--clean --noconfirm", build)
+        self.assertNotIn("pip install -q silero-vad", build)
+        self.assertIn("where ollama", read("START-ARONIC.bat"))
+        self.assertIn("ARONIC AI.lnk", read("REMOVE-AUTOSTART.bat"))
 
 
 if __name__ == "__main__":

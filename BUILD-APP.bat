@@ -10,24 +10,35 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-rem Optional open-source voice detector: lag jaye to acha, na lage to
-rem build nahi rukta - app browser wake word + Whisper VAD se chalegi.
-python -m pip install -q silero-vad openwakeword
-if errorlevel 1 echo Optional voice detector nahi laga, koi baat nahi - build jari hai.
+rem Optional voice detector (silero-vad + openwakeword) exe mein
+rem NAHI dalta: torch ke saath exe bohat bari aur build sust ho
+rem jata hai. Exe mein Whisper ka apna VAD + browser wake chalega;
+rem detector chahiye to START-ARONIC.bat wala rasta istemal karo.
 rem pyautogui ke saathi package bhi lazmi hain, warna exe mein visual
 rem kaam (search/type/click) khamoshi se fail ho jata hai
-python -m pip install -U pygetwindow pymsgbox pytweening pyscreeze pyrect mouseinfo pyperclip
-python -c "import pyautogui, pygetwindow; print('Visual hissa tayyar hai:', pyautogui.size())"
+python -m pip install -U pygetwindow pymsgbox pytweening pyscreeze pyrect mouseinfo pyperclip Pillow
+python -c "import pyautogui, pygetwindow, pyperclip; from PIL import Image; print('Visual hissa tayyar hai:', pyautogui.size())"
 if errorlevel 1 (
     echo.
     echo Visual wala hissa nahi laga - app screen par kaam nahi karegi.
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --hidden-import qrcode --hidden-import pyautogui --hidden-import pygetwindow desktop.py
+python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.
+    pause
+    exit /b 1
+)
+rem Exe ke ANDAR visual hissa hai ya nahi, ye bhi pakka karo - pehle
+rem sirf build walay Python mein check hota tha, bundle se hissa
+rem ghayab ho to WhatsApp/YouTube wala kaam khamoshi se fail hota tha
+"dist\ARONIC.exe" --check-visual
+if errorlevel 1 (
+    echo.
+    echo Exe ban gayi lekin visual hissa andar nahi gaya.
+    echo BUILD-APP.bat dobara chalao, phir bhi na ho to screenshot bhejo.
     pause
     exit /b 1
 )
