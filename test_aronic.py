@@ -5,7 +5,10 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -814,7 +817,7 @@ class HearingAndLiveModeTests(unittest.TestCase):
         for marker in ("MIC_CONSTRAINTS", "echoCancellation: true",
                        "noiseSuppression: true", "autoGainControl: true",
                        'id="micMeterFill"', "setMicMeter",
-                       "normalizeSamples", "rms > 0.008",
+                       "normalizeSamples", "rms > 0.006",
                        "elapsed >= minRecordMs", "Suna: "):
             self.assertIn(marker, self.html)
 
@@ -967,7 +970,7 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
                        "function acknowledgeCommand",
                        "Sun liya Malik. ",
                        '{voice:"ur-PK-AsadNeural", cache:true, priority:true}',
-                       "acknowledgeCommand(); await executePcAction(pcCmd)",
+                       "acknowledgeCommand(voiceHeard); await executePcAction(pcCmd)",
                        "reportTaskDone"):
             self.assertIn(marker, self.html)
 
@@ -984,7 +987,7 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
     def test_live_faster(self):
         for marker in ("gemini-2.5-flash-lite",
                        "silenceMs = (liveMode && liveConversation) ? 600 : 1000",
-                       'liveConversation) ? "tiny"',
+                       'liveConversation) ? "base"',
                        "LIVE MODE: jawab sirf 1-2 chhote jumlay",
                        "scheduleLiveListening(150)",
                        "prewarmAckVoice();",
@@ -1055,6 +1058,263 @@ class VoiceOptionsTests(unittest.TestCase):
                       "ur-IN-GulNeural", "ur-IN-SalmanNeural"):
             self.assertIn(voice, aronic.NEURAL_VOICES)
             self.assertIn('value="%s"' % voice, self.html)
+
+
+class UrduVoiceDetectorTests(unittest.TestCase):
+    """Urdu voice detector: ur-PK + Whisper race, echo, silent retry."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_browser_urpk_primary_with_whisper_race(self):
+        for marker in ("startVoiceRaceListening", "startBrowserRace",
+                       "startWhisperRace", "recordWhisperOnce",
+                       'rec.lang = (liveMode && liveConversation) ? "ur-PK"',
+                       "rec.interimResults = true",
+                       "rec.maxAlternatives = 5",
+                       "showInterimTranscript",
+                       '"Sun raha hoon: "',
+                       "isGoodTranscript(text, confidence)",
+                       "acceptVoiceTranscript(text)"):
+            self.assertIn(marker, self.html)
+        # Live ab sirf Whisper par nahi — race chalti hai
+        live = self.html.split("async function startLiveListening")[1][:500]
+        self.assertIn('startVoiceRaceListening({source:"live"})', live)
+
+    def test_echo_back_heard_then_execute(self):
+        for marker in ("function echoBackPhrase",
+                       '"Malik, aap ne kaha: "',
+                       '". Abhi kar ke deta hon."',
+                       "acknowledgeCommand(voiceHeard)",
+                       "pendingVoiceHeard = heard",
+                       "const voiceHeard = pendingVoiceHeard"):
+            self.assertIn(marker, self.html)
+
+    def test_never_says_dobara_bolo_silent_retry_best_guess(self):
+        self.assertNotIn('enqueueSpeech("Saaf nahi suna', self.html)
+        self.assertNotIn("Saaf nahi suna — qareeb se dobara bolo", self.html)
+        for marker in ("handleVoiceRaceFailure",
+                       "liveEmptyRetries < 2",
+                       '"Phir sun raha hoon Malik…"',
+                       "bestTranscript(voiceGuessCandidates)",
+                       "scheduleLiveListening(1800)"):
+            self.assertIn(marker, self.html)
+
+    def test_mic_gain_and_noise_settings(self):
+        for marker in ("echoCancellation: true", "noiseSuppression: true",
+                       "autoGainControl: true", "sampleRate: {ideal: 48000}",
+                       "gain.gain.value = 2.2", "rms > 0.006"):
+            self.assertIn(marker, self.html)
+
+    def test_fuzzy_urdu_commands_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        helpers = self.html.split("const ACK_PHRASE")[1]
+        helpers = "const ACK_PHRASE" + helpers.split("/* Har step bol kar")[0]
+        cases = r'''
+const out = {};
+for (const c of ["یوٹیوب پر گانا چلاؤ", "واٹس ایپ کھولو", "آواز کم کرو",
+                 "yutube par gana chalado", "awaj barhado", "salaam",
+                 "hmm", ""])
+  out[c] = [fuzzyNormalizeCommand(c), isGoodTranscript(c),
+            isGoodTranscript(c, 0.1)];
+out.echo = echoBackPhrase("youtube par gana chalao.");
+out.best = bestTranscript([{text:"hmm"},
+  {text:"gana chalao", confidence:0.2}, {text:""}]);
+console.log(JSON.stringify(out));
+'''
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8", delete=False) as f:
+            f.write(helpers + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(out["یوٹیوب پر گانا چلاؤ"][0],
+                         "youtube par gana chalao")
+        self.assertEqual(out["واٹس ایپ کھولو"][0], "whatsapp kholo")
+        self.assertEqual(out["آواز کم کرو"][0], "awaz kam karo")
+        self.assertIn("youtube", out["yutube par gana chalado"][0])
+        self.assertIn("awaz barha", out["awaj barhado"][0])
+        # Aadha/ek lafz bhi qabool, shor aur khaali nahi
+        self.assertTrue(out["salaam"][1])
+        self.assertTrue(out["salaam"][2])  # kam confidence par bhi
+        self.assertFalse(out["hmm"][1])
+        self.assertFalse(out[""][1])
+        self.assertEqual(
+            out["echo"],
+            "Malik, aap ne kaha: youtube par gana chalao. "
+            "Abhi kar ke deta hon.")
+        self.assertEqual(out["best"], "gana chalao")
+
+    def test_whisper_thresholds_accept_partial(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+        seen = {}
+
+        class Seg:
+            text = "gana chalao"
+            avg_logprob = -1.4
+            no_speech_prob = 0.6
+
+        class FakeModel:
+            def transcribe(self, audio, **kwargs):
+                seen.update(kwargs)
+                return [Seg()], None
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+            wav.writeframes(b"\x00\x10" * 4000)
+        with mock.patch.object(aronic, "_load_whisper",
+                               return_value=FakeModel()):
+            text = aronic.transcribe_audio(buf.getvalue(), ".wav", "base")
+        self.assertEqual(text, "gana chalao")
+        self.assertEqual(seen["vad_parameters"]["threshold"], 0.25)
+        self.assertEqual(seen["no_speech_threshold"], 0.7)
+        self.assertEqual(seen["log_prob_threshold"], -1.8)
+
+
+class OpenSourceVoiceDetectorTests(unittest.TestCase):
+    """Silero VAD + openWakeWord — dono optional, fallback pakka."""
+
+    def test_silero_trim_keeps_only_speech(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+        samples = np.zeros(48000, dtype=np.float32)
+        samples[16000:32000] = 0.5  # beech mein ek second boli hui awaz
+        with mock.patch.object(aronic, "silero_vad_available",
+                               return_value=True), \
+             mock.patch.object(aronic, "_load_silero_vad",
+                               return_value=object()), \
+             mock.patch.object(
+                 aronic, "_silero_speech_timestamps",
+                 return_value=[{"start": 14400, "end": 33600}]):
+            trimmed = aronic.trim_speech_silero(samples)
+        self.assertEqual(len(trimmed), 19200)
+        self.assertGreater(float(np.max(np.abs(trimmed))), 0.4)
+
+    def test_silero_unavailable_or_error_keeps_original(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+        samples = (np.ones(48000, dtype=np.float32) * 0.3)
+        # Package na ho
+        with mock.patch.object(aronic, "silero_vad_available",
+                               return_value=False):
+            self.assertEqual(len(aronic.trim_speech_silero(samples)), 48000)
+        # Model load fail
+        with mock.patch.object(aronic, "silero_vad_available",
+                               return_value=True), \
+             mock.patch.object(aronic, "_load_silero_vad",
+                               return_value=None):
+            self.assertEqual(len(aronic.trim_speech_silero(samples)), 48000)
+        # Speech bilkul na mile tab bhi asal audio (best guess)
+        with mock.patch.object(aronic, "silero_vad_available",
+                               return_value=True), \
+             mock.patch.object(aronic, "_load_silero_vad",
+                               return_value=object()), \
+             mock.patch.object(aronic, "_silero_speech_timestamps",
+                               return_value=[]):
+            self.assertEqual(len(aronic.trim_speech_silero(samples)), 48000)
+
+    def test_openwakeword_needs_custom_model_else_browser(self):
+        # Model file na ho to available nahi — browser wake hi rasta hai
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ARONIC_WAKE_MODEL", None)
+            with mock.patch.object(aronic, "wake_model_path",
+                                   return_value=""):
+                self.assertFalse(aronic.openwakeword_available())
+                self.assertIsNone(aronic.detect_wake_word([0.0] * 16000))
+
+    def test_openwakeword_detect_with_mock_model(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy nahi hai")
+
+        class FakeWake:
+            def reset(self):
+                pass
+
+            def predict(self, frame):
+                return {"aronic": 0.9 if np.max(np.abs(frame)) > 1000
+                        else 0.1}
+
+        loud = np.ones(16000, dtype=np.float32) * 0.8
+        quiet = np.zeros(16000, dtype=np.float32)
+        with mock.patch.object(aronic, "openwakeword_available",
+                               return_value=True), \
+             mock.patch.object(aronic, "_load_openwakeword",
+                               return_value=FakeWake()):
+            self.assertTrue(aronic.detect_wake_word(loud)["wake"])
+            self.assertFalse(aronic.detect_wake_word(quiet)["wake"])
+
+    def test_wake_check_endpoint_falls_back_to_browser(self):
+        server = aronic.make_server(0)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wav:
+                wav.setnchannels(1); wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\x00\x00" * 8000)
+            req = urllib.request.Request(
+                "http://127.0.0.1:%d/api/wake-check" % port,
+                data=buf.getvalue(),
+                headers={"Content-Type": "audio/wav"})
+            with mock.patch.object(aronic, "openwakeword_available",
+                                   return_value=False):
+                with urllib.request.urlopen(req, timeout=5) as res:
+                    data = json.loads(res.read().decode("utf-8"))
+            self.assertFalse(data["available"])
+            self.assertEqual(data["engine"], "browser")
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:%d/api/status" % port,
+                    timeout=5) as res:
+                status = json.loads(res.read().decode("utf-8"))
+            self.assertIn("silero_vad_available", status)
+            self.assertIn("openwakeword_available", status)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_bats_install_optional_non_fatal(self):
+        for name in ("START-ARONIC.bat", "BUILD-APP.bat"):
+            with open(os.path.join(HERE, name), encoding="utf-8") as f:
+                bat = f.read()
+            self.assertIn("silero-vad", bat, name)
+            self.assertIn("openwakeword", bat, name)
+        with open(os.path.join(HERE, "START-ARONIC.bat"),
+                  encoding="utf-8") as f:
+            start = f.read()
+        # Pooch kar, default NAHI, fail ho to bhi ARONIC chalta hai
+        self.assertIn("choice /c YN /t 8 /d N", start)
+        with open(os.path.join(HERE, "requirements.txt"),
+                  encoding="utf-8") as f:
+            req = f.read()
+        self.assertIn("# silero-vad", req)
+        self.assertIn("# openwakeword", req)
+
+    def test_client_uses_wake_check_only_when_available(self):
+        html = read_index()
+        for marker in ("checkWakeWord", '"/api/wake-check"',
+                       "serverStatus.openwakeword_available",
+                       "serverStatus.silero_vad_available",
+                       "Silero VAD"):
+            self.assertIn(marker, html)
 
 
 if __name__ == "__main__":

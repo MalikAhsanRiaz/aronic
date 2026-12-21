@@ -666,8 +666,131 @@ function geminiReplyCacheSet(text, reply){
   }catch(e){}
 }
 const ACK_PHRASE = "Abhi kar ke deta hon Malik.";
-function acknowledgeCommand(){
-  // Hukm sunte hi fori tasdeeq, hamesha Asad awaz mein (cache se)
+/* ---------- Urdu voice detector: suna hua samajhna ---------- */
+/* Browser pehchan (ur-PK) aksar Urdu script deti hai aur Whisper
+   kabhi Roman alfaaz bigaar deta hai. Ye hisa dono ko ek saaf
+   Roman Urdu hukm mein badalta hai taake parser pakar le — aadhi
+   suni baat bhi phenki nahi jati, best guess chalti hai. */
+const URDU_COMMAND_WORDS = {
+  "یوٹیوب":"youtube", "یو ٹیوب":"youtube", "واٹس ایپ":"whatsapp",
+  "واٹساپ":"whatsapp", "واٹس اپ":"whatsapp", "گوگل":"google",
+  "گانا":"gana", "گانے":"gana", "چلاؤ":"chalao", "چلاو":"chalao",
+  "چلا":"chala", "دو":"do", "کھولو":"kholo", "کھول":"khol",
+  "آواز":"awaz", "بڑھاؤ":"barhao", "بڑھا":"barha", "کم":"kam",
+  "بند":"band", "کرو":"karo", "کر":"kar", "خبریں":"khabrain",
+  "خبر":"khabar", "موسم":"mausam", "بریفنگ":"briefing",
+  "ٹائمر":"timer", "ریمائنڈر":"reminder", "اسکرین":"screen",
+  "دیکھو":"dekho", "فائل":"file", "میسج":"message", "کال":"call",
+  "کیسے":"kaisay", "ہو":"ho", "ہیں":"hain", "شکریہ":"shukriya",
+  "السلام":"assalam", "علیکم":"o alaikum", "اللہ":"allah",
+  "حافظ":"hafiz", "سناؤ":"sunao", "سناو":"sunao", "بتاؤ":"batao",
+  "وقت":"waqt", "کتنے":"kitne", "بجے":"baje", "نوٹ پیڈ":"notepad",
+  "کیلکولیٹر":"calculator", "کروم":"chrome", "اسپاٹیفائی":"spotify",
+  "لگاؤ":"lagao", "لگا":"laga", "تلاش":"search", "ڈھونڈو":"dhoondo",
+  "پر":"par", "پے":"par", "کو":"ko", "کا":"ka", "کی":"ki", "کے":"ke",
+  "میں":"mein", "مجھے":"mujhe", "میرا":"mera", "میری":"meri",
+  "ارونک":"aronic", "ارونیک":"aronic"
+};
+const ROMAN_MISHEARD = {
+  "yutube":"youtube", "youtub":"youtube", "youtoob":"youtube",
+  "watsapp":"whatsapp", "whatsap":"whatsapp", "watsap":"whatsapp",
+  "whatsappp":"whatsapp", "googal":"google", "ganaa":"gana",
+  "chalado":"chala do", "kholdo":"khol do", "awaaz":"awaz",
+  "awaj":"awaz", "barhado":"barha do", "khabren":"khabrain",
+  "khabrein":"khabrain", "kaise":"kaisay", "kese":"kaisay",
+  "notpad":"notepad", "calculater":"calculator",
+  "chalau":"chalao", "kholoo":"kholo", "sunaao":"sunao",
+  "bataao":"batao", "lagaoo":"lagao", "karoo":"karo"
+};
+const COMMAND_KEYWORDS = ["youtube","whatsapp","google","gana","chalao",
+  "kholo","awaz","khabrain","briefing","timer","reminder","screen",
+  "notepad","calculator","chrome","spotify","message","call","search",
+  "sunao","batao","lagao","band","barhao"];
+function editDistance(a, b){
+  const dp = Array.from({length:a.length + 1}, (_, i) => [i]);
+  for(let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for(let i = 1; i <= a.length; i++)
+    for(let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1,
+        dp[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+/* Bigri hui suni baat ko saaf hukm banao: Urdu script alfaaz Roman
+   mein, aam ghalat sunai dene walay alfaaz theek, aur command
+   keyword se ek-do harf door lafz bhi wahi keyword samjho. */
+function fuzzyNormalizeCommand(raw){
+  let t = " " + String(raw || "").toLowerCase()
+    .replace(/[.,!?;:"'’‘“”()\-–—،؟؛]/g, " ") + " ";
+  for(const [urdu, roman] of Object.entries(URDU_COMMAND_WORDS))
+    t = t.split(" " + urdu + " ").join(" " + roman + " ");
+  const words = t.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)
+    .map(w => ROMAN_MISHEARD[w] || w);
+  const fixed = [];
+  for(const word of words.join(" ").split(" ")){
+    if(word.length >= 4 && !COMMAND_KEYWORDS.includes(word)){
+      const near = COMMAND_KEYWORDS.find(k =>
+        Math.abs(k.length - word.length) <= 2 &&
+        editDistance(word, k) <= (k.length >= 7 ? 2 : 1));
+      fixed.push(near || word);
+    } else fixed.push(word);
+  }
+  // Shuru mein pukara gaya naam hukm nahi hai
+  while(fixed.length > 1 &&
+        ["aronic","aronik","aronek","hey","suno"].includes(fixed[0]))
+    fixed.shift();
+  return fixed.join(" ").trim();
+}
+const NOISE_TRANSCRIPTS = new Set(["hmm","hm","aa","aaa","uh","um",
+  "oh","ah","eh","haan","han","hain"]);
+/* Transcript kitna bharosay wala hai. Confidence browser aksar 0
+   deta hai (matlab maloom nahi) — is liye sirf confidence par
+   reject nahi karte; alfaaz aur command keyword zyada ahm hain.
+   Hadd jaan boojh kar neechi hai: aadha suna jumla bhi chalega. */
+function transcriptScore(text, confidence){
+  const clean = fuzzyNormalizeCommand(text);
+  if(!clean || NOISE_TRANSCRIPTS.has(clean)) return -1;
+  const words = clean.split(" ");
+  let score = Math.min(words.length, 8) * 2 + Math.min(clean.length, 60) / 10;
+  if(words.some(w => COMMAND_KEYWORDS.includes(w))) score += 6;
+  if(/[\u0600-\u06FF]/.test(text)) score += 2; // Urdu script = asal baat
+  if(typeof confidence === "number" && confidence > 0)
+    score += confidence * 6;
+  return score;
+}
+function isGoodTranscript(text, confidence){
+  // Neechi hadd: ek lafz "salaam" ya aadha jumla bhi qabool hai
+  return transcriptScore(text, confidence) >= 2.4;
+}
+function bestTranscript(candidates){
+  let best = "", bestScore = -1;
+  for(const c of candidates || []){
+    const text = typeof c === "string" ? c : (c && c.text) || "";
+    const score = transcriptScore(text,
+      typeof c === "object" && c ? c.confidence : undefined);
+    if(score > bestScore){ bestScore = score; best = text; }
+  }
+  return bestScore > 0 ? best : "";
+}
+/* Jo suna, wohi bol kar tasdeeq — Malik ko foran pata chale ke
+   ARONIC ne kya samjha, phir kaam shuru. */
+function echoBackPhrase(heard){
+  const clean = String(heard || "").replace(/\s+/g, " ")
+    .replace(/[.!?،؟]+$/g, "").trim().slice(0, 140);
+  return clean
+    ? "Malik, aap ne kaha: " + clean + ". Abhi kar ke deta hon."
+    : ACK_PHRASE;
+}
+let pendingVoiceHeard = ""; // awaz se aya hukm (echo ke liye)
+let pendingLiveHeard = "";  // barge-in wali baat ka suna hua jumla
+function acknowledgeCommand(heardText){
+  // Hukm sunte hi fori tasdeeq, hamesha Asad awaz mein
+  if(heardText){
+    const phrase = echoBackPhrase(heardText);
+    addMsg("bot", phrase);
+    enqueueSpeech(phrase,
+      {voice:"ur-PK-AsadNeural", cache:true, priority:true});
+    return;
+  }
   addMsg("bot", "Sun liya Malik. " + ACK_PHRASE);
   enqueueSpeech(ACK_PHRASE,
     {voice:"ur-PK-AsadNeural", cache:true, priority:true});
@@ -897,7 +1020,9 @@ async function loadServerStatus(){
   if(hs) hs.textContent = !serverStatus
     ? "Sunna: Browser"
     : serverStatus.whisper_available
-      ? "Sunna: Whisper ✓"
+      ? "Sunna: Whisper ✓" +
+        (serverStatus.silero_vad_available ? " + Silero VAD" : "") +
+        (serverStatus.openwakeword_available ? " + openWakeWord" : "")
       : "Sunna: Browser";
   const info = $("mobileInfo"), details = $("mobileDetails"), pinField = $("pinField");
   if(!info) return;
@@ -1064,7 +1189,8 @@ function confirmPcAction(cmd){
   yes.textContent = "Haan, draft kholo";
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
-  yes.onclick = () => { row.remove(); acknowledgeCommand(); executePcAction(cmd); };
+  // Tasdeeq (echo) pehle ho chuki hai — seedha kaam karo
+  yes.onclick = () => { row.remove(); executePcAction(cmd); };
   no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, message nahi bheja."); };
   row.append(yes, no); div.appendChild(row);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -1332,7 +1458,12 @@ function isLiveStopPhrase(text){
 }
 async function sendChat(text){
   text = text.trim(); if(!text) return;
-  if(chatBusy){ pendingLiveText = text; return; } // barge-in wali baat line mein
+  if(chatBusy){ // barge-in wali baat line mein, suna hua jumla saath
+    pendingLiveText = text;
+    pendingLiveHeard = pendingVoiceHeard; pendingVoiceHeard = "";
+    return;
+  }
+  const voiceHeard = pendingVoiceHeard; pendingVoiceHeard = "";
   chatBusy = true;
   const myTurn = ++turnSeq;
   if(liveMode && isLiveStopPhrase(text)){
@@ -1357,7 +1488,10 @@ async function sendChat(text){
     addMsg("user", text);
     const dailyCmd = parseDailyCommand(text);
     if(dailyCmd){
-      if(!/\b(pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(pc|computer)\b/i.test(text))
+      // Awaz wala hukm: suna hua bol kar tasdeeq, phir kaam.
+      // Type kiya ho to purani tasdeeq (confirm walay kaam par nahi).
+      if(voiceHeard) acknowledgeCommand(voiceHeard);
+      else if(!/\b(pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(pc|computer)\b/i.test(text))
         acknowledgeCommand(); // awaz aur kaam saath saath (parallel)
       await dailyCmd();
       history.push({role:"user",content:text},
@@ -1371,8 +1505,11 @@ async function sendChat(text){
     const pcCmd = parsePcCommand(text);
     if(pcCmd){
       setCoreState("thinking","Hukm par amal…");
-      if(pcCmd.needsConfirm && !autoMode) confirmPcAction(pcCmd);
-      else { acknowledgeCommand(); await executePcAction(pcCmd); }
+      if(pcCmd.needsConfirm && !autoMode){
+        if(voiceHeard) acknowledgeCommand(voiceHeard);
+        confirmPcAction(pcCmd);
+      }
+      else { acknowledgeCommand(voiceHeard); await executePcAction(pcCmd); }
       history.push({role:"user",content:text},
                    {role:"assistant",content:"PC action: " + pcCmd.label});
       await waitSpeechQueue();
@@ -1382,7 +1519,9 @@ async function sendChat(text){
       return;
     }
     setCoreState("thinking","Thinking…");
-    if(liveMode && liveConversation && text.split(/\s+/).length >= 6)
+    // Awaz wali baat pehle dohra kar tasdeeq, phir jawab
+    if(voiceHeard) acknowledgeCommand(voiceHeard);
+    else if(liveMode && liveConversation && text.split(/\s+/).length >= 6)
       enqueueSpeech(BACKCHANNELS[backchannelIdx++ % BACKCHANNELS.length]);
     const learned = learnFrom(text);
     const botDiv = addMsg("bot", learned ? learned + "\n\n" : "");
@@ -1417,7 +1556,8 @@ async function sendChat(text){
         turnTiming.thinkMs = performance.now() - turnStartedAt;
         renderTiming();
       }
-      stopSpeaking(); // demo jawab mein yaad wali baat pehle se hai
+      // Echo tasdeeq chal rahi ho to use mat kaato
+      if(!voiceHeard) stopSpeaking();
       botText.textContent = reply;
       setSpeed(null, null);
       enqueueSpeech(reply);
@@ -1433,6 +1573,7 @@ async function sendChat(text){
     chatBusy = false;
     if(pendingLiveText){
       const next = pendingLiveText; pendingLiveText = "";
+      pendingVoiceHeard = pendingLiveHeard; pendingLiveHeard = "";
       setTimeout(() => sendChat(next), 150);
     } else if(liveMode && liveConversation){
       scheduleLiveListening(150); // jawab ke baad khud sunna shuru
@@ -1977,13 +2118,16 @@ function resumeRoomListening(){
 }
 function handleRoomTranscript(text, isFinal){
   if(chatBusy) return;
+  // Bolte hi alfaaz screen par (live interim transcript)
+  if(!isFinal && (liveConversation || Date.now() < awaitingCommandUntil ||
+     parseWakeCommand(text)))
+    showInterimTranscript(text);
   // Live guftagu chal rahi ho to naam dobara lena zaroori nahi
   if(liveMode && liveConversation && isFinal){
     const command = normalizeSpeech(text);
     if(command){
       pauseRoomListening();
-      $("hearingStatus").textContent = "Suna: " + command;
-      sendChat(command);
+      acceptVoiceTranscript(command);
     }
     return;
   }
@@ -1995,7 +2139,7 @@ function handleRoomTranscript(text, isFinal){
       if(liveMode){ liveConversation = true; liveEmptyRetries = 0; }
       pauseRoomListening();
       setRoomStatus("Jaag gaya — hukm mil gaya: “" + wake.command + "”", true);
-      sendChat(wake.command);
+      acceptVoiceTranscript(wake.command);
     } else {
       setCoreState("listening", "Jaag gaya — hukm bolo");
       setRoomStatus("Jaag gaya hoon Malik — ab hukm bolo, 9 second ke andar.", true);
@@ -2010,7 +2154,7 @@ function handleRoomTranscript(text, isFinal){
       if(liveMode){ liveConversation = true; liveEmptyRetries = 0; }
       pauseRoomListening();
       setRoomStatus("Hukm mil gaya: “" + command + "”", true);
-      sendChat(command);
+      acceptVoiceTranscript(command);
     }
     return;
   }
@@ -2042,6 +2186,18 @@ async function startRoomWhisperChunks(){
       const raw = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
       if(raw.size > 4000){
         const blob = await blobToWav16k(raw).catch(() => raw);
+        // openWakeWord (custom model ho to) pehle wake naam check
+        // karta hai; na ho to browser/Whisper wake hi chalta hai
+        if(serverStatus && serverStatus.openwakeword_available &&
+           Date.now() >= awaitingCommandUntil && !liveConversation){
+          const wake = await checkWakeWord(blob).catch(() => null);
+          if(wake && wake.available){
+            if(wake.wake) handleRoomTranscript("aronic", true);
+            if(roomMode && !roomPaused && !chatBusy)
+              setTimeout(startRoomWhisperChunks, 250);
+            return;
+          }
+        }
         const text = await transcribeRecording(blob);
         if(text){
           $("hearingStatus").textContent = "Suna: " + text;
@@ -2063,7 +2219,7 @@ function startRoomListening(){
   if(!SR){ startRoomWhisperChunks(); return; }
   const rec = new SR();
   roomRec = rec;
-  rec.lang = $("voiceLang").value;
+  rec.lang = liveMode ? "ur-PK" : $("voiceLang").value;
   rec.continuous = true;       // musalsal sunna
   rec.interimResults = true;   // wake word foran pakarna
   rec.maxAlternatives = 3;     // door ki awaz ke liye zyada mauqay
@@ -2202,7 +2358,7 @@ $("voiceLang").onchange = () => {
 let whisperRecorder = null;
 const MIC_CONSTRAINTS = {
   echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-  channelCount: 1
+  channelCount: 1, sampleRate: {ideal: 48000}
 };
 function setMicMeter(rms){
   const fill = $("micMeterFill");
@@ -2227,12 +2383,12 @@ function scheduleLiveListening(delay = 150){
 }
 async function startLiveListening(){
   if(!liveMode || !liveConversation || chatBusy || speechPlaying ||
-     whisperRecorder) return;
+     voiceRace) return;
   pauseRoomListening();
   setCoreState("listening", "Live — sun raha hoon, bolo");
   setRoomStatus("Live guftagu — bolo Malik, naam lena zaroori nahi.", true);
-  const handled = await startWhisperListening();
-  if(!handled) startBrowserListening();
+  // Urdu voice detector race: browser ur-PK fori + Whisper saath saath
+  await startVoiceRaceListening({source:"live"});
 }
 /* Recording ko 16 kHz mono WAV bana kar bhejo. Server khud decode
    karta hai, is liye puranay PyAV (av) ka metadata_errors wala bug
@@ -2272,10 +2428,22 @@ async function blobToWav16k(blob){
     ctx.close().catch(() => {});
   }
 }
+/* openWakeWord wake check (server par, optional custom model).
+   Available na ho to null — browser wake word hi rasta hai. */
+async function checkWakeWord(blob){
+  const res = await fetch("/api/wake-check", {
+    method:"POST",
+    headers: apiHeaders({"Content-Type": blob.type || "audio/wav"}),
+    body: blob
+  });
+  if(!res.ok) return null;
+  return res.json().catch(() => null);
+}
 async function transcribeRecording(blob){
   const started = performance.now();
-  // Live mein tiny model — sab se tez; aam halat mein user ki pasand
-  const model = (liveMode && liveConversation) ? "tiny"
+  // Live mein browser ur-PK fori jeet-ta hai; Whisper sirf fallback
+  // hai is liye wahan base model — tiny Urdu aksar khaali deta tha
+  const model = (liveMode && liveConversation) ? "base"
     : $("whisperModel") ? $("whisperModel").value : "base";
   // Parallel: transcribe ke saath tasdeeq awaz cache aur dimagh garam
   prewarmAckVoice();
@@ -2292,162 +2460,321 @@ async function transcribeRecording(blob){
   if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
   return (data.text || "").trim();
 }
-async function startWhisperListening(){
-  if(whisperRecorder){ whisperRecorder.stop(); return true; }
-  if(!navigator.mediaDevices || !window.MediaRecorder) return false;
-  let stream;
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({audio: MIC_CONSTRAINTS});
-  }catch(e){
-    addMsg("bot","Mic ki ijazat nahi mili. Browser mein mic Allow karo, phir dobara bolo.");
-    return true;
-  }
-  if(roomMode) pauseRoomListening();
-  const chunks = [];
-  const rec = new MediaRecorder(stream);
-  whisperRecorder = rec;
-  // Khamoshi pehchano: halki awaz bhi pakro (RMS > 0.008). Live mein
-  // 0.6s khamoshi = baat khatam (fori jawab), aam halat mein 1.0s.
-  const silenceMs = (liveMode && liveConversation) ? 600 : 1000;
-  const minRecordMs = (liveMode && liveConversation) ? 700 : 1200;
-  let audioCtx = null, silenceTimer = null, heardSpeech = false;
-  const recStartedAt = performance.now();
-  try{
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const analyser = audioCtx.createAnalyser();
-    audioCtx.createMediaStreamSource(stream).connect(analyser);
-    const buf = new Float32Array(analyser.fftSize);
-    const watch = setInterval(() => {
-      if(whisperRecorder !== rec){ clearInterval(watch); setMicMeter(0); return; }
-      analyser.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for(const v of buf) sum += v * v;
-      const rms = Math.sqrt(sum / buf.length);
-      setMicMeter(rms);
-      if(rms > 0.008){
-        heardSpeech = true;
-        clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => {
-          const elapsed = performance.now() - recStartedAt;
-          if(heardSpeech && elapsed >= minRecordMs) rec.stop();
-          else if(heardSpeech)
-            silenceTimer = setTimeout(() => rec.stop(), minRecordMs - elapsed);
-        }, silenceMs);
-      }
-    }, 50);
-  }catch(e){ /* analyser na chale to waqt wala stop hai */ }
-  const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} }, 20000);
-  rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
-  rec.onstop = async () => {
-    clearTimeout(hardStop); clearTimeout(silenceTimer);
-    whisperRecorder = null;
-    stream.getTracks().forEach(t => t.stop());
-    if(audioCtx) audioCtx.close().catch(() => {});
-    const rawBlob = new Blob(chunks, {type: rec.mimeType || "audio/webm"});
-    const blob = await blobToWav16k(rawBlob).catch(() => rawBlob);
-    setMicMeter(0);
-    if(rawBlob.size < 1200){
-      if(liveMode && liveConversation && liveEmptyRetries < 2){
-        liveEmptyRetries++;
-        setRoomStatus("Awaz nahi ayi — dobara sun raha hoon, bolo.", true);
-        scheduleLiveListening(300);
-      } else {
-        addMsg("bot","Awaz nahi ayi — qareeb se dobara bolo.");
-        if(liveMode) liveConversation = false;
-        resumeRoomListening();
-      }
-      return;
-    }
-    setCoreState("thinking","Whisper sun raha hai…");
-    try{
-      const text = await transcribeRecording(blob);
-      if(!text){
-        if(liveMode && liveConversation && liveEmptyRetries < 2){
-          liveEmptyRetries++;
-          setRoomStatus("Saaf nahi suna — dobara bolo Malik.", true);
-          enqueueSpeech("Saaf nahi suna, dobara bolo.");
-          await waitSpeechQueue();
-          scheduleLiveListening(250);
-        } else {
-          addMsg("bot","Saaf nahi suna — qareeb se dobara bolo.");
-          if(liveMode) liveConversation = false;
-          resumeRoomListening();
-        }
-        return;
-      }
-      liveEmptyRetries = 0;
-      $("hearingStatus").textContent = "Suna: " + text;
-      $("chatInput").value = text;
-      sendChat(text);
-    }catch(e){
-      if(e.message === "whisper-missing"){
-        addMsg("bot","Whisper install nahi hai, browser wali pehchan se sun raha hoon. " +
-          "Behtar sunne ke liye PC par: pip install faster-whisper");
-        startBrowserListening();
-      } else if(e.message === "pin"){
-        addMsg("bot","PIN chahiye. Mobile Remote wale khane mein PC wala PIN lagao.");
-        const pf = $("pinField"); if(pf) pf.hidden = false;
-        resumeRoomListening();
-      } else {
-        addMsg("bot","Sunne mein masla aya — browser se try karta hoon.");
-        startBrowserListening();
-      }
-    }
-  };
-  rec.start();
-  setCoreState("listening","Sun raha hoon… bolo (Whisper)");
-  $("micBtn").textContent = "Ruko";
-  const resetBtn = () => { $("micBtn").textContent = "Bolo"; };
-  rec.addEventListener("stop", resetBtn);
+/* ---------- Urdu voice detector race ---------- */
+/* Do kaan saath saath sunte hain: browser ki ur-PK pehchan (fori,
+   interim alfaaz screen par) aur local Whisper (recording se).
+   Jo pehle saaf jumla de, wohi jeet-ta hai — doosra ruk jata hai.
+   Kuch saaf na mile to "dobara bolo" kabhi nahi: khamoshi se do
+   dafa phir sunta hai, phir jo best guess mila wohi chala deta hai. */
+let voiceRace = null;
+let voiceGuessCandidates = [];
+let whisperMissingNoteShown = false;
+function acceptVoiceTranscript(rawText){
+  const heard = String(rawText || "").trim();
+  if(!heard) return false;
+  const command = fuzzyNormalizeCommand(heard) || heard;
+  liveEmptyRetries = 0;
+  voiceGuessCandidates = [];
+  $("hearingStatus").textContent = "Suna: " + heard;
+  $("chatInput").value = command;
+  pendingVoiceHeard = heard; // sendChat suna hua bol kar tasdeeq karega
+  sendChat(command);
   return true;
 }
-function startBrowserListening(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){
-    addMsg("bot","Is browser mein voice input nahi hai. Chrome ya Edge mein kholo, ya type karke baat karo.");
+function showInterimTranscript(text){
+  const clean = String(text || "").trim();
+  if(clean) $("hearingStatus").textContent = "Sun raha hoon: " + clean + "…";
+}
+function cleanupVoiceRace(race){
+  clearTimeout(race.interimTimer);
+  if(race.sr){
+    const rec = race.sr; race.sr = null;
+    rec.onresult = null; rec.onerror = null; rec.onend = null;
+    try{ rec.abort(); }catch(e){}
+  }
+  if(race.stopRecording){ const stop = race.stopRecording;
+    race.stopRecording = null; stop(); }
+  if(voiceRace === race) voiceRace = null;
+  $("micBtn").textContent = "Bolo";
+  setMicMeter(0);
+}
+function stopVoiceRace(){
+  if(!voiceRace) return;
+  const race = voiceRace;
+  race.done = true;
+  cleanupVoiceRace(race);
+  setCoreState(roomMode ? "listening" : "idle",
+    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+  resumeRoomListening();
+}
+function handleVoiceRaceFailure(race){
+  if(race.done) return;
+  race.done = true;
+  voiceGuessCandidates.push(...race.candidates);
+  cleanupVoiceRace(race);
+  if(race.fatal === "mic"){
+    addMsg("bot", "Mic ki ijazat nahi mili Malik. Browser mein mic " +
+      "Allow karo, phir main sununga.");
     resumeRoomListening();
     return;
   }
-  if(roomMode) pauseRoomListening();
-  const rec = new SR();
-  rec.lang = $("voiceLang").value;
-  rec.interimResults = false;
-  rec.maxAlternatives = 3;
-  let speechEndedAt = null;
-  rec.onstart = () => setCoreState("listening","Listening… bolo");
-  rec.onspeechend = () => { speechEndedAt = performance.now(); };
-  rec.onresult = e => {
-    if(speechEndedAt) lastListenMs = performance.now() - speechEndedAt;
-    let text = "";
-    for(let a = 0; a < e.results[0].length; a++)
-      if(e.results[0][a].transcript.length > text.length)
-        text = e.results[0][a].transcript;
-    $("hearingStatus").textContent = "Suna: " + text;
-    $("chatInput").value = text;
-    sendChat(text);
-  };
-  rec.onerror = () => {
-    setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
-    addMsg("bot","Saaf nahi suna — qareeb se dobara bolo.");
+  if(race.fatal === "pin"){
+    addMsg("bot", "PIN chahiye. Mobile Remote wale khane mein PC wala PIN lagao.");
+    const pf = $("pinField"); if(pf) pf.hidden = false;
     resumeRoomListening();
+    return;
+  }
+  // Pehli nakami par kabhi "dobara bolo" nahi — khamoshi se phir suno
+  if(liveEmptyRetries < 2){
+    liveEmptyRetries++;
+    setRoomStatus("Phir sun raha hoon Malik…", true);
+    $("hearingStatus").textContent = "Sun raha hoon…";
+    if(liveMode && liveConversation) scheduleLiveListening(250);
+    else setTimeout(() => startVoiceRaceListening({source:race.source}), 250);
+    return;
+  }
+  liveEmptyRetries = 0;
+  // Do koshishon ke baad jo best guess mila, wohi chalao
+  const best = bestTranscript(voiceGuessCandidates);
+  voiceGuessCandidates = [];
+  if(best){ acceptVoiceTranscript(best); return; }
+  if(liveMode && liveConversation){
+    // Guftagu khatam nahi hoti: thori dair baad khud phir sunega
+    setRoomStatus("Sun raha hoon Malik — bolo, main yahin hoon.", true);
+    scheduleLiveListening(1800);
+    return;
+  }
+  addMsg("bot", "Awaz nahi ayi Malik. Mic ke qareeb bolo, main sun raha hoon.");
+  resumeRoomListening();
+}
+async function startVoiceRaceListening(opts = {}){
+  if(voiceRace){ stopVoiceRace(); return true; }
+  if(roomMode) pauseRoomListening();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const useBrowser = !!SR && opts.browser !== false;
+  const useWhisper = opts.whisper !== false && !!navigator.mediaDevices &&
+    !!window.MediaRecorder &&
+    !(serverStatus && !serverStatus.whisper_available);
+  if(!useBrowser && !useWhisper){
+    addMsg("bot", "Is browser mein voice input nahi hai. Chrome ya Edge " +
+      "mein kholo, ya type karke baat karo.");
+    resumeRoomListening();
+    return false;
+  }
+  const race = {done:false, candidates:[], sr:null, stopRecording:null,
+    interimTimer:null, fatal:"", source:opts.source || "mic",
+    startedAt:performance.now(), pending:(useBrowser ? 1 : 0) +
+    (useWhisper ? 1 : 0), srFinished:false, whisperFinished:false};
+  voiceRace = race;
+  setCoreState("listening", liveMode && liveConversation
+    ? "Live — sun raha hoon, bolo" : "Sun raha hoon… bolo");
+  $("micBtn").textContent = "Ruko";
+  const win = (text, confidence) => {
+    if(race.done || !isGoodTranscript(text, confidence)) return false;
+    race.done = true;
+    lastListenMs = performance.now() - race.startedAt;
+    cleanupVoiceRace(race);
+    acceptVoiceTranscript(text);
+    return true;
+  };
+  const finishAttempt = which => {
+    if(race.done) return;
+    if(which === "browser"){
+      if(race.srFinished) return;
+      race.srFinished = true;
+    } else {
+      if(race.whisperFinished) return;
+      race.whisperFinished = true;
+    }
+    if(--race.pending <= 0) handleVoiceRaceFailure(race);
+  };
+  // Dono saath shuru: browser fori interim deta hai, Whisper peeche
+  // recording se pakka transcript laata hai. Pehla saaf jeet-ta hai.
+  if(useBrowser) startBrowserRace(race, win, finishAttempt);
+  if(useWhisper) startWhisperRace(race, win, finishAttempt);
+  return true;
+}
+/* Browser ur-PK pehchan: interim alfaaz foran screen par, final ya
+   thehra hua interim (partial) bhi qabool — hadd neechi hai. */
+function startBrowserRace(race, win, finishAttempt){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new SR();
+  race.sr = rec;
+  // Live mein hamesha Urdu detector; mic par user ki chuni zuban
+  rec.lang = (liveMode && liveConversation) ? "ur-PK"
+    : ($("voiceLang").value || "ur-PK");
+  rec.continuous = true;
+  rec.interimResults = true;   // bolte hi alfaaz screen par
+  rec.maxAlternatives = 5;     // har alternative ek mauqa hai
+  let finalText = "", lastInterim = "";
+  rec.onresult = e => {
+    if(race.done) return;
+    let interim = "";
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const result = e.results[i];
+      for(let a = 0; a < result.length; a++){
+        const alt = result[a];
+        if(alt.transcript && alt.transcript.trim())
+          race.candidates.push({text:alt.transcript.trim(),
+            confidence:alt.confidence});
+      }
+      if(result.isFinal){
+        const best = bestTranscript(Array.from(result).map(alt =>
+          ({text:alt.transcript, confidence:alt.confidence})));
+        if(best) finalText = (finalText + " " + best).trim();
+      } else {
+        interim += result[0].transcript;
+      }
+    }
+    showInterimTranscript(finalText || interim);
+    if(finalText && win(finalText)) return;
+    // Partial qabool: interim thehar jaye (1.1s na badle) aur samajh
+    // aye to final ka intezar kiye baghair wohi chala do
+    const partial = (finalText + " " + interim).trim();
+    if(partial && partial !== lastInterim){
+      lastInterim = partial;
+      clearTimeout(race.interimTimer);
+      race.interimTimer = setTimeout(() => {
+        if(!race.done) win(partial);
+      }, 1100);
+    }
+  };
+  rec.onerror = e => {
+    if(e.error === "not-allowed" || e.error === "service-not-allowed")
+      race.fatal = race.fatal || "mic";
+    // no-speech / network / aborted: Whisper abhi bhi sun raha hai,
+    // is liye koi error awaz nahi — race apna faisla khud karegi
+    finishAttempt("browser");
   };
   rec.onend = () => {
-    if(coreState === "listening" && !chatBusy)
-      setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
-    if(!chatBusy) resumeRoomListening();
+    if(race.done) return;
+    if(finalText && win(finalText)) return;
+    finishAttempt("browser");
   };
-  rec.start();
+  try{ rec.start(); }
+  catch(e){ finishAttempt("browser"); }
+}
+/* Whisper recording: mic gain/noise settings ke saath, khamoshi par
+   khud rukti hai. Race jeet jaye to recording phenk di jati hai. */
+function recordWhisperOnce(race){
+  return new Promise(resolve => {
+    (async () => {
+      let stream;
+      try{
+        stream = await navigator.mediaDevices.getUserMedia(
+          {audio: MIC_CONSTRAINTS});
+      }catch(e){ resolve({error:"mic"}); return; }
+      if(race.done){
+        stream.getTracks().forEach(t => t.stop());
+        resolve({error:"done"}); return;
+      }
+      const chunks = [];
+      const rec = new MediaRecorder(stream);
+      whisperRecorder = rec;
+      race.stopRecording = () => { try{ rec.stop(); }catch(e){} };
+      // Khamoshi pehchano: halki awaz bhi pakro (gain ke baad RMS
+      // > 0.006). Live mein 0.6s khamoshi = baat khatam.
+      const silenceMs = (liveMode && liveConversation) ? 600 : 1000;
+      const minRecordMs = (liveMode && liveConversation) ? 700 : 1200;
+      let audioCtx = null, silenceTimer = null, heardSpeech = false;
+      const recStartedAt = performance.now();
+      try{
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const analyser = audioCtx.createAnalyser();
+        const gain = audioCtx.createGain();
+        gain.gain.value = 2.2; // halki/door ki awaz zor se naapo
+        audioCtx.createMediaStreamSource(stream).connect(gain);
+        gain.connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+        const watch = setInterval(() => {
+          if(whisperRecorder !== rec){
+            clearInterval(watch); setMicMeter(0); return;
+          }
+          analyser.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for(const v of buf) sum += v * v;
+          const rms = Math.sqrt(sum / buf.length);
+          setMicMeter(rms / 2.2);
+          if(rms > 0.006){
+            heardSpeech = true;
+            clearTimeout(silenceTimer);
+            silenceTimer = setTimeout(() => {
+              const elapsed = performance.now() - recStartedAt;
+              if(heardSpeech && elapsed >= minRecordMs) rec.stop();
+              else if(heardSpeech)
+                silenceTimer = setTimeout(() => rec.stop(),
+                  minRecordMs - elapsed);
+            }, silenceMs);
+          }
+        }, 50);
+      }catch(e){ /* analyser na chale to waqt wala stop hai */ }
+      const hardStop = setTimeout(() => { try{ rec.stop(); }catch(e){} },
+        20000);
+      // Bilkul awaz na aye to jaldi ruk kar khamoshi se dobara suno
+      const noSpeechStop = setTimeout(() => {
+        if(!heardSpeech){ try{ rec.stop(); }catch(e){} }
+      }, 7000);
+      rec.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+      rec.onstop = async () => {
+        clearTimeout(hardStop); clearTimeout(noSpeechStop);
+        clearTimeout(silenceTimer);
+        if(whisperRecorder === rec) whisperRecorder = null;
+        stream.getTracks().forEach(t => t.stop());
+        if(audioCtx) audioCtx.close().catch(() => {});
+        setMicMeter(0);
+        const rawBlob = new Blob(chunks,
+          {type: rec.mimeType || "audio/webm"});
+        const blob = race.done ? rawBlob
+          : await blobToWav16k(rawBlob).catch(() => rawBlob);
+        resolve({blob, rawSize:rawBlob.size, heardSpeech});
+      };
+      rec.start();
+    })();
+  });
+}
+async function startWhisperRace(race, win, finishAttempt){
+  try{
+    const rec = await recordWhisperOnce(race);
+    if(race.done) return;
+    if(rec.error){
+      if(rec.error === "mic") race.fatal = race.fatal || "mic";
+      return;
+    }
+    if(rec.rawSize < 1200 || !rec.heardSpeech) return;
+    if(!race.srFinished)
+      setCoreState("thinking", "Whisper sun raha hai…");
+    const text = await transcribeRecording(rec.blob);
+    if(race.done) return;
+    if(text){
+      race.candidates.push({text});
+      showInterimTranscript(text);
+      win(text);
+    }
+  }catch(e){
+    if(e.message === "pin") race.fatal = "pin";
+    if(e.message === "whisper-missing" && !whisperMissingNoteShown){
+      whisperMissingNoteShown = true;
+      addMsg("bot", "Whisper install nahi hai, browser wali Urdu pehchan " +
+        "se sun raha hoon. Behtar sunne ke liye PC par: " +
+        "pip install faster-whisper");
+    }
+    // doosra masla: browser pehchan abhi race mein hai
+  }finally{
+    finishAttempt("whisper");
+  }
+}
+async function startWhisperListening(){
+  // Purana naam: ab dono kaan (browser ur-PK + Whisper) race karte hain
+  return startVoiceRaceListening({source:"mic"});
+}
+function startBrowserListening(){
+  startVoiceRaceListening({source:"mic", whisper:false});
 }
 $("micBtn").onclick = async () => {
-  // Whisper pehle (local, Urdu behtar), na chale to browser pehchan
-  if(serverStatus && !serverStatus.whisper_available){
-    startBrowserListening();
-    return;
-  }
-  const handled = await startWhisperListening();
-  if(!handled) startBrowserListening();
+  if(voiceRace){ stopVoiceRace(); return; }
+  liveEmptyRetries = 0;
+  voiceGuessCandidates = [];
+  await startVoiceRaceListening({source:"mic"});
 };
 
 

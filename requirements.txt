@@ -5,3 +5,7 @@ qrcode>=7.4
 pyautogui>=0.9
 psutil>=5.9
 av>=12.0
+# Optional open-source voice detector — na ho to ARONIC browser wake
+# word + Whisper ke apne VAD se chalega. Chaho to uncomment karo:
+# silero-vad>=5.0
+# openwakeword>=0.6

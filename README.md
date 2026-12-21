@@ -397,15 +397,17 @@ hai. Jo chahiye, Brain list se chun lo.
 
 ### Hukm par tasdeeq aur har step ki khabar
 
-Koi kaam bolo to ARONIC pehle foran Asad awaz mein kehta hai:
-**"Abhi kar ke deta hon Malik"** — phir har step bol kar aur chat mein
+Awaz se koi baat ya kaam bolo to ARONIC pehle jo suna, wohi bol kar
+tasdeeq karta hai: **"Malik, aap ne kaha: YouTube par gana chalao.
+Abhi kar ke deta hon"** — taake foran pata chale ke us ne kya samjha.
+Phir har step bol kar aur chat mein
 batata hai, misal: "YouTube khol raha hon… gana dhoond raha hon… gana
 mil gaya, chala diya hai", aur aakhir mein "Ho gaya Malik" report deta
 hai. Tasdeeq wali awaz pehle se cache mein tayyar rehti hai, is liye
 foran ati hai aur kaam us ke saath saath shuru ho jata hai.
 
 Live guftagu bhi tez ki hai: khamoshi sirf **0.6 second** par baat
-khatam samjhi jati hai, Live mein Whisper ka **tiny** model sunta hai,
+khatam samjhi jati hai, browser ki Urdu pehchan fori jawab deti hai,
 dimagh **Gemini flash-lite** se shuru hota hai, jawab 1-2 jumlay rehta
 hai, aur sunne ke saath saath tasdeeq awaz aur dimagh pehle se tayyar
 ho jate hain.
@@ -501,10 +503,16 @@ recognition ke liye browser ko internet bhi chahiye ho sakta hai.
 
 ### Whisper sunna — behtar Urdu pehchan
 
-Mic wala button ab pehle **Whisper** try karta hai: tumhari awaz record ho
-kar tumhare apne PC par faster-whisper model se text banti hai. Urdu aur
-Roman Urdu browser wali pehchan se kaafi behtar samajh ati hai, aur internet
-bhi nahi chahiye.
+Sunna ab **Urdu voice detector race** hai: do kaan saath saath sunte
+hain — browser ki **ur-PK Urdu pehchan** (bolte hi alfaaz screen par
+"Sun raha hoon: …" line mein ate hain) aur tumhare apne PC par
+**Whisper** (faster-whisper, offline). Jo pehle saaf jumla de, wohi
+jeet-ta hai. Aadha suna jumla bhi qabool hai, kam confidence par bhi
+reject nahi hota, aur Urdu script mein aya hukm (یوٹیوب پر گانا چلاؤ)
+khud Roman Urdu hukm ban kar chal jata hai. Kuch saaf na mile to
+ARONIC **"dobara bolo" kabhi nahi kehta** — khamoshi se do dafa phir
+sunta hai, phir jo best guess mila wohi chala deta hai. Live guftagu
+mein bhi yehi race chalti hai, is liye jawab foran ata hai.
 
 - **Sunna (Whisper)** wali list se model chuno: **Tiny** sab se tez,
   **Base** tez aur saaf (default, recommended), **Small** sab se saaf
@@ -770,7 +778,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **92 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **105 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -782,7 +790,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 92 tests
+├── test_aronic.py          # 105 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -854,6 +862,37 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 
 Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho
 jayegi.
+
+---
+
+## Open Source Shukriya
+
+ARONIC in open-source projects ki madad se sunta aur bolta hai — sab
+ka shukriya:
+
+| Project | Kaam | License |
+| --- | --- | --- |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Awaz hai ya khamoshi, ye pehchanna aur khamoshi kaatna (optional) | MIT |
+| [openWakeWord](https://github.com/dscripka/openWakeWord) | Wake naam ki pehchan (optional, custom model ke saath) | Apache-2.0 (code) |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Local Whisper sunna (andar Silero VAD bhi istemal hota hai) | MIT |
+| [edge-tts](https://github.com/rany2/edge-tts) | Asad/Uzma neural awazein | LGPL-3.0 |
+
+**Silero VAD** optional hai: `silero-vad` package install ho to server
+Whisper se pehle khamoshi kaat deta hai, sunna tez aur saaf hota hai.
+Na ho to kuch nahi rukta — Whisper ka apna VAD waisa hi kaam karta hai.
+Band karna ho to `ARONIC_SILERO_VAD=0` set kar do.
+
+**openWakeWord** bhi optional hai aur is ke liye apna train kiya hua
+"Aronic" model chahiye: model file `aronic_wake.onnx` naam se is
+folder mein rakho (ya `ARONIC_WAKE_MODEL` mein path do). Hum koi tayyar
+wake model bundle nahi karte — openWakeWord ke tayyar models ki license
+alag (CC BY-NC-SA) hai aur wo "Aronic" naam ke hain bhi nahi. Model na
+ho to wake word browser ki Urdu pehchan se hi chalta hai, bilkul waisa
+jaisa pehle tha.
+
+`START-ARONIC.bat` pehli dafa poochh kar ye optional package lagata hai
+(default NAHI, download bara hai) aur fail ho jayen to bhi ARONIC pura
+chalta hai.
 
 ---
 

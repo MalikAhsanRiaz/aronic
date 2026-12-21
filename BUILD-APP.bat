@@ -10,6 +10,10 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+rem Optional open-source voice detector: lag jaye to acha, na lage to
+rem build nahi rukta - app browser wake word + Whisper VAD se chalegi.
+python -m pip install -q silero-vad openwakeword
+if errorlevel 1 echo Optional voice detector nahi laga, koi baat nahi - build jari hai.
 python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --hidden-import qrcode --hidden-import pyautogui desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.

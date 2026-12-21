@@ -8,6 +8,7 @@ opens in demo mode with voice, memory and Guardian tools working.
 Endpoints (sab isi PC par chalte hain):
   POST /api/speak       neural voices Asad/Uzma/Gul/Salman/Swara/Madhur
   POST /api/transcribe  Whisper se awaz sunna (faster-whisper, local)
+  POST /api/wake-check  openWakeWord wake check (optional, model ho to)
   POST /api/action      PC control — sirf whitelist wale kaam
   GET  /api/status      mobile remote ki maloomat (URL/PIN sirf PC par)
   GET  /api/qr.svg      mobile URL ka QR code (qrcode ho to)
@@ -21,6 +22,7 @@ PIN ke baghair doosra device koi action/chat nahi kar sakta.
 import argparse
 import asyncio
 import functools
+import importlib.util
 import http.server
 import io
 import json
@@ -162,6 +164,175 @@ def whisper_available():
         return False
 
 
+# ------------------------------------------- open-source voice detector
+# Silero VAD (MIT, snakers4) aur openWakeWord (Apache-2.0 code,
+# dscripka) — dono OPTIONAL hain. Install na hon, model na ho, ya
+# koi error aye to ARONIC puranay tareeqay (browser wake + Whisper
+# ka apna VAD) par chalta rehta hai, kabhi rukta nahi.
+def _module_present(name):
+    """Package hai ya nahi — import kiye baghair (torch bhaari hai)."""
+    try:
+        return importlib.util.find_spec(name) is not None
+    except Exception:
+        return False
+
+
+def silero_vad_available():
+    return (os.environ.get("ARONIC_SILERO_VAD", "1") != "0"
+            and _module_present("silero_vad"))
+
+
+_silero_model = None
+_silero_failed = False
+_silero_lock = threading.Lock()
+
+
+def _load_silero_vad():
+    """Silero VAD model ek dafa load karo; na mile to None (fallback)."""
+    global _silero_model, _silero_failed
+    if _silero_model is not None or _silero_failed:
+        return _silero_model
+    with _silero_lock:
+        if _silero_model is None and not _silero_failed:
+            try:
+                from silero_vad import load_silero_vad
+                _silero_model = load_silero_vad()
+            except Exception:
+                _silero_failed = True
+    return _silero_model
+
+
+def _silero_speech_timestamps(model, samples):
+    """Silero se speech hisay (sample number mein) lao."""
+    import torch
+    from silero_vad import get_speech_timestamps
+
+    audio = torch.from_numpy(samples)
+    return get_speech_timestamps(
+        audio, model, sampling_rate=16000, threshold=0.35,
+        min_speech_duration_ms=80, min_silence_duration_ms=300,
+        speech_pad_ms=200)
+
+
+def trim_speech_silero(samples):
+    """Silero VAD se khamoshi kaat kar sirf boli hui awaz rakho.
+
+    Optional hai: package/model/error kuch bhi ho to asal audio
+    waisa ka waisa wapis. Speech bilkul na mile tab bhi asal audio
+    hi jata hai — aadha suna jumla phenkna nahi, best guess chalegi.
+    Khamoshi katne se Whisper tez hota hai aur khaali hisay par
+    ghalat alfaaz (hallucination) kam ate hain.
+    """
+    try:
+        import numpy as np
+
+        samples = np.asarray(samples, dtype=np.float32)
+        if len(samples) < 4800 or not silero_vad_available():
+            return samples
+        model = _load_silero_vad()
+        if model is None:
+            return samples
+        stamps = _silero_speech_timestamps(model, samples)
+        if not stamps:
+            return samples
+        parts = [samples[max(0, int(s["start"])):int(s["end"])]
+                 for s in stamps]
+        parts = [p for p in parts if len(p)]
+        if not parts:
+            return samples
+        trimmed = np.concatenate(parts).astype(np.float32)
+        # Bohat chhota reh jaye ya kuch kata hi na ho to asal rakho
+        if len(trimmed) < 3200 or len(trimmed) >= len(samples):
+            return samples
+        return np.ascontiguousarray(trimmed)
+    except Exception:
+        return samples
+
+
+def wake_model_path():
+    """Custom "Aronic" wake model ka path, agar rakha ho.
+
+    openWakeWord ke tayyar model (alexa/hey_jarvis waghera) ARONIC
+    ke naam ke nahi hain aur un ki license bhi alag hai, is liye
+    hum koi model bundle nahi karte. Apna train kiya hua model
+    aronic_wake.onnx naam se is folder mein rakho, ya
+    ARONIC_WAKE_MODEL mein path do — tab hi ye rasta chalta hai,
+    warna browser wake word hi kaam karta hai.
+    """
+    env = os.environ.get("ARONIC_WAKE_MODEL", "").strip()
+    if env and os.path.isfile(env):
+        return env
+    for name in ("aronic_wake.onnx", "aronic_wake.tflite"):
+        path = os.path.join(HERE, name)
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def openwakeword_available():
+    return _module_present("openwakeword") and bool(wake_model_path())
+
+
+_oww_model = None
+_oww_failed = False
+_oww_lock = threading.Lock()
+
+
+def _load_openwakeword():
+    """openWakeWord model ek dafa load karo; na mile to None."""
+    global _oww_model, _oww_failed
+    if _oww_model is not None or _oww_failed:
+        return _oww_model
+    with _oww_lock:
+        if _oww_model is None and not _oww_failed:
+            try:
+                from openwakeword.model import Model
+
+                path = wake_model_path()
+                if not path:
+                    _oww_failed = True
+                    return None
+                framework = "onnx" if path.endswith(".onnx") else "tflite"
+                _oww_model = Model(wakeword_models=[path],
+                                   inference_framework=framework)
+            except Exception:
+                _oww_failed = True
+    return _oww_model
+
+
+def detect_wake_word(samples, threshold=0.5):
+    """openWakeWord se wake naam check karo.
+
+    Returns {"wake": bool, "score": float} ya None jab openWakeWord
+    ya custom model mojood nahi — tab browser wake hi rasta hai.
+    """
+    try:
+        import numpy as np
+
+        if not openwakeword_available():
+            return None
+        model = _load_openwakeword()
+        if model is None:
+            return None
+        pcm = np.clip(np.asarray(samples, dtype=np.float32),
+                      -1.0, 1.0)
+        pcm = (pcm * 32767).astype(np.int16)
+        if hasattr(model, "reset"):
+            model.reset()
+        best = 0.0
+        # openWakeWord 16 kHz par 1280 sample (80ms) ke frame leta hai
+        for i in range(0, max(len(pcm), 1), 1280):
+            frame = pcm[i:i + 1280]
+            if len(frame) < 1280:
+                frame = np.pad(frame, (0, 1280 - len(frame)))
+            scores = model.predict(frame)
+            if isinstance(scores, dict) and scores:
+                best = max(best, float(max(scores.values())))
+        return {"wake": best >= threshold, "score": round(best, 4)}
+    except Exception:
+        return None
+
+
 def decode_wav_to_array(data):
     """WAV bytes ko 16 kHz mono float32 array mein badlo (stdlib wave).
 
@@ -235,8 +406,10 @@ def _transcribe_once(model, audio, language):
     """Ek koshish: (text, score). Score zyada = zyada bharosa.
 
     beam_size=5 aur temperature=0 se ghalat alfaaz kam hote hain.
-    VAD naram rakha hai (threshold 0.35, speech_pad 400ms) taake
-    halki ya door ki awaz ka pehla/aakhri lafz kat na jaye.
+    VAD bohat naram rakha hai (threshold 0.25, speech_pad 500ms) aur
+    no_speech/log_prob ki hadd neechi hai taake halki ya door ki
+    awaz ka aadha jumla bhi wapis aye — khaali transcript par
+    ARONIC ko "dobara bolo" kehna hi na pare, best guess chalti hai.
     """
     segments, _info = model.transcribe(
         audio,
@@ -247,13 +420,13 @@ def _transcribe_once(model, audio, language):
         without_timestamps=True,
         vad_filter=True,
         vad_parameters={
-            "threshold": 0.35,
-            "min_speech_duration_ms": 100,
+            "threshold": 0.25,
+            "min_speech_duration_ms": 50,
             "min_silence_duration_ms": 700,
-            "speech_pad_ms": 400,
+            "speech_pad_ms": 500,
         },
-        no_speech_threshold=0.45,
-        log_prob_threshold=-1.2,
+        no_speech_threshold=0.7,
+        log_prob_threshold=-1.8,
         compression_ratio_threshold=2.4,
         initial_prompt=WHISPER_INITIAL_PROMPT,
     )
@@ -294,7 +467,9 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
         except Exception:
             decoded = None
         if decoded is not None and len(decoded):
-            audio = decoded
+            # Silero VAD (optional) khamoshi kaat de to Whisper tez
+            # aur saaf; na ho to audio waisa hi jata hai
+            audio = trim_speech_silero(decoded)
     path = None
     if audio is None:
         fd, path = tempfile.mkstemp(suffix=suffix or ".webm")
@@ -315,8 +490,9 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
                 raise
             if score > best_score:
                 best_text, best_score = text, score
-            # Saaf jawab mil gaya to baaki koshishon ka intezar nahi.
-            if best_text and best_score > -1.0:
+            # Theek-thaak jawab mil gaya to baaki koshishon ka intezar
+            # nahi — aadha suna jumla bhi best guess ke tor par qabool.
+            if best_text and best_score > -1.6:
                 break
         return best_text
     finally:
@@ -874,6 +1050,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 "lan": self.config.lan,
                 "pin_required": bool(self.config.lan and not local),
                 "whisper_available": whisper_available(),
+                "silero_vad_available": silero_vad_available(),
+                "openwakeword_available": openwakeword_available(),
                 "whisper_model": WHISPER_MODEL,
                 "whisper_models": list(WHISPER_MODELS),
                 "actions": sorted(ALLOWED_ACTIONS),
@@ -951,6 +1129,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._handle_speak()
         elif path == "/api/transcribe":
             self._handle_transcribe()
+        elif path == "/api/wake-check":
+            self._handle_wake_check()
         elif path == "/api/action":
             self._handle_action()
         elif path in ("/api/files/open", "/api/power"):
@@ -1047,6 +1227,31 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(502, {"error": "Whisper fail: %s" % exc})
             return
         self._send_json(200, {"ok": True, "text": text})
+
+    def _handle_wake_check(self):
+        """openWakeWord wake check — optional, na ho to browser wake."""
+        if not self._require_pin():
+            return
+        body = self._read_body(MAX_AUDIO_BYTES)
+        if body is None:
+            self._send_json(400, {"error": "audio khaali ya bohat bara hai"})
+            return
+        if not openwakeword_available():
+            self._send_json(200, {"ok": True, "available": False,
+                                  "wake": False, "engine": "browser"})
+            return
+        try:
+            samples = decode_wav_to_array(body)
+        except Exception:
+            self._send_json(400, {"error": "WAV audio chahiye"})
+            return
+        result = detect_wake_word(samples)
+        if result is None:
+            self._send_json(200, {"ok": True, "available": False,
+                                  "wake": False, "engine": "browser"})
+            return
+        self._send_json(200, {"ok": True, "available": True,
+                              "engine": "openwakeword", **result})
 
     def _handle_action(self):
         if not self._require_pin():
