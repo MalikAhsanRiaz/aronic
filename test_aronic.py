@@ -2153,7 +2153,7 @@ function addMsg(who, text){
   const div = {who, childNodes:[null, {textContent:text}]};
   out.msgs.push(div); return div;
 }
-function setCoreState(){}
+function setCoreState(state){ (out.coreStates = out.coreStates || []).push(state); }
 function setRoomStatus(t){ out.roomStatus = t; }
 function showInterimTranscript(t){ out.interim = t; }
 function setMicMeter(){}
@@ -2241,9 +2241,50 @@ WebSocket.instances = [];
     m.childNodes[1].textContent.includes("youtube"));
   out.botShown = out.msgs.some(m => m.who === "bot" &&
     m.childNodes[1].textContent.includes("abhi karta hon"));
-  // Barge-in: interrupted par bajti awaz band
+  // Tail truncation fix: turnComplete playback khatam honay se
+  // pehle aye to flush nahi, 300ms khamoshi tail schedule ho
+  const stoppedBeforeTail = out.stopped;
+  await ws.onmessage({data: JSON.stringify(
+    {serverContent:{turnComplete:true}})});
+  out.tailStopped = out.stopped - stoppedBeforeTail;
+  out.tailNextPlayAt = geminiLiveNextPlayAt;
+  out.tailSources = geminiLiveSources.length;
+  out.tailMs = Math.round(geminiLiveTailUntil - performance.now());
+  // Report tail ke doran nahi jayegi (awaz kaat deti thi)
+  const sentBeforeReport = ws.sent.length;
+  geminiLiveReportDone("test");
+  out.reportSentDuringTail = ws.sent.length - sentBeforeReport;
+  // Late chunk turnComplete ke baad: tail cancel karke chunk
+  // schedule, phir tail dobara — chunk katta nahi
+  const startedBeforeLate = out.started;
+  await ws.onmessage({data: JSON.stringify({serverContent:{
+    modelTurn:{parts:[{inlineData:{data:pcm.toString("base64"),
+      mimeType:"audio/pcm;rate=24000"}}]}}})});
+  out.lateChunkStarted = out.started - startedBeforeLate;
+  out.lateNextPlayAt = geminiLiveNextPlayAt;
+  out.lateSources = geminiLiveSources.length; out.lateTurnDone = geminiLiveTurnDone; out.lateTail = !!geminiLiveTailSource; out.lateTailStart = geminiLiveTailStartAt;
+  // Tail ke doran echo interrupted: flush nahi hona chahiye
+  const stoppedBeforeEcho = out.stopped;
   await ws.onmessage({data: JSON.stringify(
     {serverContent:{interrupted:true}})});
+  out.echoStopped = out.stopped - stoppedBeforeEcho;
+  out.sourcesAfterEcho = geminiLiveSources.length;
+  // Playback + tail asal mein khatam: report ab jaye, listening
+  for(const src of [...geminiLiveSources])
+    if(src.onended) src.onended();
+  out.sourcesAfterEnd = geminiLiveSources.length;
+  out.reportSentAfterTail = ws.sent.length - sentBeforeReport;
+  out.lastCoreState = out.coreStates[out.coreStates.length - 1];
+  // Naya jawab chal raha ho to asal barge-in ab bhi flush kare
+  await ws.onmessage({data: JSON.stringify({serverContent:{
+    outputTranscription:{text:"Ek aur jawab."},
+    modelTurn:{parts:[{inlineData:{data:pcm.toString("base64"),
+      mimeType:"audio/pcm;rate=24000"}}]}}})});
+  const stoppedBeforeBarge = out.stopped;
+  await ws.onmessage({data: JSON.stringify(
+    {serverContent:{interrupted:true}})});
+  out.bargeStopped = out.stopped - stoppedBeforeBarge;
+  await new Promise(r => setTimeout(r, 160));
   out.executedAfterInterrupt = [...out.executed];
   await p;
   console.log(JSON.stringify(out, (k,v) => k === "msgs" ? undefined : v));
@@ -2285,8 +2326,11 @@ WebSocket.instances = [];
         self.assertNotIn("12 alfaaz", instruction)
         self.assertIn("mukammal jumlay", instruction)
         for marker in ("now + 0.1", "now + 0.08",
-                       "geminiLiveSources.length && rms < 0.07",
-                       "if(geminiLiveActive || geminiLiveSources.length) return;",
+                       "rms < (geminiLiveTurnDone ? 0.12 : 0.07)",
+                       "if(geminiLiveActive || geminiLivePlaybackBusy()) return;",
+                       "GEMINI_LIVE_TAIL_MS = 300",
+                       "geminiLiveScheduleTail",
+                       "sc.generationComplete || sc.turnComplete",
                        "maxOutputTokens:400"):
             self.assertIn(marker, self.html)
         self.assertEqual(vad["silenceDurationMs"], 500)
@@ -2308,7 +2352,26 @@ WebSocket.instances = [];
         self.assertTrue(out["userShown"])
         self.assertTrue(out["botShown"])
         self.assertGreaterEqual(out["started"], 1)   # jawab baja
-        self.assertGreaterEqual(out["stopped"], 1)   # barge-in band
+        # Tail: turnComplete par flush nahi, 300ms tail schedule
+        # (chunk 0.1s @0.1 jitter + 0.3 tail = nextPlayAt 0.5)
+        self.assertEqual(out["tailStopped"], 0)
+        self.assertAlmostEqual(out["tailNextPlayAt"], 0.5, places=6)
+        self.assertEqual(out["tailSources"], 2)  # chunk + tail
+        self.assertGreater(out["tailMs"], 400)
+        self.assertEqual(out["reportSentDuringTail"], 0)
+        # Late chunk: chunk + naya tail start, nextPlayAt 0.6
+        self.assertEqual(out["lateChunkStarted"], 2, out)
+        self.assertAlmostEqual(out["lateNextPlayAt"], 0.6, places=6)
+        self.assertEqual(out["lateSources"], 3)
+        # Echo interrupted tail mein flush nahi karta
+        self.assertEqual(out["echoStopped"], 0)
+        self.assertEqual(out["sourcesAfterEcho"], 3)
+        # Playback khatam honay ke baad hi report + listening
+        self.assertEqual(out["sourcesAfterEnd"], 0)
+        self.assertEqual(out["reportSentAfterTail"], 1)
+        self.assertEqual(out["lastCoreState"], "listening")
+        # Asal barge-in (naya jawab chal raha) ab bhi band karta hai
+        self.assertGreaterEqual(out["bargeStopped"], 1)
         self.assertIn("youtube_search", out["executedAfterInterrupt"])
 
     def test_gemini_live_fallback_when_ws_fails(self):

@@ -1729,6 +1729,17 @@ let geminiLiveWarm = false;       // session pehle se jura (mic band)
 let geminiLivePrewarming = false; // app khulte hi session garam ho raha
 let geminiLiveKeepAliveTimer = null;
 let geminiLiveLastAudioAt = 0;
+/* Tail guard: turnComplete aksar aakhri audio bajne se pehle aa
+   jata hai. Us par playback flush/report/listening par jana aakhri
+   alfaaz kaat deta tha — is liye 300ms khamoshi tail lagta hai aur
+   sab kuch playback asal mein khatam honay ke baad hota hai. */
+const GEMINI_LIVE_TAIL_MS = 300;
+let geminiLiveTailSource = null;  // 300ms khamoshi wala source
+let geminiLiveTailStartAt = 0;    // tail kab shuru hoga (ctx time)
+let geminiLiveTailUntil = 0;      // tail kab khatam (performance.now)
+let geminiLiveTurnDone = false;   // generation/turn complete aa gaya
+let geminiLivePendingReport = false; // report tail ke baad jayegi
+let geminiLiveTailTimer = null;
 /* Jawab shuru ho jaye to hukm turnComplete ka intezar kiye baghair
    chala do (tasdeeq ke saath saath kaam). Thora ruk kar taake
    transcript mukammal ho jaye; dedupe dobara chalne se rokta hai. */
@@ -1749,13 +1760,100 @@ function geminiLiveScheduleCommandCheck(){
 }
 /* Kaam ho jaye to model ko khabar do — lekin us ki tasdeeq wali
    awaz kat na jaye, is liye bolna khatam honay ka intezar karo. */
+function geminiLivePlaybackBusy(){
+  return geminiLiveSources.length > 0 ||
+    performance.now() < geminiLiveTailUntil;
+}
 function geminiLiveReportDone(label){
-  // Bolti awaz ko roko mat aur doosri lambi report bhi mat chalao:
-  // kaam chat/overlay mein dikh chuka hai. Sirf khamoshi ho to
-  // ek lafz ki khabar bhej do, warna guftagu aage barhne do.
-  if(!geminiLiveActive || geminiLiveSources.length) return;
+  // Bolti awaz ko roko mat: report text bhejna model ka naya turn
+  // shuru karke chalti awaz ka aakhri hissa kaat sakta hai. Jawab
+  // chal raha ho (chunks ke beech ka khaali lamha bhi) ya tail
+  // baaki ho to report line mein rakho, playback khatam honay par
+  // bhejo. Kaam chat/overlay mein pehle hi dikh chuka hai.
+  if(!geminiLiveActive) return;
+  if(geminiLivePlaybackBusy() || geminiLiveBotDiv){
+    geminiLivePendingReport = true;
+    geminiLiveArmTailTimer();
+    return;
+  }
   geminiLiveSendText("[System note: kaam ho gaya. Sirf ye bolo: " +
     "'Ho gaya Malik.']");
+}
+/* Playback + tail khatam honay par hi listening/report. onended
+   kisi wajah se na aye to timer bhi yehi kaam kar deta hai. */
+function geminiLiveArmTailTimer(){
+  clearTimeout(geminiLiveTailTimer);
+  const wait = Math.max(50, geminiLiveTailUntil - performance.now() + 50);
+  geminiLiveTailTimer = setTimeout(() => {
+    geminiLiveTailTimer = null;
+    if(!geminiLiveSources.length) geminiLivePlaybackFinished();
+  }, wait);
+  if(geminiLiveTailTimer.unref) geminiLiveTailTimer.unref();
+}
+function geminiLivePlaybackFinished(){
+  if(geminiLiveSources.length) return;
+  geminiLiveNextPlayAt = 0;
+  geminiLiveTailSource = null;
+  geminiLiveTailStartAt = 0;
+  geminiLiveTurnDone = false;
+  if(geminiLiveActive)
+    setCoreState("listening", "Live — sun raha hoon, bolo");
+  if(geminiLivePendingReport){
+    geminiLivePendingReport = false;
+    // Nayi baat shuru ho gayi ho to purani report mat bhejo
+    if(geminiLiveActive && !geminiLiveUserText.trim() &&
+       !geminiLiveBotDiv)
+      geminiLiveSendText("[System note: kaam ho gaya. Sirf ye bolo: " +
+        "'Ho gaya Malik.']");
+  }
+}
+/* Aakhri chunk ke baad 300ms khamoshi schedule karo. Late chunk
+   aye to na-shuru-hua tail cancel karke chunk usi jagah bajta hai
+   aur tail us ke baad dobara lag jata hai — koi chunk katta nahi. */
+function geminiLiveScheduleTail(){
+  geminiLiveTurnDone = true;
+  const ctx = geminiLivePlayCtx;
+  if(!ctx || !speakReplies){
+    geminiLiveTailUntil = performance.now() + GEMINI_LIVE_TAIL_MS;
+    geminiLiveArmTailTimer();
+    return;
+  }
+  if(geminiLiveTailSource) return;
+  try{
+    if(ctx.state === "suspended") ctx.resume().catch(() => {});
+    const tailSamples = Math.round(24000 * GEMINI_LIVE_TAIL_MS / 1000);
+    const buffer = ctx.createBuffer(1, tailSamples, 24000);
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const startAt = Math.max(geminiLiveNextPlayAt, now + 0.02);
+    src.start(startAt);
+    geminiLiveNextPlayAt = startAt + buffer.duration;
+    geminiLiveTailSource = src;
+    geminiLiveTailStartAt = startAt;
+    geminiLiveTailUntil = performance.now() +
+      Math.max(0, (startAt - now) * 1000) + GEMINI_LIVE_TAIL_MS;
+    geminiLiveSources.push(src);
+    src.onended = () => geminiLiveSourceEnded(src);
+    geminiLiveArmTailTimer();
+  }catch(e){
+    geminiLiveTailUntil = performance.now() + GEMINI_LIVE_TAIL_MS;
+    geminiLiveArmTailTimer();
+  }
+}
+function geminiLiveSourceEnded(src){
+  const wasTail = geminiLiveTailSource === src;
+  geminiLiveSources = geminiLiveSources.filter(s => s !== src);
+  if(wasTail){
+    geminiLiveTailSource = null;
+    geminiLiveTailStartAt = 0;
+  }
+  if(!geminiLiveSources.length &&
+     (wasTail || performance.now() >= geminiLiveTailUntil - 20))
+    geminiLivePlaybackFinished();
+  else if(!geminiLiveSources.length)
+    geminiLiveArmTailTimer();
 }
 
 function geminiLiveWanted(){
@@ -1862,10 +1960,21 @@ function geminiLivePlayChunk(b64){
     if(!samples.length) return;
     const buffer = ctx.createBuffer(1, samples.length, 24000);
     buffer.getChannelData(0).set(samples);
+    const now = ctx.currentTime;
+    // Late chunk: na-shuru-hua khamoshi tail hata kar chunk usi
+    // jagah schedule karo, tail baad mein dobara lagega
+    if(geminiLiveTailSource &&
+       geminiLiveTailStartAt > now + 0.02){
+      const tail = geminiLiveTailSource;
+      geminiLiveTailSource = null;
+      geminiLiveNextPlayAt = geminiLiveTailStartAt;
+      geminiLiveTailStartAt = 0;
+      geminiLiveSources = geminiLiveSources.filter(s => s !== tail);
+      try{ tail.onended = null; tail.stop(); }catch(e){}
+    }
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.connect(ctx.destination);
-    const now = ctx.currentTime;
     // Jitter buffer: pehli chunk 100ms baad, underrun ho to 80ms
     // aage schedule — awaz beech mein kat ti nahi
     if(!geminiLiveSources.length && geminiLiveNextPlayAt < now + 0.1)
@@ -1875,14 +1984,9 @@ function geminiLivePlayChunk(b64){
     src.start(geminiLiveNextPlayAt);
     geminiLiveNextPlayAt += buffer.duration;
     geminiLiveSources.push(src);
-    src.onended = () => {
-      geminiLiveSources = geminiLiveSources.filter(s => s !== src);
-      if(!geminiLiveSources.length){
-        geminiLiveNextPlayAt = 0;
-        if(geminiLiveActive)
-          setCoreState("listening", "Live — sun raha hoon, bolo");
-      }
-    };
+    src.onended = () => geminiLiveSourceEnded(src);
+    // Chunk turnComplete ke baad aya hai to tail is ke baad lage
+    if(geminiLiveTurnDone) geminiLiveScheduleTail();
     if(!geminiLiveFirstAudioAt){
       geminiLiveFirstAudioAt = performance.now();
       if(geminiLiveTurnStartedAt){
@@ -1908,6 +2012,13 @@ function geminiLiveFlushPlayback(){
   }
   geminiLiveSources = [];
   geminiLiveNextPlayAt = 0;
+  geminiLiveTailSource = null;
+  geminiLiveTailStartAt = 0;
+  geminiLiveTailUntil = 0;
+  geminiLiveTurnDone = false;
+  geminiLivePendingReport = false;
+  clearTimeout(geminiLiveTailTimer);
+  geminiLiveTailTimer = null;
 }
 function geminiLiveSendText(text){
   if(geminiLiveWs && geminiLiveWs.readyState === WebSocket.OPEN &&
@@ -1990,6 +2101,11 @@ function geminiLiveHandleServerMessage(msg){
   const sc = msg.serverContent;
   if(!sc) return;
   if(sc.interrupted){
+    // Jawab mukammal ho chuka ho aur sirf tail/aakhri alfaaz baaki
+    // hon to ye aksar speaker ki goonj hoti hai — flush karne se
+    // aakhri hissa kat jata tha. Asal barge-in (turn chal raha ho)
+    // par hi playback band karo.
+    if(geminiLiveTurnDone && geminiLivePlaybackBusy()) return;
     geminiLiveFlushPlayback();
     const heardBefore = geminiLiveUserText.trim();
     if(heardBefore) geminiLiveMaybeCommand(heardBefore);
@@ -2002,6 +2118,7 @@ function geminiLiveHandleServerMessage(msg){
     const piece = sc.inputTranscription.text;
     if(!geminiLiveUserDiv){
       geminiLiveUserText = "";
+      geminiLiveTurnDone = false; // nayi baat, purana tail guard khatam
       geminiLiveUserDiv = addMsg("user", "");
       geminiLiveTurnStartedAt = performance.now();
       geminiLiveFirstAudioAt = 0;
@@ -2044,6 +2161,12 @@ function geminiLiveHandleServerMessage(msg){
         geminiLiveBotText.trim();
     }
   }
+  if(sc.generationComplete || sc.turnComplete){
+    // Playback flush bilkul nahi: aakhri chunks abhi baj rahe ho
+    // sakte hain ya aa bhi sakte hain. 300ms tail lagao; listening
+    // aur report playback asal mein khatam honay ke baad honge.
+    geminiLiveScheduleTail();
+  }
   if(sc.turnComplete){
     const heard = geminiLiveUserText.trim();
     const reply = geminiLiveBotText.trim();
@@ -2054,7 +2177,7 @@ function geminiLiveHandleServerMessage(msg){
     if(heard) geminiLiveMaybeCommand(heard);
     geminiLiveUserDiv = null; geminiLiveBotDiv = null;
     geminiLiveUserText = ""; geminiLiveBotText = "";
-    if(!geminiLiveSources.length)
+    if(!geminiLivePlaybackBusy())
       setCoreState("listening", "Live — sun raha hoon, bolo");
   }
 }
@@ -2077,7 +2200,10 @@ async function geminiLiveStartMic(){
     setMicMeter(rms);
     // Apni awaz ki goonj par khud ko mat toko: jab ARONIC bol
     // raha ho to sirf unchi awaz (asal barge-in) server ko jaye
-    if(geminiLiveSources.length && rms < 0.07) return;
+    if(geminiLiveSources.length &&
+       rms < (geminiLiveTurnDone ? 0.12 : 0.07)) return;
+    if(!geminiLiveSources.length &&
+       performance.now() < geminiLiveTailUntil && rms < 0.12) return;
     if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
        !geminiLiveSetupDone) return;
     geminiLiveLastAudioAt = Date.now();
@@ -2142,7 +2268,7 @@ function geminiLiveStartKeepAlive(){
   geminiLiveKeepAliveTimer = setInterval(() => {
     if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
        !geminiLiveSetupDone) return;
-    if(geminiLiveActive || geminiLiveSources.length) return;
+    if(geminiLiveActive || geminiLivePlaybackBusy()) return;
     if(Date.now() - geminiLiveLastAudioAt < 15000) return;
     geminiLiveLastAudioAt = Date.now();
     try{
