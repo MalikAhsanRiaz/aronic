@@ -19,6 +19,7 @@ zaroorat nahi rahegi.
 import os
 import sys
 import threading
+import time
 
 import aronic
 
@@ -31,6 +32,21 @@ try:
     import webview
 except ImportError:  # pywebview na ho to saaf message, crash nahi
     webview = None
+
+
+def storage_path():
+    """Settings kahan save hon — Gemini keys, memory, awaz, reminders
+    sab page ke localStorage mein hain, is liye ye folder app band
+    honay ke baad bhi rehna chahiye. Windows par %APPDATA%\\ARONIC AI,
+    baqi jagah ~/.aronic-ai. CLEAN-OLD.bat isay haath nahi lagata."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        base = os.path.join(appdata, "ARONIC AI")
+    else:
+        base = os.path.join(os.path.expanduser("~"), ".aronic-ai")
+    path = os.path.join(base, "webview")
+    os.makedirs(path, exist_ok=True)
+    return path
 
 
 def resource_dir():
@@ -48,10 +64,20 @@ def start_server(lan=False):
     URL/PIN app ke Mobile Remote khane mein dikhta hai).
     """
     directory = resource_dir()
-    try:
-        server = aronic.make_server(aronic.DEFAULT_PORT,
-                                    directory=directory, lan=lan)
-    except OSError:
+    server = None
+    # Settings localStorage mein hain aur wo port ke saath bandhi hoti
+    # hain — port badal jaye to keys/settings ghayab lagti hain. Is
+    # liye pehle wahi port dobara try karo (purani app band ho rahi ho
+    # sakti hai), aakhir mein hi doosra port lo.
+    for attempt in range(6):
+        try:
+            server = aronic.make_server(aronic.DEFAULT_PORT,
+                                        directory=directory, lan=lan)
+            break
+        except OSError:
+            if attempt < 5:
+                time.sleep(1)
+    if server is None:
         port = aronic.find_free_port(aronic.DEFAULT_PORT + 1)
         server = aronic.make_server(port, directory=directory, lan=lan)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -80,7 +106,10 @@ def main():
             height=WINDOW_HEIGHT,
             min_size=(900, 600),
         )
-        webview.start()
+        # private_mode=False zaroori hai: pywebview ka default private
+        # mode har band honay par localStorage saaf kar deta hai, yani
+        # Gemini keys, memory aur settings har dafa dobara dalni parti.
+        webview.start(private_mode=False, storage_path=storage_path())
     finally:
         server.shutdown()
         server.server_close()

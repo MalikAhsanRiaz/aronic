@@ -254,6 +254,26 @@ class DesktopAppTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_desktop_settings_survive_restart(self):
+        # pywebview ka default private mode localStorage har band
+        # honay par saaf kar deta hai — Gemini keys/memory/settings
+        # bachanay ke liye private_mode=False + apna storage folder.
+        import desktop
+        src = self.read_file("desktop.py")
+        self.assertIn("private_mode=False", src)
+        self.assertIn("storage_path=storage_path()", src)
+        path = desktop.storage_path()
+        self.assertTrue(os.path.isdir(path))
+        self.assertTrue(path.endswith("webview"))
+        clean = self.read_file("CLEAN-OLD.bat")
+        self.assertIn('cd /d "%~dp0"', clean)
+        # Settings folder (%APPDATA%\ARONIC AI\webview) ko haath nahi
+        # lagna chahiye; sirf puranay shortcuts/exe saaf hon
+        self.assertNotIn("ARONIC AI\\webview", clean)
+        self.assertNotIn('rmdir /s /q "%APPDATA%', clean)
+        self.assertIn("Startup\\ARONIC AI.lnk", clean)
+        self.assertIn("Programs\\ARONIC AI.lnk", clean)
+
     def test_build_and_install_scripts(self):
         build = self.read_file("BUILD-APP.bat")
         for marker in ('pip install -U pywebview pyinstaller edge-tts faster-whisper "av>=12" qrcode pyautogui psutil',
@@ -961,7 +981,7 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
             self.assertIn(marker, self.html)
 
     def test_tokens_reduced(self):
-        for marker in ("history.slice(-4)", "maxOutputTokens: liveMode ? 70",
+        for marker in ("history.slice(-4)", "maxOutputTokens: liveMode ? 60",
                        "fastMode ? 100 : 350", "num_predict:60"):
             self.assertIn(marker, self.html)
 
@@ -986,7 +1006,7 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
 
     def test_live_faster(self):
         for marker in ("gemini-2.5-flash-lite",
-                       "silenceMs = (liveMode && liveConversation) ? 600 : 1000",
+                       "silenceMs = (liveMode && liveConversation) ? 450 : 800",
                        'liveConversation) ? "base"',
                        "LIVE MODE: jawab sirf 1-2 chhote jumlay",
                        "scheduleLiveListening(150)",
@@ -1315,6 +1335,337 @@ class OpenSourceVoiceDetectorTests(unittest.TestCase):
                        "serverStatus.silero_vad_available",
                        "Silero VAD"):
             self.assertIn(marker, html)
+
+
+class GeminiLiveTests(unittest.TestCase):
+    """Gemini Live speech-to-speech — mock WebSocket se asal flow."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_live_protocol_markers(self):
+        for marker in (
+                'id="geminiLiveToggle"',
+                "gemini-live-1",
+                "gemini-2.5-flash-native-audio-latest",
+                "geminiLiveQuickCloses",
+                "BidiGenerateContent?key=",
+                "wss://generativelanguage.googleapis.com/ws/",
+                'responseModalities:["AUDIO"]',
+                "inputAudioTranscription:{}",
+                "outputAudioTranscription:{}",
+                "automaticActivityDetection",
+                "START_SENSITIVITY_HIGH",
+                "START_OF_ACTIVITY_INTERRUPTS",
+                '"audio/pcm;rate=16000"',
+                "createBuffer(1, samples.length, 24000)",
+                "sc.interrupted",
+                "geminiLiveFlushPlayback",
+                "AudioWorkletNode",
+                "createScriptProcessor(4096, 1, 1)",
+                "Malik, aap ne kaha:",
+                "Abhi kar ke deta hon",
+                "geminiLiveMaybeCommand",
+                "geminiLiveFallbackToOldLive",
+                'localStorage.getItem("aronic-gemini-live") !== "0"'):
+            self.assertIn(marker, self.html)
+        # Default ON sirf key ke saath
+        wanted = self.html.split("function geminiLiveWanted")[1][:220]
+        self.assertIn("hasGeminiKey()", wanted)
+        # Live on karne par Gemini Live pehle
+        live = self.html.split("async function setLiveMode")[1][:700]
+        self.assertIn("geminiLiveWanted()", live)
+        self.assertIn("startGeminiLive()", live)
+
+    def test_existing_pipeline_latency_reduced(self):
+        for marker in ("thinkingBudget:0",
+                       "spokenBuffer.length > 70",
+                       "m[1].trim().length >= 8",
+                       "prefetchSpeech(speechQueue[0])",
+                       "? 450 : 800",
+                       "? 500 : 900"):
+            self.assertIn(marker, self.html)
+
+    def test_gemini_live_mock_websocket_flow(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        module = self.html.split(
+            "/* ---------- Gemini Live")[1].split(
+            "/* ---------- chat ---------- */")[0]
+        module = "/* ---------- Gemini Live" + module
+        harness = r'''
+const out = {sent:[], msgs:[], executed:[], started:0, stopped:0};
+const store = new Map();
+const localStorage = {
+  getItem:k => store.has(k) ? store.get(k) : null,
+  setItem:(k,v) => store.set(k, String(v)),
+  removeItem:k => store.delete(k)};
+const els = {};
+const $ = id => els[id] || (els[id] = {textContent:"", value:"gemini-charon",
+  classList:{toggle(){}}, setAttribute(){}, style:{}});
+let liveMode = true, liveConversation = false, roomMode = false;
+let speakReplies = true, geminiLiveActive = false;
+let history = [], turnTiming = {};
+const GEMINI_LIVE_MODELS = ["gemini-live-1",
+                "gemini-2.5-flash-native-audio-latest",
+                "geminiLiveQuickCloses",
+  "gemini-live-1"];
+const GEMINI_VOICES = {"gemini-charon":"Charon"};
+const MIC_CONSTRAINTS = {echoCancellation:true};
+function hasGeminiKey(){ return true; }
+function geminiKeyOrder(){ return [{key:"TESTKEY", index:0}]; }
+function geminiModelOrder(models){ return [...models]; }
+function rememberGeminiModel(k,m){ out.remembered = m; }
+function markGeminiCooldown(){ out.cooldown = true; }
+function noteGeminiLimitOnce(){}
+function systemPrompt(){ return "Roman Urdu assistant."; }
+function memoryLine(){ return ""; }
+function addMsg(who, text){
+  const div = {who, childNodes:[null, {textContent:text}]};
+  out.msgs.push(div); return div;
+}
+function setCoreState(){}
+function setRoomStatus(t){ out.roomStatus = t; }
+function showInterimTranscript(t){ out.interim = t; }
+function setMicMeter(){}
+function renderTiming(){}
+function setSpeed(){}
+function pauseRoomListening(){}
+function stopVoiceRace(){}
+function stopSpeaking(){}
+function setRoomMode(){ out.fallbackRoom = true; }
+function scheduleLiveListening(){ out.fallbackLive = true; }
+function fuzzyNormalizeCommand(t){ return t.toLowerCase().trim(); }
+function parseDailyCommand(){ return null; }
+function parsePcCommand(t){
+  return t.includes("youtube")
+    ? {action:"youtube_search", params:{query:"gana"}, label:"YouTube"}
+    : null;
+}
+function confirmPcAction(){}
+function executePcAction(cmd){ out.executed.push(cmd.action); }
+function learnFrom(){ return ""; }
+const startedSources = [];
+class FakeAudioContext {
+  constructor(opts){ this.sampleRate = (opts && opts.sampleRate) || 48000;
+    this.currentTime = 0; this.state = "running"; this.destination = {};
+    FakeAudioContext.instances.push(this); }
+  async resume(){} async close(){}
+  createMediaStreamSource(){ return {connect(){}}; }
+  createScriptProcessor(){ this.processor = {connect(){},
+    onaudioprocess:null}; return this.processor; }
+  createGain(){ return {gain:{value:1}, connect(){}}; }
+  createBuffer(ch, len, rate){ return {duration:len/rate,
+    getChannelData:() => new Float32Array(len)}; }
+  createBufferSource(){ const src = {buffer:null, connect(){},
+    start(){ out.started++; startedSources.push(src); },
+    stop(){ out.stopped++; }}; return src; }
+}
+FakeAudioContext.instances = [];
+const window = globalThis;
+window.AudioContext = FakeAudioContext;
+const navigator = {mediaDevices:{getUserMedia: async () =>
+  ({getTracks:() => [{stop(){}}]})}};
+class WebSocket {
+  static OPEN = 1;
+  constructor(url){ this.url = url; this.readyState = 1;
+    this.sent = []; WebSocket.instances.push(this); }
+  send(data){ this.sent.push(JSON.parse(data)); out.sent.push(JSON.parse(data)); }
+  close(){ this.readyState = 3; }
+}
+WebSocket.instances = [];
+'''
+        cases = r'''
+(async () => {
+  const p = startGeminiLive();
+  await new Promise(r => setTimeout(r, 30));
+  const ws = WebSocket.instances[0];
+  out.url = ws.url;
+  ws.onopen();
+  out.setup = ws.sent[0].setup;
+  await ws.onmessage({data: JSON.stringify({setupComplete:{}})});
+  out.active = geminiLiveActive;
+  out.greeting = ws.sent[1];
+  // Mic samples bhejo (48kHz -> 16kHz PCM)
+  const micCtx = FakeAudioContext.instances[0];
+  const samples = new Float32Array(4096).fill(0.25);
+  micCtx.processor.onaudioprocess(
+    {inputBuffer:{getChannelData:() => samples}});
+  out.audioMsg = ws.sent[ws.sent.length - 1];
+  // Server: user transcript + jawab transcript + audio chunk
+  const pcm = Buffer.alloc(4800);
+  for(let i = 0; i < 2400; i++) pcm.writeInt16LE(8000, i * 2);
+  await ws.onmessage({data: JSON.stringify({serverContent:{
+    inputTranscription:{text:"youtube par gana chalao"}}})});
+  await ws.onmessage({data: JSON.stringify({serverContent:{
+    outputTranscription:{text:"Malik, aap ne kaha: youtube par gana chalao. Abhi kar ke deta hon."},
+    modelTurn:{parts:[{inlineData:{data:pcm.toString("base64"),
+      mimeType:"audio/pcm;rate=24000"}}]}}})});
+  out.userShown = out.msgs.some(m => m.who === "user" &&
+    m.childNodes[1].textContent.includes("youtube"));
+  out.botShown = out.msgs.some(m => m.who === "bot" &&
+    m.childNodes[1].textContent.includes("Abhi kar ke deta hon"));
+  // Barge-in: interrupted par bajti awaz band
+  await ws.onmessage({data: JSON.stringify(
+    {serverContent:{interrupted:true}})});
+  out.executedAfterInterrupt = [...out.executed];
+  await p;
+  console.log(JSON.stringify(out, (k,v) => k === "msgs" ? undefined : v));
+})().catch(e => { console.error(e); process.exit(1); });
+'''
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8", delete=False) as f:
+            f.write(harness + module + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertIn("BidiGenerateContent?key=TESTKEY", out["url"])
+        setup = out["setup"]
+        self.assertEqual(
+            setup["model"],
+            "models/gemini-live-1")
+        self.assertEqual(
+            setup["generationConfig"]["responseModalities"], ["AUDIO"])
+        self.assertEqual(
+            setup["generationConfig"]["speechConfig"]["voiceConfig"]
+            ["prebuiltVoiceConfig"]["voiceName"], "Charon")
+        self.assertIn("inputAudioTranscription", setup)
+        self.assertIn("outputAudioTranscription", setup)
+        vad = setup["realtimeInputConfig"]["automaticActivityDetection"]
+        self.assertEqual(vad["startOfSpeechSensitivity"],
+                         "START_SENSITIVITY_HIGH")
+        self.assertIn("Roman Urdu",
+                      setup["systemInstruction"]["parts"][0]["text"])
+        self.assertIn("Abhi kar ke deta hon",
+                      setup["systemInstruction"]["parts"][0]["text"])
+        self.assertTrue(out["active"])
+        self.assertIn("salaam", out["greeting"]["realtimeInput"]["text"])
+        audio = out["audioMsg"]["realtimeInput"]["audio"]
+        self.assertEqual(audio["mimeType"], "audio/pcm;rate=16000")
+        # 4096 samples @48k -> ~1365 samples @16k -> 2730 bytes PCM
+        import base64 as b64mod
+        self.assertAlmostEqual(len(b64mod.b64decode(audio["data"])),
+                               2730, delta=4)
+        self.assertTrue(out["userShown"])
+        self.assertTrue(out["botShown"])
+        self.assertGreaterEqual(out["started"], 1)   # jawab baja
+        self.assertGreaterEqual(out["stopped"], 1)   # barge-in band
+        self.assertIn("youtube_search", out["executedAfterInterrupt"])
+
+    def test_gemini_live_fallback_when_ws_fails(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        module = self.html.split(
+            "/* ---------- Gemini Live")[1].split(
+            "/* ---------- chat ---------- */")[0]
+        module = "/* ---------- Gemini Live" + module
+        harness = r'''
+const out = {msgs:[], modelsTried:[]};
+const store = new Map();
+const localStorage = {getItem:k => store.get(k) || null,
+  setItem:(k,v) => store.set(k, String(v)), removeItem:k => store.delete(k)};
+const els = {};
+const $ = id => els[id] || (els[id] = {textContent:"",
+  value:"gemini-charon", classList:{toggle(){}}, setAttribute(){}});
+let liveMode = true, liveConversation = false, roomMode = true;
+let speakReplies = true, geminiLiveActive = false;
+let history = [], turnTiming = {};
+const GEMINI_LIVE_MODELS = ["model-a", "model-b"];
+const GEMINI_VOICES = {"gemini-charon":"Charon"};
+const MIC_CONSTRAINTS = {};
+function hasGeminiKey(){ return true; }
+function geminiKeyOrder(){ return [{key:"K", index:0}]; }
+function geminiModelOrder(m){ return [...m]; }
+function rememberGeminiModel(){}
+function markGeminiCooldown(){ out.cooldown = true; }
+function noteGeminiLimitOnce(){}
+function systemPrompt(){ return "x"; }
+function memoryLine(){ return ""; }
+function addMsg(who, text){ out.msgs.push(text);
+  return {childNodes:[null,{textContent:text}]}; }
+function setCoreState(){}
+function setRoomStatus(){}
+function showInterimTranscript(){}
+function setMicMeter(){}
+function renderTiming(){}
+function setSpeed(){}
+function pauseRoomListening(){}
+function stopVoiceRace(){}
+function stopSpeaking(){}
+function setRoomMode(){ out.fallbackRoom = true; }
+function scheduleLiveListening(){ out.fallbackLive = true; }
+function fuzzyNormalizeCommand(t){ return t; }
+function parseDailyCommand(){ return null; }
+function parsePcCommand(){ return null; }
+function confirmPcAction(){}
+function executePcAction(){}
+function learnFrom(){ return ""; }
+class FakeAudioContext {
+  constructor(){ this.sampleRate = 48000; this.currentTime = 0;
+    this.state = "running"; this.destination = {}; }
+  async resume(){} async close(){}
+  createMediaStreamSource(){ return {connect(){}}; }
+  createScriptProcessor(){ return {connect(){}, onaudioprocess:null}; }
+  createGain(){ return {gain:{value:1}, connect(){}}; }
+}
+const window = globalThis;
+window.AudioContext = FakeAudioContext;
+const navigator = {mediaDevices:{getUserMedia: async () =>
+  ({getTracks:() => [{stop(){}}]})}};
+class WebSocket {
+  static OPEN = 1;
+  constructor(url){ this.readyState = 1; WebSocket.instances.push(this); }
+  send(data){ const m = JSON.parse(data);
+    if(m.setup) out.modelsTried.push(m.setup.model); }
+  close(){ this.readyState = 3; }
+}
+WebSocket.instances = [];
+'''
+        cases = r'''
+(async () => {
+  const p = startGeminiLive();
+  for(let i = 0; i < 40; i++){
+    await new Promise(r => setTimeout(r, 20));
+    for(const ws of WebSocket.instances)
+      if(ws.readyState === 1 && ws.onopen){
+        const open = ws.onopen; ws.onopen = null; open();
+        if(ws.onerror) ws.onerror(new Error("fail"));
+      }
+  }
+  out.result = await p;
+  out.active = geminiLiveActive;
+  console.log(JSON.stringify(out));
+})().catch(e => { console.error(e); process.exit(1); });
+'''
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8", delete=False) as f:
+            f.write(harness + module + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(out["modelsTried"],
+                         ["models/model-a", "models/model-b"])
+        self.assertFalse(out["result"])
+        self.assertFalse(out["active"])
+        self.assertTrue(out.get("cooldown"))
+        # Sach bata kar purana Live rasta
+        self.assertTrue(any("purana Live rasta" in m
+                            for m in out["msgs"]))
+        self.assertTrue(out.get("fallbackLive") or
+                        out.get("fallbackRoom"))
 
 
 if __name__ == "__main__":

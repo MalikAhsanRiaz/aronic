@@ -448,7 +448,7 @@ Gemini API key chahiye:
 **Sachi baatein:**
 
 - Key sirf tumhare browser mein rehti hai (localStorage). ARONIC use
-  sirf Google ki voice service ko bhejta hai, kahin aur nahi, aur key
+  sirf Google ki voice/Live service ko bhejta hai, kahin aur nahi, aur key
   kisi file ya GitHub par nahi jati. Key hatani ho to **Key hatao** dabao.
 - Charon awaz ke liye internet lazmi hai, aur jawab ka text Google ko
   jata hai. Internet band ho, key na ho ya Google jawab na de to ARONIC
@@ -537,8 +537,50 @@ mein bhi yehi race chalti hai, is liye jawab foran ata hai.
   fail ho to khud Whisper chunks (4 second record karke) par chala jata
   hai — sust hai lekin local hai.
 
-### Live mode — asal guftagu, baghair button dabaye
+### Gemini Live — asal speech-to-speech (sab se tez)
 
+Ye sust jawab ka asal hal hai. **Gemini key lagi ho to ye default ON
+hai** (Room wale khane mein **Gemini Live** button se band bhi kar sakte
+ho). **Live** on karo ya **Bolo** dabao — bas bolna shuru kar do, naam
+pukarna bhi zaroori nahi:
+
+- Mic ki awaz seedha **Gemini Live** ko jati hai aur jawab bhi awaz
+  (**Charon**) mein wapis ata hai. Beech mein na Whisper ka intezar hai,
+  na alag awaz banne ka — is liye jawab foran shuru ho jata hai, 20
+  second bolne par 42 second sochne wala masla nahi rehta.
+- Google ka server khud samajhta hai kab tumhari baat khatam hui
+  (server VAD). ARONIC bol raha ho aur tum beech mein bolo to wo
+  **foran chup karke sunega** (barge-in).
+- Jo tum ne kaha aur jo ARONIC ne bola, dono **chat mein transcript**
+  ki surat mein nazar ate hain. Upar wali line pehli awaz tak ka waqt
+  bhi batati hai.
+- Hukm bolo ("YouTube par gana chalao", "WhatsApp kholo") to ARONIC
+  pehle bol kar tasdeeq karega — **"Malik, aap ne kaha: … Abhi kar ke
+  deta hon"** — aur kaam saath saath ho jayega, ho jane par report bhi
+  awaz mein milegi.
+- Likh kar bheji baat bhi isi session mein jati hai, jawab awaz mein
+  ata hai. Hukm likho to wo hamesha ki tarah yahin chalega.
+- Model `gemini-live-1` se shuru hota hai (Google ka mojooda Live model); wo
+  na mile to baaki Live models aur phir doosri key khud try hoti hai.
+
+**Sachi baatein:**
+
+- Is mode mein **mic ki awaz Google ko jati hai** aur internet lazmi
+  hai. Ye tumhari marzi se on hota hai — band karna ho to **Gemini
+  Live** button OFF kar do, phir sab local/private rasta chalega.
+- Muft key ki had hoti hai. Had aa jaye, key na ho ya connection fail
+  ho jaye to ARONIC sach bata kar khud **purana Live rasta** (browser
+  Urdu pehchan + Whisper + Asad awaz) chala deta hai — baat rukti nahi,
+  bas jawab thora sust ho jata hai.
+- Live model Google badal sakta hai; is liye fallback models ki list
+  rakhi hai aur jo chal jaye wo yaad reh jata hai.
+- Gemini Live ke WebSocket mein Google key ko URL ke andar mangta hai
+  (ye Google ka official tareeqa hai) — key sirf Google ko jati hai,
+  kahin aur nahi, aur tumharay browser/app mein hi save rehti hai.
+
+### Live mode — asal guftagu, baghair button dabaye (local rasta)
+
+Gemini Live band ho ya key na lagi ho to ye local rasta chalta hai.
 **Live** wala button on karo (Room mode khud saath on ho jata hai), ek
 dafa **"Aronic"** bolo, phir bas baat karte raho:
 
@@ -778,7 +820,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **105 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **110 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -790,7 +832,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 105 tests
+├── test_aronic.py          # 110 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -858,6 +900,7 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 - [ ] Punjabi awaz
 - [x] Room mode mein Whisper chunks fallback (browser fail ho to)
 - [x] Live mode — musalsal guftagu, barge-in, backchannel
+- [x] Gemini Live — asal speech-to-speech, Charon awaz, fori jawab (key ke saath default ON, fail ho to local Live fallback)
 - [x] Native desktop version — `BUILD-APP.bat` se `ARONIC.exe` banta hai
 
 Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho

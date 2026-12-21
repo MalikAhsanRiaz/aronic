@@ -420,6 +420,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
           
           <button class="btn" id="roomModeToggle" type="button" aria-pressed="false">Room mode: OFF</button>
           <button class="btn" id="liveModeToggle" type="button" aria-pressed="false">Live: OFF</button>
+          <button class="btn" id="geminiLiveToggle" type="button" aria-pressed="true">Gemini Live: ON</button>
         </div>
         <div class="room-status" aria-live="polite">
           <span class="room-dot" aria-hidden="true"></span>
@@ -565,6 +566,16 @@ const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash",
   "gemini-2.0-flash", "gemini-3-flash-preview"];
 const GEMINI_TTS_MODELS = ["gemini-2.5-flash-preview-tts",
   "gemini-2.5-pro-preview-tts"];
+/* Gemini Live (speech-to-speech): mic ki awaz seedha Google ko,
+   jawab bhi awaz mein wapis — beech mein Whisper/TTS wala lamba
+   rasta nahi, is liye jawab foran ata hai. Model har key par ek
+   jaisa nahi milta, is liye fallback list hai; jo chal jaye wo
+   yaad rakh liya jata hai. */
+const GEMINI_LIVE_MODELS = ["gemini-live-1",
+  "gemini-2.5-flash-native-audio-latest",
+  "gemini-2.5-flash-native-audio-preview-12-2025",
+  "gemini-2.5-flash-native-audio-preview-09-2025",
+  "gemini-2.0-flash-live-001"];
 function geminiModelOrder(models, storageKey){
   const remembered = localStorage.getItem(storageKey);
   return remembered && models.includes(remembered)
@@ -783,6 +794,9 @@ function echoBackPhrase(heard){
 let pendingVoiceHeard = ""; // awaz se aya hukm (echo ke liye)
 let pendingLiveHeard = "";  // barge-in wali baat ka suna hua jumla
 function acknowledgeCommand(heardText){
+  // Gemini Live mein model khud echo karke tasdeeq karta hai —
+  // doosri awaz saath nahi chalani
+  if(geminiLiveActive) return;
   // Hukm sunte hi fori tasdeeq, hamesha Asad awaz mein
   if(heardText){
     const phrase = echoBackPhrase(heardText);
@@ -799,7 +813,9 @@ function acknowledgeCommand(heardText){
    kahan tak pohancha. Chhote jumlay, Asad awaz, cache se tez. */
 function narrateStep(text){
   addMsg("bot", "• " + text);
-  enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
+  // Gemini Live mein steps chat mein, awaz sirf model ki (Charon)
+  if(!geminiLiveActive)
+    enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
 }
 function pcActionSteps(cmd){
   const q = cmd.params.query || "";
@@ -857,6 +873,7 @@ function renderBrain(){
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
 let liveMode = localStorage.getItem("aronic-live-mode") === "1";
 let liveConversation = false; // wake ke baad baghair naam liye baat
+let geminiLiveActive = false; // Gemini Live session chal raha hai
 let liveEmptyRetries = 0;
 let pendingLiveText = "";
 let turnSeq = 0;
@@ -1143,6 +1160,11 @@ $("autoModeToggle").onclick = () => {
 };
 function reportTaskDone(label, message){
   addMsg("bot", "✅ Ho gaya Malik — " + label + ". " + (message || ""));
+  if(geminiLiveActive){
+    // Model ko khabar do, wo Charon awaz mein Malik ko bata dega
+    geminiLiveReportDone(label);
+    return;
+  }
   enqueueSpeech("Ho gaya Malik. " + (message || label));
 }
 async function executePcAction(cmd){
@@ -1196,6 +1218,602 @@ function confirmPcAction(cmd){
   $("chat").scrollTop = $("chat").scrollHeight;
 }
 
+/* ---------- Gemini Live: asal speech-to-speech guftagu ---------- */
+/* Ye asal hal hai sust jawab ka: mic ki awaz PCM ban kar seedha
+   Gemini Live ko jati hai aur jawab bhi awaz (Charon) mein wapis
+   ata hai — beech mein na Whisper ka intezar, na alag TTS. Server
+   khud VAD se samajhta hai kab baat khatam hui, aur Malik beech
+   mein bole to jawab khud ruk jata hai (barge-in). Jo suna aur jo
+   bola, dono ka transcript chat mein ata hai. Hukm (YouTube,
+   WhatsApp waghera) transcript se yahin pehchan kar chala diye
+   jate hain. Key na ho / limit aye / connection fail ho to purana
+   Live rasta (browser ur-PK + Whisper race) khud chal jata hai —
+   ARONIC khamosh kabhi nahi rehta.
+   Sachi baat: is mode mein mic ki awaz Google ko jati hai, internet
+   lazmi hai, aur muft key ki had hoti hai. */
+let geminiLiveWs = null;
+let geminiLiveStream = null;      // mic stream
+let geminiLiveCtx = null;         // mic AudioContext
+let geminiLiveNode = null;        // ScriptProcessor / worklet node
+let geminiLivePlayCtx = null;     // jawab bajane wala context (24kHz)
+let geminiLiveNextPlayAt = 0;     // agli audio chunk kab bajegi
+let geminiLiveSources = [];       // bajti hui chunks (barge-in par band)
+let geminiLiveConnecting = false;
+let geminiLiveSetupAt = 0;        // session kab jura (reconnect hadd)
+let geminiLiveQuickCloses = 0;    // lagatar jaldi band honay ki ginti
+let geminiLiveSetupDone = false;
+let geminiLiveUserDiv = null;     // chalti hui user transcript line
+let geminiLiveBotDiv = null;      // chalti hui bot transcript line
+let geminiLiveUserText = "";
+let geminiLiveBotText = "";
+let geminiLiveTurnStartedAt = 0;
+let geminiLiveFirstAudioAt = 0;
+let geminiLiveLastCommand = "";   // ek hukm dobara na chale
+let geminiLiveLastCommandAt = 0;
+let geminiLiveGreeted = false;
+let geminiLiveCommandTimer = null;
+/* Jawab shuru ho jaye to hukm turnComplete ka intezar kiye baghair
+   chala do (tasdeeq ke saath saath kaam). Thora ruk kar taake
+   transcript mukammal ho jaye; dedupe dobara chalne se rokta hai. */
+function geminiLiveScheduleCommandCheck(){
+  if(geminiLiveCommandTimer || !geminiLiveUserText.trim()) return;
+  geminiLiveCommandTimer = setTimeout(() => {
+    geminiLiveCommandTimer = null;
+    if(geminiLiveUserText.trim())
+      geminiLiveMaybeCommand(geminiLiveUserText.trim());
+  }, 1200);
+}
+/* Kaam ho jaye to model ko khabar do — lekin us ki tasdeeq wali
+   awaz kat na jaye, is liye bolna khatam honay ka intezar karo. */
+function geminiLiveReportDone(label){
+  let waited = 0;
+  const check = () => {
+    if(!geminiLiveActive) return;
+    if(geminiLiveSources.length && waited < 8000){
+      waited += 500; setTimeout(check, 500); return;
+    }
+    geminiLiveSendText("[System note: kaam ho gaya hai — " + label +
+      ". Malik ko ek chhote jumlay mein Roman Urdu mein bata do ke " +
+      "ho gaya hai.]");
+  };
+  check();
+}
+
+function geminiLiveWanted(){
+  // Default ON — lekin sirf tab jab key lagi ho
+  return localStorage.getItem("aronic-gemini-live") !== "0" &&
+    hasGeminiKey();
+}
+function renderGeminiLiveToggle(){
+  const btn = $("geminiLiveToggle"); if(!btn) return;
+  const on = localStorage.getItem("aronic-gemini-live") !== "0";
+  btn.textContent = "Gemini Live: " + (on ? "ON" : "OFF") +
+    (on && !hasGeminiKey() ? " (key lagao)" : "");
+  btn.classList.toggle("active", on && hasGeminiKey());
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+}
+function geminiLiveSystemInstruction(){
+  const voiceName = GEMINI_VOICES[$("voicePicker").value] || "Charon";
+  return systemPrompt() + memoryLine() +
+    " LIVE SPEECH MODE: tum Malik se asal awaz mein guftagu kar rahe ho. " +
+    "Hamesha Roman Urdu mein bolo, jawab 1-2 chhote jumlay, dost jaisa " +
+    "natural andaaz, koi list nahi, koi lambi taqreer nahi. " +
+    "Jab Malik koi kaam ka hukm de (gana chalao, WhatsApp kholo, message " +
+    "karo waghera) to pehle jo suna wohi dohra kar tasdeeq karo: " +
+    "'Malik, aap ne kaha: <jo suna>. Abhi kar ke deta hon.' — kaam peeche " +
+    "khud ho jayega, tum sirf tasdeeq aur phir mukhtasar report do. " +
+    "Aam baat cheet par echo mat karo, seedha jawab do. " +
+    "Agar baat saaf samajh na aye to andaza laga kar jawab do, " +
+    "'dobara bolo' kabhi mat kaho. Malik beech mein bole to foran " +
+    "chup karke us ki nayi baat suno. Tumhari awaz " + voiceName + " hai.";
+}
+function geminiLiveSetupMessage(model){
+  const voiceName = GEMINI_VOICES[$("voicePicker").value] || "Charon";
+  return {setup:{
+    model: "models/" + model,
+    generationConfig:{
+      responseModalities:["AUDIO"],
+      speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
+      temperature:0.7
+    },
+    systemInstruction:{parts:[{text: geminiLiveSystemInstruction()}]},
+    inputAudioTranscription:{},
+    outputAudioTranscription:{},
+    realtimeInputConfig:{
+      automaticActivityDetection:{
+        disabled:false,
+        startOfSpeechSensitivity:"START_SENSITIVITY_HIGH",
+        endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",
+        prefixPaddingMs:300,
+        silenceDurationMs:500
+      },
+      activityHandling:"START_OF_ACTIVITY_INTERRUPTS",
+      turnCoverage:"TURN_INCLUDES_ALL_INPUT"
+    }
+  }};
+}
+function geminiLiveWsUrl(key){
+  return "wss://generativelanguage.googleapis.com/ws/" +
+    "google.ai.generativelanguage.v1beta.GenerativeService." +
+    "BidiGenerateContent?key=" + encodeURIComponent(key);
+}
+/* Float32 mic samples ko 16kHz PCM16 base64 mein badlo.
+   ctxRate asal mic rate hai (aksar 48000) — seedha downsample. */
+function pcm16Base64(samples, ctxRate){
+  const ratio = ctxRate / 16000;
+  const outLen = Math.floor(samples.length / ratio);
+  const pcm = new Int16Array(outLen);
+  for(let i = 0; i < outLen; i++){
+    const start = Math.floor(i * ratio);
+    const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for(let j = start; j < end; j++) sum += samples[j];
+    const v = Math.max(-1, Math.min(1, sum / Math.max(1, end - start)));
+    pcm[i] = v < 0 ? v * 32768 : v * 32767;
+  }
+  const bytes = new Uint8Array(pcm.buffer);
+  let bin = "";
+  for(let i = 0; i < bytes.length; i += 8192)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+function base64ToFloat32(b64){
+  const raw = atob(b64);
+  const bytes = new Uint8Array(raw.length);
+  for(let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  const pcm = new Int16Array(bytes.buffer, 0,
+    Math.floor(bytes.length / 2));
+  const out = new Float32Array(pcm.length);
+  for(let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+  return out;
+}
+/* Jawab ki audio chunks (24kHz PCM) line mein bajao — chunk ate hi
+   bajna shuru, poora jawab banne ka intezar nahi. */
+function geminiLivePlayChunk(b64){
+  if(!speakReplies) return;
+  try{
+    if(!geminiLivePlayCtx)
+      geminiLivePlayCtx = new (window.AudioContext ||
+        window.webkitAudioContext)({sampleRate:24000});
+    const ctx = geminiLivePlayCtx;
+    if(ctx.state === "suspended") ctx.resume().catch(() => {});
+    const samples = base64ToFloat32(b64);
+    if(!samples.length) return;
+    const buffer = ctx.createBuffer(1, samples.length, 24000);
+    buffer.getChannelData(0).set(samples);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if(geminiLiveNextPlayAt < now + 0.02) geminiLiveNextPlayAt = now + 0.02;
+    src.start(geminiLiveNextPlayAt);
+    geminiLiveNextPlayAt += buffer.duration;
+    geminiLiveSources.push(src);
+    src.onended = () => {
+      geminiLiveSources = geminiLiveSources.filter(s => s !== src);
+      if(!geminiLiveSources.length && geminiLiveActive)
+        setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
+    };
+    if(!geminiLiveFirstAudioAt){
+      geminiLiveFirstAudioAt = performance.now();
+      if(geminiLiveTurnStartedAt){
+        const secs = ((geminiLiveFirstAudioAt -
+          geminiLiveTurnStartedAt) / 1000).toFixed(1);
+        turnTiming = {listenMs:null,
+          thinkMs:geminiLiveFirstAudioAt - geminiLiveTurnStartedAt,
+          speakMs:geminiLiveFirstAudioAt - geminiLiveTurnStartedAt};
+        renderTiming();
+        setSpeed(geminiLiveFirstAudioAt - geminiLiveTurnStartedAt, null);
+        $("hearingStatus").textContent =
+          "Gemini Live — pehli awaz " + secs + "s mein";
+      }
+    }
+    setCoreState("speaking", "Speaking…");
+  }catch(e){ /* audio na baje to transcript phir bhi ata hai */ }
+}
+/* Barge-in: Malik bolna shuru kare / server interrupted bheje to
+   bajti awaz foran band — baaki jawab nahi bajega. */
+function geminiLiveFlushPlayback(){
+  for(const src of geminiLiveSources){
+    try{ src.onended = null; src.stop(); }catch(e){}
+  }
+  geminiLiveSources = [];
+  geminiLiveNextPlayAt = 0;
+}
+function geminiLiveSendText(text){
+  if(geminiLiveWs && geminiLiveWs.readyState === WebSocket.OPEN &&
+     geminiLiveSetupDone){
+    geminiLiveWs.send(JSON.stringify({realtimeInput:{text}}));
+    return true;
+  }
+  return false;
+}
+/* Transcript se hukm pehchano aur yahin chala do. Model tasdeeq
+   bol raha hoga, kaam saath saath ho jayega. */
+function geminiLiveMaybeCommand(transcript){
+  const heard = String(transcript || "").trim();
+  if(!heard) return;
+  const command = fuzzyNormalizeCommand(heard) || heard;
+  const now = Date.now();
+  if(command === geminiLiveLastCommand &&
+     now - geminiLiveLastCommandAt < 8000) return; // dobara nahi
+  const daily = parseDailyCommand(command);
+  const pc = daily ? null : parsePcCommand(command);
+  if(!daily && !pc) return;
+  geminiLiveLastCommand = command;
+  geminiLiveLastCommandAt = now;
+  learnFrom(command);
+  if(daily){ daily(); return; }
+  if(pc.needsConfirm && !autoMode) confirmPcAction(pc);
+  else executePcAction(pc);
+}
+function geminiLiveHandleServerMessage(msg){
+  if(msg.setupComplete){
+    geminiLiveSetupDone = true;
+    geminiLiveSetupAt = Date.now();
+    geminiLiveActive = true;
+    liveConversation = true;
+    setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
+    setRoomStatus("Gemini Live ON — bas bolo Malik, naam lena " +
+      "zaroori nahi. Beech mein tok bhi sakte ho.", true);
+    $("hearingStatus").textContent = "Gemini Live — Charon awaz, fori jawab";
+    if(!geminiLiveGreeted){
+      geminiLiveGreeted = true;
+      geminiLiveSendText("[System note: Malik aa gaya hai. Ek chhote " +
+        "jumlay mein Roman Urdu mein salaam karo aur poochho kya " +
+        "karna hai.]");
+    }
+    return;
+  }
+  if(msg.goAway){
+    // Server session band karne wala hai — khud dobara jor lo
+    addMsg("bot", "Gemini Live session refresh ho raha hai Malik, " +
+      "ek lamha…");
+    const ws = geminiLiveWs;
+    geminiLiveSetupDone = false;
+    geminiLiveActive = false;
+    if(ws){ ws.onclose = null; try{ ws.close(1000); }catch(e){} }
+    geminiLiveWs = null;
+    setTimeout(() => { if(liveMode && geminiLiveWanted())
+      startGeminiLive(true); }, 600);
+    return;
+  }
+  const sc = msg.serverContent;
+  if(!sc) return;
+  if(sc.interrupted){
+    geminiLiveFlushPlayback();
+    const heardBefore = geminiLiveUserText.trim();
+    if(heardBefore) geminiLiveMaybeCommand(heardBefore);
+    geminiLiveUserDiv = null; geminiLiveBotDiv = null;
+    geminiLiveUserText = ""; geminiLiveBotText = "";
+    setCoreState("listening", "Sun raha hoon… bolo");
+    return;
+  }
+  if(sc.inputTranscription && sc.inputTranscription.text){
+    const piece = sc.inputTranscription.text;
+    if(!geminiLiveUserDiv){
+      geminiLiveUserText = "";
+      geminiLiveUserDiv = addMsg("user", "");
+      geminiLiveTurnStartedAt = performance.now();
+      geminiLiveFirstAudioAt = 0;
+    }
+    geminiLiveUserText = piece.startsWith(geminiLiveUserText) &&
+      geminiLiveUserText ? piece : geminiLiveUserText + piece;
+    geminiLiveUserDiv.childNodes[1].textContent =
+      geminiLiveUserText.trim();
+    showInterimTranscript(geminiLiveUserText);
+    $("chat").scrollTop = $("chat").scrollHeight;
+  }
+  if(sc.outputTranscription && sc.outputTranscription.text){
+    const piece = sc.outputTranscription.text;
+    if(!geminiLiveBotDiv){
+      geminiLiveBotText = "";
+      geminiLiveBotDiv = addMsg("bot", "");
+    }
+    geminiLiveBotText = piece.startsWith(geminiLiveBotText) &&
+      geminiLiveBotText ? piece : geminiLiveBotText + piece;
+    geminiLiveBotDiv.childNodes[1].textContent =
+      geminiLiveBotText.trim();
+    $("chat").scrollTop = $("chat").scrollHeight;
+    geminiLiveScheduleCommandCheck();
+  }
+  const parts = (sc.modelTurn && sc.modelTurn.parts) || [];
+  for(const part of parts){
+    if(part.inlineData && part.inlineData.data)
+      geminiLivePlayChunk(part.inlineData.data);
+    else if(part.text && !sc.outputTranscription){
+      if(!geminiLiveBotDiv){
+        geminiLiveBotText = "";
+        geminiLiveBotDiv = addMsg("bot", "");
+      }
+      geminiLiveBotText = part.text.startsWith(geminiLiveBotText) &&
+        geminiLiveBotText ? part.text : geminiLiveBotText + part.text;
+      geminiLiveBotDiv.childNodes[1].textContent =
+        geminiLiveBotText.trim();
+    }
+  }
+  if(sc.turnComplete){
+    const heard = geminiLiveUserText.trim();
+    const reply = geminiLiveBotText.trim();
+    if(heard) learnFrom(heard);
+    if(heard || reply)
+      history.push({role:"user", content:heard},
+                   {role:"assistant", content:reply});
+    if(heard) geminiLiveMaybeCommand(heard);
+    geminiLiveUserDiv = null; geminiLiveBotDiv = null;
+    geminiLiveUserText = ""; geminiLiveBotText = "";
+    if(!geminiLiveSources.length)
+      setCoreState("listening", "Gemini Live — sun raha hoon, bolo");
+  }
+}
+/* Mic ki awaz musalsal PCM chunks mein bhejo. AudioWorklet ho to wo,
+   warna ScriptProcessor — dono 16kHz PCM16 bhejte hain. */
+async function geminiLiveStartMic(){
+  geminiLiveStream = await navigator.mediaDevices.getUserMedia(
+    {audio: MIC_CONSTRAINTS});
+  geminiLiveCtx = new (window.AudioContext ||
+    window.webkitAudioContext)();
+  if(geminiLiveCtx.state === "suspended")
+    await geminiLiveCtx.resume().catch(() => {});
+  const source = geminiLiveCtx.createMediaStreamSource(geminiLiveStream);
+  const ctxRate = geminiLiveCtx.sampleRate;
+  const sendSamples = samples => {
+    let sum = 0;
+    for(let i = 0; i < samples.length; i += 16)
+      sum += samples[i] * samples[i];
+    setMicMeter(Math.sqrt(sum / Math.max(1, samples.length / 16)));
+    if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
+       !geminiLiveSetupDone) return;
+    geminiLiveWs.send(JSON.stringify({realtimeInput:{audio:{
+      data: pcm16Base64(samples, ctxRate),
+      mimeType: "audio/pcm;rate=16000"}}}));
+  };
+  let workletOk = false;
+  if(geminiLiveCtx.audioWorklet && window.AudioWorkletNode){
+    try{
+      const code = "class AronicMic extends AudioWorkletProcessor{" +
+        "process(inputs){const ch=inputs[0]&&inputs[0][0];" +
+        "if(ch)this.port.postMessage(ch.slice(0));return true;}}" +
+        "registerProcessor('aronic-mic',AronicMic);";
+      const url = URL.createObjectURL(
+        new Blob([code], {type:"application/javascript"}));
+      await geminiLiveCtx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      geminiLiveNode = new AudioWorkletNode(geminiLiveCtx, "aronic-mic");
+      // Worklet 128 samples deta hai — 2048 jama karke bhejo (~128ms)
+      let pending = [];
+      let pendingLen = 0;
+      geminiLiveNode.port.onmessage = e => {
+        pending.push(e.data); pendingLen += e.data.length;
+        if(pendingLen >= 2048){
+          const joined = new Float32Array(pendingLen);
+          let off = 0;
+          for(const chunk of pending){ joined.set(chunk, off);
+            off += chunk.length; }
+          pending = []; pendingLen = 0;
+          sendSamples(joined);
+        }
+      };
+      source.connect(geminiLiveNode);
+      // Worklet ko destination tak rasta chahiye warna kuch browsers
+      // (Chrome/WebView2) samples bhejte hi nahi; gain 0 = goonj nahi
+      const mute = geminiLiveCtx.createGain();
+      mute.gain.value = 0;
+      geminiLiveNode.connect(mute);
+      mute.connect(geminiLiveCtx.destination);
+      workletOk = true;
+    }catch(e){ workletOk = false; }
+  }
+  if(!workletOk){
+    geminiLiveNode = geminiLiveCtx.createScriptProcessor(4096, 1, 1);
+    geminiLiveNode.onaudioprocess = e =>
+      sendSamples(e.inputBuffer.getChannelData(0));
+    source.connect(geminiLiveNode);
+    // ScriptProcessor ko destination se jorna parta hai warna
+    // kuch browsers mein chalta nahi; gain 0 taake goonj na aye
+    const mute = geminiLiveCtx.createGain();
+    mute.gain.value = 0;
+    geminiLiveNode.connect(mute);
+    mute.connect(geminiLiveCtx.destination);
+  }
+}
+function geminiLiveCleanupSocket(){
+  geminiLiveSetupDone = false;
+  if(geminiLiveWs){
+    const ws = geminiLiveWs; geminiLiveWs = null;
+    ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+    try{ ws.close(1000); }catch(e){}
+  }
+}
+function stopGeminiLive(silent){
+  const wasActive = geminiLiveActive || geminiLiveConnecting;
+  geminiLiveActive = false;
+  geminiLiveConnecting = false;
+  geminiLiveQuickCloses = 0;
+  geminiLiveGreeted = false;
+  geminiLiveFlushPlayback();
+  geminiLiveCleanupSocket();
+  if(geminiLiveNode){
+    try{ geminiLiveNode.disconnect(); }catch(e){}
+    if(geminiLiveNode.port) geminiLiveNode.port.onmessage = null;
+    geminiLiveNode.onaudioprocess = null;
+    geminiLiveNode = null;
+  }
+  if(geminiLiveStream){
+    geminiLiveStream.getTracks().forEach(t => t.stop());
+    geminiLiveStream = null;
+  }
+  if(geminiLiveCtx){ geminiLiveCtx.close().catch(() => {});
+    geminiLiveCtx = null; }
+  geminiLiveUserDiv = null; geminiLiveBotDiv = null;
+  geminiLiveUserText = ""; geminiLiveBotText = "";
+  setMicMeter(0);
+  $("micBtn").textContent = "Bolo";
+  if(wasActive && !silent)
+    setRoomStatus(liveMode
+      ? "Gemini Live band — purana Live rasta chalega."
+      : "Gemini Live band hai.");
+}
+/* Ek key + ek model se jorne ki koshish. Setup mukammal ho jaye to
+   true, warna wajah ke saath false — phir agla model/key try hoga. */
+function geminiLiveTryConnect(key, model){
+  return new Promise(resolve => {
+    let settled = false;
+    const done = ok => { if(!settled){ settled = true; resolve(ok); } };
+    let ws;
+    try{ ws = new WebSocket(geminiLiveWsUrl(key)); }
+    catch(e){ done(false); return; }
+    geminiLiveWs = ws;
+    const timer = setTimeout(() => {
+      if(!geminiLiveSetupDone){
+        if(geminiLiveWs === ws) geminiLiveCleanupSocket();
+        done(false);
+      }
+    }, 8000);
+    ws.onopen = () => {
+      try{ ws.send(JSON.stringify(geminiLiveSetupMessage(model))); }
+      catch(e){ clearTimeout(timer); done(false); }
+    };
+    ws.onmessage = async event => {
+      let msg;
+      try{
+        const raw = typeof event.data === "string"
+          ? event.data : await event.data.text();
+        msg = JSON.parse(raw);
+      }catch(e){ return; }
+      if(msg.setupComplete){
+        clearTimeout(timer);
+        rememberGeminiModel("aronic-gemini-live-model", model);
+        geminiLiveHandleServerMessage(msg);
+        done(true);
+        return;
+      }
+      geminiLiveHandleServerMessage(msg);
+    };
+    ws.onerror = () => {
+      if(!geminiLiveSetupDone){ clearTimeout(timer); done(false); }
+    };
+    ws.onclose = event => {
+      clearTimeout(timer);
+      const reason = (event && event.reason) || "";
+      if(!geminiLiveSetupDone){ done(false); return; }
+      // Session chal raha tha aur band ho gaya
+      const wasActive = geminiLiveActive;
+      geminiLiveActive = false;
+      geminiLiveSetupDone = false;
+      geminiLiveFlushPlayback();
+      if(!wasActive || !liveMode) return;
+      if(/quota|429|resource|exhausted|limit/i.test(reason)){
+        addMsg("bot", "Gemini Live ki had aa gayi hai Malik — " +
+          "purana Live rasta (browser + Whisper) chala raha hoon, " +
+          "baat nahi rukegi.");
+        geminiLiveFallbackToOldLive();
+      } else {
+        // Session jurtay hi bar bar tootay to infinite reconnect na ho:
+        // 3 dafa jaldi band ho to sach bata kar purana rasta chalao
+        if(Date.now() - geminiLiveSetupAt < 20000)
+          geminiLiveQuickCloses++;
+        else geminiLiveQuickCloses = 0;
+        if(geminiLiveQuickCloses >= 3){
+          geminiLiveQuickCloses = 0;
+          addMsg("bot", "Gemini Live bar bar toot raha hai Malik — " +
+            "purana Live rasta chala raha hoon, baat nahi rukegi.");
+          geminiLiveFallbackToOldLive();
+          return;
+        }
+        addMsg("bot", "Gemini Live connection band ho gaya — " +
+          "dobara jor raha hoon…");
+        setTimeout(() => { if(liveMode && geminiLiveWanted())
+          startGeminiLive(true); }, 1200);
+      }
+    };
+  });
+}
+function geminiLiveFallbackToOldLive(){
+  stopGeminiLive(true);
+  liveConversation = true;
+  if(!roomMode) setRoomMode(true);
+  else { roomPaused = false; scheduleLiveListening(300); }
+}
+/* Gemini Live shuru karo: har key par model list try hoti hai,
+   limit wali key cooldown par jati hai. Sab fail ho jaye to sach
+   bata kar purana Live rasta chal jata hai. */
+async function startGeminiLive(isReconnect){
+  if(geminiLiveActive || geminiLiveConnecting) return true;
+  if(!geminiLiveWanted()) return false;
+  geminiLiveConnecting = true;
+  pauseRoomListening();
+  stopVoiceRace();
+  stopSpeaking();
+  roomMode = true;
+  localStorage.setItem("aronic-room-mode", "1");
+  setCoreState("thinking", "Gemini Live jor raha hoon…");
+  setRoomStatus("Gemini Live jor raha hoon Malik…", true);
+  try{
+    if(!geminiLiveStream) await geminiLiveStartMic();
+  }catch(e){
+    geminiLiveConnecting = false;
+    addMsg("bot", "Mic ki ijazat nahi mili Malik. Browser mein mic " +
+      "Allow karo, phir Live dobara on karo.");
+    setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo.");
+    return false;
+  }
+  const keyOrder = geminiKeyOrder();
+  if(!keyOrder.length){
+    geminiLiveConnecting = false;
+    noteGeminiLimitOnce("dimagh");
+    geminiLiveFallbackToOldLive();
+    return false;
+  }
+  for(const {key, index} of keyOrder){
+    for(const model of geminiModelOrder(
+        GEMINI_LIVE_MODELS, "aronic-gemini-live-model")){
+      if(!liveMode && !isReconnect){ /* user ne band kar diya */ }
+      const ok = await geminiLiveTryConnect(key, model);
+      if(ok){
+        geminiLiveConnecting = false;
+        $("micBtn").textContent = "Ruko";
+        return true;
+      }
+      if(!geminiLiveConnecting) return false; // user ne rok diya
+      geminiLiveCleanupSocket();
+    }
+    // Is key par koi model nahi chala — shayad limit hai, thanda karo
+    markGeminiCooldown(index, null);
+  }
+  geminiLiveConnecting = false;
+  addMsg("bot", "Gemini Live nahi jura Malik (key ki had ya model " +
+    "nahi mila) — purana Live rasta chala raha hoon, baat chalegi " +
+    "lekin jawab thora sust hoga.");
+  geminiLiveFallbackToOldLive();
+  return false;
+}
+$("geminiLiveToggle").onclick = async () => {
+  const on = localStorage.getItem("aronic-gemini-live") !== "0";
+  if(on){
+    localStorage.setItem("aronic-gemini-live", "0");
+    renderGeminiLiveToggle();
+    stopGeminiLive();
+    addMsg("bot", "Gemini Live band kar diya. Ab Live puranay rastay " +
+      "(browser + Whisper) se chalega — private, lekin sust.");
+    if(liveMode) geminiLiveFallbackToOldLive();
+  } else {
+    localStorage.setItem("aronic-gemini-live", "1");
+    renderGeminiLiveToggle();
+    if(!hasGeminiKey()){
+      addMsg("bot", "Gemini Live ke liye pehle Gemini key lagao " +
+        "Malik — Settings mein Gemini keys wale khane mein. Key " +
+        "lagte hi ye khud on ho jayega.");
+      return;
+    }
+    addMsg("bot", "Gemini Live on hai — mic ki awaz seedha Google " +
+      "ko jayegi, jawab Charon awaz mein foran ayega.");
+    if(liveMode) startGeminiLive();
+  }
+};
+renderGeminiLiveToggle();
+
+
 /* ---------- chat ---------- */
 function addMsg(who, text){
   const div = document.createElement("div");
@@ -1245,7 +1863,7 @@ function extractSentences(buffer, flush=false){
   let rest = buffer;
   const re = /^([\s\S]*?[.!?؟۔]+["'”)]?)(\s+|$)/;
   let m;
-  while((m = rest.match(re)) && m[1].trim().length >= 12){
+  while((m = rest.match(re)) && m[1].trim().length >= 8){
     out.push(m[1].trim());
     rest = rest.slice(m[0].length);
   }
@@ -1268,7 +1886,7 @@ async function askOllamaStream(text, onToken){
     ? " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
   const messages = [
     {role:"system", content: systemPrompt() + fastRule + memoryLine()},
-    ...history.slice(-8),
+    ...history.slice(-4),
     {role:"user", content:text}
   ];
   const started = performance.now();
@@ -1359,7 +1977,9 @@ async function askGeminiStream(text, onToken){
          contents,
          generationConfig:{
            temperature: fastMode ? 0.6 : 0.7,
-           maxOutputTokens: liveMode ? 70 : fastMode ? 100 : 350}
+           maxOutputTokens: liveMode ? 60 : fastMode ? 100 : 350,
+           ...(model.includes("2.5")
+             ? {thinkingConfig:{thinkingBudget:0}} : {})}
        })});
      if(res.status === 429){
        markGeminiCooldown(index, res); // is key ko thanda karo, agli key
@@ -1458,6 +2078,17 @@ function isLiveStopPhrase(text){
 }
 async function sendChat(text){
   text = text.trim(); if(!text) return;
+  // Gemini Live chal raha ho aur likhi baat hukm na ho to seedha
+  // model ko bhejo — jawab Charon awaz mein ayega, transcript bhi
+  if(geminiLiveActive && !parseDailyCommand(text) &&
+     !parsePcCommand(text) && !isLiveStopPhrase(text)){
+    addMsg("user", text);
+    learnFrom(text);
+    geminiLiveTurnStartedAt = performance.now();
+    geminiLiveFirstAudioAt = 0;
+    geminiLiveSendText(text);
+    return;
+  }
   if(chatBusy){ // barge-in wali baat line mein, suna hua jumla saath
     pendingLiveText = text;
     pendingLiveHeard = pendingVoiceHeard; pendingVoiceHeard = "";
@@ -1534,6 +2165,14 @@ async function sendChat(text){
       const {sentences, rest} = extractSentences(spokenBuffer, flush);
       spokenBuffer = rest;
       for(const sentence of sentences) enqueueSpeech(sentence);
+      // Lamba jumla atka ho to intezar mat karo — aadha bolna shuru
+      if(!flush && spokenBuffer.length > 70){
+        const cut = spokenBuffer.lastIndexOf(" ", 70);
+        if(cut > 30){
+          enqueueSpeech(spokenBuffer.slice(0, cut));
+          spokenBuffer = spokenBuffer.slice(cut + 1);
+        }
+      }
     };
     if(learned) feedSpeech(learned + " ");
     try{
@@ -1685,6 +2324,7 @@ function prepareTtsText(text){
 }
 function enqueueSpeech(text, opts = {}){
   if(!speakReplies) return;
+  if(geminiLiveActive) return; // awaz Gemini Live (Charon) ki hai
   const clean = prepareTtsText(text).slice(0, 600);
   if(!clean) return;
   const item = {text:clean, voice:opts.voice || "", cache:!!opts.cache};
@@ -1773,6 +2413,8 @@ async function processSpeechQueue(){
   try{
     while(speechQueue.length && speakReplies){
       const item = speechQueue.shift();
+      // Agla jumla peeche peeche tayyar rakho — bolne mein rukawat nahi
+      if(speechQueue.length) prefetchSpeech(speechQueue[0]);
       await speakOne(item.text, item);
     }
   } finally {
@@ -1906,6 +2548,19 @@ async function fetchNeuralBlob(clean, voice){
   if(!res.ok) throw new Error("speak " + res.status);
   return res.blob();
 }
+/* Agli awaz pehle se bana kar cache mein rakho (parallel), taake
+   jumlon ke beech khamoshi na aye. Fail ho to speakOne khud try karega. */
+function prefetchSpeech(item){
+  try{
+    const voice = item.voice || $("voicePicker").value;
+    if(voice === "browser" || ttsCacheGet(voice, item.text)) return;
+    const make = GEMINI_VOICES[voice]
+      ? geminiTtsBlob(item.text, voice)
+      : fetchNeuralBlob(item.text, voice);
+    make.then(blob => ttsCacheSet(voice, item.text, blob))
+        .catch(() => {});
+  }catch(e){}
+}
 async function speakOne(clean, opts = {}){
   if(!speakReplies || !clean.trim()) return;
   const seq = speakSeq;
@@ -2008,6 +2663,9 @@ $("saveGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-cooldowns");
   localStorage.removeItem("aronic-gemini-key-index");
   renderBrain();
+  renderGeminiLiveToggle();
+  if(liveMode && geminiLiveWanted() && !geminiLiveActive)
+    startGeminiLive();
   addMsg("bot","Gemini key save ho gayi (" + geminiKeys().length +
     "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
@@ -2019,7 +2677,9 @@ $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-cooldowns");
   localStorage.removeItem("aronic-gemini-key-index");
   $("geminiKey").value = "";
+  stopGeminiLive(true);
   renderBrain();
+  renderGeminiLiveToggle();
   addMsg("bot","Gemini key hata di. Dimagh local Ollama par, awaz Asad chalegi.");
 };
 $("speakToggle").onclick = () => {
@@ -2033,6 +2693,7 @@ $("speakToggle").onclick = () => {
   }
 };
 $("stopVoice").onclick = () => {
+  geminiLiveFlushPlayback();
   stopSpeaking(true);
   setCoreState(roomMode ? "listening" : "idle",
     roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
@@ -2112,12 +2773,12 @@ function pauseRoomListening(){
   }
 }
 function resumeRoomListening(){
-  if(!roomMode) return;
+  if(!roomMode || geminiLiveActive || geminiLiveConnecting) return;
   roomPaused = false;
-  scheduleRoomRestart(450); // jawab ki goonj khatam honay do
+  scheduleRoomRestart(250); // jawab ki goonj khatam honay do
 }
 function handleRoomTranscript(text, isFinal){
-  if(chatBusy) return;
+  if(chatBusy || geminiLiveActive || geminiLiveConnecting) return;
   // Bolte hi alfaaz screen par (live interim transcript)
   if(!isFinal && (liveConversation || Date.now() < awaitingCommandUntil ||
      parseWakeCommand(text)))
@@ -2214,7 +2875,8 @@ async function startRoomWhisperChunks(){
   setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
 }
 function startRoomListening(){
-  if(!roomMode || roomPaused || roomRec) return;
+  if(!roomMode || roomPaused || roomRec ||
+     geminiLiveActive || geminiLiveConnecting) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ startRoomWhisperChunks(); return; }
   const rec = new SR();
@@ -2277,6 +2939,7 @@ async function setRoomMode(on, message){
   roomMode = on;
   localStorage.setItem("aronic-room-mode", on ? "1" : "0");
   if(!on){
+    stopGeminiLive(true);
     roomPaused = false;
     liveConversation = false;
     roomWhisperOn = false;
@@ -2336,10 +2999,20 @@ async function setLiveMode(on){
   localStorage.setItem("aronic-live-mode", on ? "1" : "0");
   renderLiveToggle();
   if(on){
+    if(geminiLiveWanted()){
+      // Asal speech-to-speech: naam pukarna bhi zaroori nahi
+      addMsg("bot", "Gemini Live on hai Malik — bas bolo, jawab " +
+        "Charon awaz mein foran ayega. Beech mein tokna ho to bolna " +
+        "shuru kar dena, main chup karke sununga.");
+      startGeminiLive();
+      return;
+    }
     if(!roomMode) await setRoomMode(true);
     setRoomStatus("Live ON — bas “Aronic” bolo, phir baat chalti rahegi.", true);
-    addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga.");
+    addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
+      (hasGeminiKey() ? "" : " Gemini key laga do to jawab aur bhi fori ho jayega (Gemini Live)."));
   } else {
+    stopGeminiLive(true);
     liveConversation = false;
     clearTimeout(liveListenTimer);
     setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
@@ -2383,7 +3056,7 @@ function scheduleLiveListening(delay = 150){
 }
 async function startLiveListening(){
   if(!liveMode || !liveConversation || chatBusy || speechPlaying ||
-     voiceRace) return;
+     voiceRace || geminiLiveActive || geminiLiveConnecting) return;
   pauseRoomListening();
   setCoreState("listening", "Live — sun raha hoon, bolo");
   setRoomStatus("Live guftagu — bolo Malik, naam lena zaroori nahi.", true);
@@ -2636,7 +3309,7 @@ function startBrowserRace(race, win, finishAttempt){
       clearTimeout(race.interimTimer);
       race.interimTimer = setTimeout(() => {
         if(!race.done) win(partial);
-      }, 1100);
+      }, 700);
     }
   };
   rec.onerror = e => {
@@ -2674,8 +3347,8 @@ function recordWhisperOnce(race){
       race.stopRecording = () => { try{ rec.stop(); }catch(e){} };
       // Khamoshi pehchano: halki awaz bhi pakro (gain ke baad RMS
       // > 0.006). Live mein 0.6s khamoshi = baat khatam.
-      const silenceMs = (liveMode && liveConversation) ? 600 : 1000;
-      const minRecordMs = (liveMode && liveConversation) ? 700 : 1200;
+      const silenceMs = (liveMode && liveConversation) ? 450 : 800;
+      const minRecordMs = (liveMode && liveConversation) ? 500 : 900;
       let audioCtx = null, silenceTimer = null, heardSpeech = false;
       const recStartedAt = performance.now();
       try{
@@ -2771,6 +3444,21 @@ function startBrowserListening(){
   startVoiceRaceListening({source:"mic", whisper:false});
 }
 $("micBtn").onclick = async () => {
+  if(geminiLiveActive || geminiLiveConnecting){
+    stopGeminiLive();
+    liveMode = false;
+    localStorage.setItem("aronic-live-mode", "0");
+    renderLiveToggle();
+    setCoreState("idle", "Idle — ready");
+    return;
+  }
+  if(geminiLiveWanted()){
+    liveMode = true;
+    localStorage.setItem("aronic-live-mode", "1");
+    renderLiveToggle();
+    startGeminiLive();
+    return;
+  }
   if(voiceRace){ stopVoiceRace(); return; }
   liveEmptyRetries = 0;
   voiceGuessCandidates = [];
@@ -3203,17 +3891,20 @@ setMode(mode, false);
 loadServerStatus();
 renderAutoMode();
 refreshModels();
-if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
+if(liveMode && geminiLiveWanted()) startGeminiLive();
+else if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
 const _todayReminders = loadReminders().filter(r =>
   new Date(r.at).toDateString() === new Date().toDateString()).length;
 const _greeting = (memory.name
   ? `${timeGreeting()}, ${memory.name}. ARONIC hazir hai — ${mode} mode mein.`
   : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
   + (_todayReminders ? ` Aaj ke ${_todayReminders} reminder bhi hain.` : "")
-  + (liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
+  + (liveMode && geminiLiveWanted()
+      ? " Gemini Live on hai, bas bolo aur baat shuru."
+      : liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
      " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
 addMsg("bot", _greeting);
-if(liveMode) enqueueSpeech(_greeting);
+if(liveMode && !geminiLiveWanted()) enqueueSpeech(_greeting);
 </script>
 </body>
 </html>
