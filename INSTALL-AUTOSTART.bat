@@ -1,8 +1,14 @@
 @echo off
 title ARONIC Autostart Install
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
-copy /y "%~dp0START-ARONIC.bat" "%STARTUP%\START-ARONIC.bat"
+> "%STARTUP%\START-ARONIC.bat" echo @echo off
+>> "%STARTUP%\START-ARONIC.bat" echo title ARONIC AI
+>> "%STARTUP%\START-ARONIC.bat" echo cd /d "%~dp0"
+>> "%STARTUP%\START-ARONIC.bat" echo start "" /min ollama serve
+>> "%STARTUP%\START-ARONIC.bat" echo timeout /t 3 /nobreak ^>nul
+>> "%STARTUP%\START-ARONIC.bat" echo python aronic.py
 echo.
 echo Ho gaya. Ab laptop on hote hi ARONIC khud jaag jayega.
+echo Note: is folder ko isi jagah rehne dena, warna autostart toot jayega.
 echo Band karna ho to REMOVE-AUTOSTART.bat chalana.
 pause
