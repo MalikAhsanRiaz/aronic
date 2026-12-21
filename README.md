@@ -731,8 +731,10 @@ Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
 - **Clipboard:** "clipboard parho" ya "clipboard ka khulasa karo".
 - **Khabrain:** "khabrain sunao" — BBC Urdu headlines.
 - **System:** "battery kitni hai" — battery/CPU/RAM (`pip install psutil`).
-- **Power:** "PC lock karo", "PC band karo" — band/restart/sleep hamesha
-  pehle confirm maangega.
+- **Power:** "laptop shutdown karo", "laptop restart karo", "PC lock karo" —
+  pehle "haan" confirm maangega ("pakka shutdown karo" wazeh hukm ho to
+  dobara nahi poochhega), phir **5 second** ki ginti bol kar band/restart
+  hoga. Ginti ke doran "shutdown cancel karo" bolo to ruk jayega.
 - **Custom personality:** left side "Apni personality banao" mein naam,
   andaaz aur hidayat likh kar Save karo. Mood se core ka rang badalta hai,
   aur salaam subah/dopahar/shaam/raat ke hisaab se hota hai.
@@ -861,7 +863,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **156 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **163 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -873,7 +875,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 156 tests
+├── test_aronic.py          # 163 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

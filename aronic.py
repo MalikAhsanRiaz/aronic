@@ -864,6 +864,44 @@ def _ocr_screen_text(gui):
         return ""
 
 
+def _ocr_exact_chat_click(gui, contact, rect, sidebar):
+    """Search natayej mein bilkul wahi naam parh kar usi par click.
+
+    Down+Enter pehli chat khol deta tha — ek naam ki kai chats ya
+    group upar ho to message ghalat jagah type hota tha. OCR mile
+    to sidebar mein exact naam wali line click hoti hai; na mile
+    to False (purana keyboard rasta chalega).
+    """
+    try:
+        import pytesseract  # optional
+        data = pytesseract.image_to_data(
+            gui.screenshot(),
+            output_type=pytesseract.Output.DICT)
+    except Exception:
+        return False
+    left, top, right, bottom = rect
+    wanted = re.sub(r"\s+", " ", str(contact).strip().lower())
+    lines = {}
+    for i, word in enumerate(data.get("text", [])):
+        if not str(word).strip():
+            continue
+        key = (data["block_num"][i], data["par_num"][i],
+               data["line_num"][i])
+        lines.setdefault(key, []).append(i)
+    for idxs in lines.values():
+        text = " ".join(str(data["text"][i]) for i in idxs)
+        if re.sub(r"\s+", " ", text.strip().lower()) != wanted:
+            continue
+        x = min(data["left"][i] for i in idxs)
+        y = min(data["top"][i] for i in idxs)
+        h = max(data["height"][i] for i in idxs)
+        # Sirf sidebar wali chat list, upar search khana nahi
+        if left <= x <= left + sidebar and y > top + 140:
+            _click_visible(gui, left + sidebar // 2, y + h // 2)
+            return True
+    return False
+
+
 # ------------------------------------------------- window saamne lana
 def _hwnd_rect(hwnd):
     """HWND ki asal jagah (left, top, right, bottom) ya None."""
@@ -1419,34 +1457,151 @@ def find_installed_app_candidates(name, apps=None, limit=5):
     return out[:limit]
 
 
-def _youtube_results(query, fetcher=None, limit=5):
-    """Search ke pehle natayej ke naam — kai hon to Malik chunay ga."""
+def _yt_text(node):
+    if isinstance(node, dict):
+        if node.get("simpleText"):
+            return node["simpleText"]
+        runs = node.get("runs") or []
+        return "".join(r.get("text", "") for r in runs
+                       if isinstance(r, dict))
+    return ""
+
+
+_yt_results_cache = {}
+
+
+def _youtube_results(query, fetcher=None, limit=8):
+    """Search natayej (id + asal title + channel) sahi jor ke saath.
+
+    Pehle regex videoId ke baad 400 harf mein title dhoondta tha —
+    asal page mein title aksar is se door hota hai, to id kisi aur
+    video ke title se jur jata tha aur ghalat gana chal jata tha.
+    Ab ytInitialData JSON parh kar har videoRenderer ka apna
+    title/channel liya jata hai; JSON na mile to regex fallback.
+    """
     url = ("https://www.youtube.com/results?search_query=" +
            urllib.parse.quote_plus(query))
+    if fetcher is None:
+        import time as _t
+        hit = _yt_results_cache.get(query.lower())
+        if hit and _t.time() - hit[0] < 600:
+            return list(hit[1][:limit])
     try:
         if fetcher is not None:
             html = fetcher(url)
         else:
             req = urllib.request.Request(
-                url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=6) as res:
+                url, headers={"User-Agent": "Mozilla/5.0",
+                              "Accept-Language": "en-US,en;q=0.9"})
+            with urllib.request.urlopen(req, timeout=3) as res:
                 html = res.read().decode("utf-8", "ignore")
     except Exception:
         return []
     results, seen = [], set()
-    pattern = re.compile(
-        r'"videoId":"([A-Za-z0-9_-]{11})".{0,400}?'
-        r'"title":\{"runs":\[\{"text":"([^"]+)"', re.S)
-    for video_id, title in pattern.findall(html):
-        title = title.encode().decode("unicode_escape", "ignore") \
-            if "\\u" in title else title
-        if video_id in seen or not title.strip():
-            continue
+
+    def add(video_id, title, channel=""):
+        if video_id in seen or not str(title or "").strip():
+            return
         seen.add(video_id)
-        results.append({"id": video_id, "title": _clean(title, 90)})
-        if len(results) >= limit:
-            break
+        results.append({"id": video_id, "title": _clean(title, 120),
+                        "channel": _clean(channel, 60)})
+
+    m = re.search(r"var ytInitialData\s*=\s*(\{.+?\});</script>",
+                  html, re.S)
+    if m:
+        try:
+            data = json.loads(m.group(1))
+        except Exception:
+            data = None
+        stack = [data] if data else []
+        while stack and len(results) < limit:
+            node = stack.pop(0)
+            if isinstance(node, dict):
+                vr = node.get("videoRenderer")
+                if isinstance(vr, dict) and vr.get("videoId"):
+                    add(vr["videoId"], _yt_text(vr.get("title")),
+                        _yt_text(vr.get("ownerText")) or
+                        _yt_text(vr.get("longBylineText")))
+                stack.extend(node.values())
+            elif isinstance(node, list):
+                stack.extend(node)
+    if not results:
+        pattern = re.compile(
+            r'"videoId":"([A-Za-z0-9_-]{11})".{0,2000}?'
+            r'"title":\{(?:"runs":\[\{"text":"((?:[^"\\]|\\.)+)"'
+            r'|"simpleText":"((?:[^"\\]|\\.)+)")', re.S)
+        for video_id, t1, t2 in pattern.findall(html):
+            title = t1 or t2
+            try:
+                title = json.loads('"%s"' % title)
+            except Exception:
+                pass
+            add(video_id, title)
+            if len(results) >= limit:
+                break
+    if fetcher is None and results:
+        import time as _t
+        _yt_results_cache[query.lower()] = (_t.time(), list(results))
     return results
+
+
+_YT_STOP = {"gana", "song", "video", "ka", "ki", "ke", "par", "pe",
+            "youtube", "chalao", "play", "sunao", "lagao", "mujhe",
+            "mera", "meri", "wala", "wali", "official"}
+_YT_PENALTY = ("shorts", "#shorts", "live", "cover", "remix",
+               "slowed", "reverb", "8d", "karaoke", "instrumental",
+               "lyrics", "reaction", "status", "ringtone", "mashup")
+
+
+def _yt_tokens(text):
+    return [w for w in re.findall(r"[a-z0-9]+", str(text).lower())
+            if w not in _YT_STOP and len(w) > 1]
+
+
+def _youtube_rank(query, results):
+    """Query se sab se milta julta gana pehle — pehla natija nahi.
+
+    Ads/shorts/cover aksar pehle ate hain; title+channel ke alfaaz
+    query se mila kar score banta hai, na-manga version (cover/live/
+    slowed waghera) peeche jata hai.
+    """
+    qtokens = _yt_tokens(query)
+    qphrase = " ".join(qtokens)
+    scored = []
+    for i, r in enumerate(results):
+        title = str(r.get("title", "")).lower()
+        hay = title + " " + str(r.get("channel", "")).lower()
+        score = 0.0
+        if qphrase and qphrase in re.sub(r"[^a-z0-9 ]", " ", hay):
+            score += 10
+        for tok in qtokens:
+            if tok in hay:
+                score += 3
+        if qtokens:
+            score += 4.0 * sum(1 for t in qtokens if t in hay) / \
+                len(qtokens)
+        for bad in _YT_PENALTY:
+            if bad in title and bad not in str(query).lower():
+                score -= 4
+        if "official" in title:
+            score += 1.5
+        score -= i * 0.05  # barabar hon to pehla natija
+        scored.append((score, r))
+    scored.sort(key=lambda x: -x[0])
+    return scored
+
+
+def _youtube_best(query, results):
+    """Saaf best match ho to (result, True), warna (best, False)."""
+    if not results:
+        return None, False
+    ranked = _youtube_rank(query, results)
+    best_score, best = ranked[0]
+    second = ranked[1][0] if len(ranked) > 1 else -99
+    qtokens = _yt_tokens(query)
+    clear = bool(qtokens) and best_score >= 6 and \
+        best_score - second >= 2
+    return best, clear or len(results) == 1
 
 
 def launch_installed_app(name, apps=None, opener=None, runner=None):
@@ -1523,7 +1678,7 @@ def _focus_search_and_type(gui, text, sleeper, steps, positions,
                 _click_visible(gui, target[0], target[1])
             else:
                 gui.hotkey(*target)
-            sleeper(0.3)
+            sleeper(0.2)
             gui.hotkey("ctrl", "a")
             sleeper(0.06)
             gui.press("backspace")
@@ -1604,17 +1759,18 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
         positions = _whatsapp_layout(rect)["search"]
         _focus_search_and_type(
             gui, contact, sleeper, steps, positions,
-            shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam",
-            shortcuts_first=True)
+            shortcuts=[("ctrl", "n")], what="naam")
         sleeper(1.1)  # natayej anay do
         ocr = _ocr_screen_text(gui)
         if ocr:
             _visual_log("Screen par parha: " + ocr.replace("\n", " ")[:200])
-        # Pehli chat: keyboard Down+Enter, phir pehle natayej par
-        # click bhi (jo lag jaye) — dono window rect ke hisaab se
-        gui.press("down")
-        sleeper(0.4)
-        gui.press("enter")
+        # Exact naam wali chat parh kar click; na mile to Down+Enter
+        layout = _whatsapp_layout(rect)
+        if not _ocr_exact_chat_click(gui, contact, rect,
+                                     layout["sidebar"]):
+            gui.press("down")
+            sleeper(0.4)
+            gui.press("enter")
         sleeper(1.2)
         window = _bring_window_front(["whatsapp"], gui, sleeper,
                                      steps, wait_s=3,
@@ -1960,17 +2116,18 @@ def _visual_browser(gui, sleeper, runner=None, opener=None,
                                required=require_window)
 
 
-def _visual_goto(gui, sleeper, steps, domain):
+def _visual_goto(gui, sleeper, steps, domain, already_front=False):
     """Address bar mein site type karke kholo — verify ke saath."""
-    _bring_window_front(["chrome", "google chrome"], gui, sleeper, steps,
-                        wait_s=4, required=True)
+    if not already_front:
+        _bring_window_front(["chrome", "google chrome"], gui, sleeper,
+                            steps, wait_s=4, required=True)
     gui.hotkey("ctrl", "l")
     sleeper(0.25)
     gui.hotkey("ctrl", "a")
     sleeper(0.15)
     _type_and_verify(gui, domain, sleeper, steps, what="site ka naam")
     gui.press("enter")
-    sleeper(1.2)
+    sleeper(0.6)
     _log_step(steps, "%s khol di hai." % domain)
 
 
@@ -1993,7 +2150,7 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
                              profiles, steps,
                              url="https://" + info["domain"],
                              require_window=bool(query))
-    sleeper(0.7)  # site load honay do
+    sleeper(0.5)  # site load honay do
     _log_step(steps, "%s khol di hai." % info["domain"])
     if not query:
         return steps  # sirf kholna tha — ho gaya
@@ -2008,14 +2165,15 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
                            shortcuts=info["search_keys"], what="search")
     sleeper(0.25)
     gui.press("enter")
-    sleeper(1.0)
+    sleeper(0.5 if choice_id else 1.0)
     _log_step(steps, "“%s” search kar diya hai." % query)
     if choice_id and re.fullmatch(r"[A-Za-z0-9_-]{11}", choice_id):
         # Malik ne jo video chuni thi wahi kholo — natayej ki list
         # par andaza click karne se aksar doosri video chal jati thi,
         # khaas kar teesri/chauthi pasand par
         _visual_goto(gui, sleeper, steps,
-                     "youtube.com/watch?v=%s&autoplay=1" % choice_id)
+                     "youtube.com/watch?v=%s&autoplay=1" % choice_id,
+                     already_front=True)
         _log_step(steps, "Chuni hui video chala di hai, saamne dekho.")
     elif click_result:
         results = info["result_pos"]
@@ -2142,16 +2300,29 @@ def perform_action(action, params=None, opener=None, runner=None,
         choice_id = _clean(params.get("choice_id"), 20)
         if not re.fullmatch(r"[A-Za-z0-9_-]{11}", choice_id or ""):
             choice_id = ""
-        if params.get("ask_choice") and not choice_id and \
-                params.get("choice_index") is None and query:
+        if not choice_id and query and \
+                params.get("choice_index") is None:
+            # Hamesha title match karke best video chuno — pehla
+            # natija / andaza click hi ghalat gana chalata tha.
+            # Saaf match ho to seedha wahi; uljha ho to poochho.
             results = _youtube_results(query, youtube_fetcher)
-            if len(results) > 1:
+            best, clear = _youtube_best(query, results)
+            if best and clear:
+                choice_id = best["id"]
+            elif params.get("ask_choice") and len(results) > 1:
+                ranked = [r for _, r in _youtube_rank(query, results)]
                 return {"ok": True, "needs_choice": True,
                         "choice_kind": "song",
-                        "choices": [r["title"] for r in results],
-                        "choice_ids": [r["id"] for r in results],
-                        "message": "Malik, “%s” ke kai natayej mile "
-                                   "hain. Konsa chalun?" % query}
+                        "choices": [r["title"] + (
+                            " — " + r["channel"]
+                            if r.get("channel") else "")
+                            for r in ranked],
+                        "choice_ids": [r["id"] for r in ranked],
+                        "message": "Malik, “%s” ke kai milte julte "
+                                   "natayej mile hain. Konsa chalun?"
+                                   % query}
+            elif best:
+                choice_id = best["id"]
         vgui = visual_gui()
         if vgui is not None:
             try:
@@ -2232,6 +2403,25 @@ def perform_action(action, params=None, opener=None, runner=None,
         if auto:
             sleeper(0.5)
             vgui.press("enter")
+            sleeper(0.7)
+            left_over = _field_text(vgui, sleeper)
+            if left_over and left_over.strip():
+                # Enter se send nahi hua (focus gaya tha) — message
+                # khana dobara focus karke send button click karo
+                _visual_whatsapp_message_box(message, vgui, sleeper,
+                                             steps)
+                win = _bring_window_front(["whatsapp"], vgui, sleeper,
+                                          steps, wait_s=3,
+                                          required=True)
+                r = _window_rect(win) or (0, 0) + vgui.size()
+                _click_visible(vgui, r[2] - 34, r[3] - 34)
+                sleeper(0.7)
+                left_over = _field_text(vgui, sleeper)
+                if left_over and left_over.strip():
+                    raise VisualActionError(
+                        "Malik, message type ho gaya lekin send nahi "
+                        "ho saka — chat saamne hai, Send khud dabao.",
+                        steps)
             _log_step(steps, "Message bhej diya hai.")
             return {"ok": True, "visual": True, "auto_sent": True,
                     "steps": steps,
@@ -2638,14 +2828,17 @@ def fetch_news(feed="urdu", fetcher=None, limit=5):
     return titles
 
 
-POWER_ACTIONS = {"lock", "sleep", "restart", "shutdown"}
+POWER_ACTIONS = {"lock", "sleep", "restart", "shutdown",
+                 "cancel_shutdown"}
 
 
 def perform_power(action, confirm=False, runner=None):
     """Lock/sleep/restart/shutdown — confirm ke baghair kabhi nahi."""
     if action not in POWER_ACTIONS:
         raise ValueError("ye power action allowed nahi hai")
-    if not confirm:
+    # Cancel khud ek wazeh hukm hai — us par dobara confirm nahi,
+    # warna 5 second guzar jayenge. Baqi sab par confirm lazmi hai.
+    if not confirm and action != "cancel_shutdown":
         raise ValueError("pehle confirm karo")
     runner = runner or (lambda cmd: subprocess.Popen(cmd))
     system = platform.system()
@@ -2656,6 +2849,7 @@ def perform_power(action, confirm=False, runner=None):
                       "0,1,0"],
             "restart": ["shutdown", "/r", "/t", "5"],
             "shutdown": ["shutdown", "/s", "/t", "5"],
+            "cancel_shutdown": ["shutdown", "/a"],
         }[action]
     else:
         cmd = {
@@ -2663,13 +2857,19 @@ def perform_power(action, confirm=False, runner=None):
             "sleep": ["systemctl", "suspend"],
             "restart": ["systemctl", "reboot"],
             "shutdown": ["systemctl", "poweroff"],
+            "cancel_shutdown": ["shutdown", "-c"],
         }[action]
     runner(cmd)
     label = {"lock": "PC lock kar diya hai.",
              "sleep": "PC sleep par ja raha hai.",
-             "restart": "PC 5 second mein restart ho raha hai.",
-             "shutdown": "PC 5 second mein band ho raha hai."}[action]
-    return {"ok": True, "message": label}
+             "restart": "Laptop 5 second mein restart ho raha hai. "
+                        "Rokna ho to bolo: shutdown cancel karo.",
+             "shutdown": "Laptop 5 second mein band ho raha hai. "
+                         "Rokna ho to bolo: shutdown cancel karo.",
+             "cancel_shutdown": "Shutdown cancel kar diya hai Malik, "
+                                "laptop band nahi hoga."}[action]
+    return {"ok": True, "message": label,
+            "countdown": 5 if action in ("restart", "shutdown") else 0}
 
 # ---------------------------------------------------------- mobile remote
 def lan_ip():

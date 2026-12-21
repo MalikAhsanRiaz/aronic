@@ -1287,15 +1287,29 @@ function parsePcCommand(raw){
     return {action:"volume", params:{direction:"down"}, label:"Awaz kam karna"};
   if(/\b(awaz|volume|sound)\b/.test(t) && /\b(band|mute|chup|off)\b/.test(t))
     return {action:"volume", params:{direction:"mute"}, label:"Awaz band karna"};
-  // WhatsApp message: "ali ko whatsapp par message karo ke main aa raha hoon"
-  m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+whatsapp\s*(?:par|pe|per)?\s*(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
-  if(m) return {action:"whatsapp_message", needsConfirm:true,
-    params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
-    label:"Message " + cleanQuery(m[1]) + " ko"};
-  m = t.match(/whatsapp\s*(?:par|pe|per)?\s*(.+?)\s+ko\s+(?:message|msg|text)\s*(?:karo|bhejo|kar do|bhej do|likho)\s*(?:ke|keh|:)\s*(.+)$/);
-  if(m) return {action:"whatsapp_message", needsConfirm:true,
-    params:{contact:cleanQuery(m[1]), message:cleanQuery(m[2])},
-    label:"Message " + cleanQuery(m[1]) + " ko"};
+  // WhatsApp message — kai andaaz: "ali ko whatsapp par message
+  // karo ke ...", "ali ko msg bhejo kal ana", "whatsapp par ali ko
+  // likho ...", "ali ko whatsapp karo ke ...", "ali ko keh do ..."
+  // Pehle "ke" lazmi tha, baghair ke wala hukm parser pakarta hi
+  // nahi tha aur message kabhi type nahi hota tha.
+  const waMsg = (contact, message) => {
+    contact = cleanQuery(String(contact || "")
+      .replace(/\b(whatsapp|par|pe|per|mein|ma)\b/g, " "));
+    message = String(message || "").replace(/\s+/g, " ").trim()
+      .replace(/^[.:,\s]+/, "");
+    if(!contact || !message || contact.length > 40) return null;
+    return {action:"whatsapp_message", needsConfirm:true,
+      params:{contact, message}, label:"Message " + contact + " ko"};
+  };
+  m = t.match(/(?:whatsapp\s*(?:par|pe|per|mein)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per|mein)?\s*)?(?:message|msg|text)\s*(?:karo|kar do|bhejo|bhej do|likho|likh do|send karo)\s*(?:ke|keh|kay|:)?\s+(.+)$/);
+  if(m && waMsg(m[1], m[2])) return waMsg(m[1], m[2]);
+  m = t.match(/whatsapp\s*(?:par|pe|per|mein)?\s+(.+?)\s+ko\s+(?:message|msg|text)?\s*(?:karo|kar do|bhejo|bhej do|likho|likh do|send karo)\s*(?:ke|keh|kay|:)?\s+(.+)$/);
+  if(m && waMsg(m[1], m[2])) return waMsg(m[1], m[2]);
+  m = t.match(/(.+?)\s+ko\s+whatsapp\s*(?:par|pe|per|mein)?\s*(?:karo|kar do|bhejo|bhej do)\s*(?:ke|keh|kay|:)?\s+(.+)$/);
+  if(m && waMsg(m[1], m[2])) return waMsg(m[1], m[2]);
+  m = t.match(/(.+?)\s+ko\s+(?:keh do|kehna|bol do|bata do)\s*(?:ke|keh|kay|:)?\s+(.+)$/);
+  if(m && /whatsapp|message|msg/.test(t) && waMsg(m[1], m[2]))
+    return waMsg(m[1], m[2]);
   // WhatsApp call
   m = t.match(/(?:whatsapp\s*(?:par|pe|per)?\s*)?(.+?)\s+ko\s+(?:whatsapp\s*(?:par|pe|per)?\s*)?(?:video\s+|voice\s+)?call\s*(?:karo|kar do|lagao|mila do)(?:\s+aur\s+(?:bolo|kehna|keh do|bata do)\s*(?:ke|keh|:)?\s*(.+))?/);
   if(m && /whatsapp|call/.test(t)){
@@ -1320,6 +1334,7 @@ function parsePcCommand(raw){
   if(/\byoutube\b|\byt\b/.test(t)){
     let q = t.replace(/\b(youtube|yt)\b/g, " ")
       .replace(/\b(par|pe|per|mein|ma)\b/g, " ")
+      .replace(/\b(mujhe|mere liye|meray liye|zara|please|plz)\b/g, " ")
       .replace(/\b(chalao|chala do|play|kholo|open|lagao|laga do|sunao|dikhao|search karo|search|dhoondo)\b/g, " ");
     q = cleanQuery(q);
     if(!q) return {action:"youtube_home", params:{}, label:"Video kholna"};
@@ -1458,8 +1473,8 @@ function askChoice(title, options, rememberKey = "",
         " se khol raha hon.");
       if(!geminiLiveActive)
         enqueueSpeech("Jawab nahi aya Malik, default se khol raha hon.");
-      if(rememberKey)
-        localStorage.setItem(rememberKey, String(pick.id));
+      // Timeout wala andaza yaad mat karo — ghalat gana hamesha
+      // ke liye save ho jata tha aur har dafa wahi chalta tha
       resolve(pick);
     }, timeoutMs);
     pendingChoice = {options, resolve, rememberKey, timer};
@@ -1651,13 +1666,16 @@ function answerConfirm(text){
   const t = " " + String(text || "").toLowerCase().trim() + " ";
   const cmd = pendingConfirm;
   // "mat karo / nahi karo" mein "karo" hai — mana pehle check karo
-  if(/\b(nahi|na|no|rehne do|mat karo|mat bhejo)\b/.test(t)){
+  if(/\b(nahi|nahin|na|no|rehne do|mat karo|mat bhejo|cancel)\b/.test(t) || /نہیں/.test(t)){
     pendingConfirm = null;
-    addMsg("bot", "Theek hai, message nahi bheja.");
+    addMsg("bot", cmd.powerAction
+      ? "Theek hai Malik, laptop waisa hi chalega."
+      : "Theek hai, message nahi bheja.");
     return true;
   }
-  if(/\b(haan|han|yes|type karo|kar do|karo|bhej do)\b/.test(t)){
+  if(/\b(haan|han|ji|jee|yes|ok|okay|theek hai|thik hai|type karo|kar do|karo|bhej do|send karo|bhejo|pakka)\b/.test(t) || /ہاں|جی/.test(t)){
     pendingConfirm = null;
+    if(cmd.powerAction){ executePower(cmd.powerAction, cmd.label); return true; }
     addMsg("bot", "Theek hai Malik, abhi type karta hon — saamne dekho.");
     executePcAction(cmd);
     return true;
@@ -3000,7 +3018,7 @@ async function sendChat(text){
       // Awaz wala hukm: suna hua bol kar tasdeeq, phir kaam.
       // Type kiya ho to purani tasdeeq (confirm walay kaam par nahi).
       if(voiceHeard) acknowledgeCommand(voiceHeard);
-      else if(!/\b(pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(pc|computer)\b/i.test(text))
+      else if(!/\b(laptop|pc|computer)\b.*\b(lock|band|restart|sleep|shutdown)\b|\b(lock|restart|shutdown|sleep)\b.*\b(laptop|pc|computer)\b|\b(shutdown|restart)\s*(karo|cancel)/i.test(text))
         acknowledgeCommand(); // awaz aur kaam saath saath (parallel)
       try{ await dailyCmd(); }
       catch(e){ addMsg("bot", "Ye kaam ruk gaya hai Malik: " +
@@ -4701,29 +4719,74 @@ async function screenAwareness(){
   }
   setCoreState("idle", "Idle — ready");
 }
+let powerCountdownTimers = [];
+function clearPowerCountdown(){
+  for(const id of powerCountdownTimers) clearTimeout(id);
+  powerCountdownTimers = [];
+}
+async function executePower(action, label){
+  acknowledgeCommand();
+  narrateStep(label + " — kar raha hon.");
+  try{
+    const res = await fetchWithTimeout("/api/power", {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({action, confirm:true})}, 10000);
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok || d.error) throw new Error(d.error || "power action fail");
+    addMsg("bot", d.message || "Ho gaya.");
+    if(d.message) enqueueSpeech(d.message);
+    if(d.countdown && typeof geminiLiveActive !== "undefined" &&
+       geminiLiveActive)
+      geminiLiveSendText("[System note: Roman Urdu mein bolo: " +
+        (d.message || "") + " Phir ginti bolo: 4, 3, 2, 1.]");
+    // 5 second ki ginti bol kar sunao — rokna ho to Malik isi
+    // doran "shutdown cancel karo" bol sakta hai.
+    clearPowerCountdown();
+    const secs = Number(d.countdown || 0);
+    for(let n = secs - 1; n >= 1; n--){
+      powerCountdownTimers.push(setTimeout(() => {
+        narrateStep(String(n) + "…");
+      }, (secs - n) * 1000));
+    }
+  }catch(e){
+    addMsg("bot", "Power action fail: " + e.message);
+    enqueueSpeech("Malik, ye kaam nahi hua: " + e.message);
+  }
+}
+async function cancelShutdown(){
+  clearPowerCountdown();
+  try{
+    const res = await fetchWithTimeout("/api/power", {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({action:"cancel_shutdown", confirm:true})}, 10000);
+    const d = await res.json().catch(() => ({}));
+    const msg = d.message || "Shutdown cancel kar diya hai Malik.";
+    addMsg("bot", msg); enqueueSpeech(msg);
+  }catch(e){
+    addMsg("bot", "Shutdown cancel nahi hua: " + e.message);
+  }
+}
 function confirmPower(action, label){
-  const div = addMsg("bot", "Pakka " + label + "? Ye kaam wapis nahi hoga.");
+  // Awaz se "haan" bhi chalega — pendingConfirm wahi purana rasta hai
+  pendingConfirm = {powerAction: action, label};
+  const div = addMsg("bot", "Pakka " + label + "? Haan bolo ya button dabao. " +
+    "Haan ke baad 5 second mein ho jayega, rokna ho to bolo: shutdown cancel karo.");
   const row = document.createElement("div"); row.className = "confirm-row";
   const yes = document.createElement("button");
   yes.className = "btn primary"; yes.type = "button";
   yes.textContent = "Haan, " + label;
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi";
-  yes.onclick = async () => {
-    row.remove();
-    acknowledgeCommand();
-    narrateStep(label + " — kar raha hon.");
-    try{
-      const res = await fetchWithTimeout("/api/power", {method:"POST",
-        headers: apiHeaders({"Content-Type":"application/json"}),
-        body: JSON.stringify({action, confirm:true})}, 10000);
-      const d = await res.json().catch(() => ({}));
-      addMsg("bot", d.message || d.error || "Ho gaya.");
-      if(d.message) enqueueSpeech(d.message);
-    }catch(e){ addMsg("bot", "Power action fail: " + e.message); }
-  };
-  no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, kuch nahi kiya."); };
+  yes.onclick = () => { pendingConfirm = null; row.remove();
+                        executePower(action, label); };
+  no.onclick = () => { pendingConfirm = null; row.remove();
+                       addMsg("bot", "Theek hai Malik, laptop waisa hi chalega."); };
+  if(typeof geminiLiveActive !== "undefined" && geminiLiveActive)
+    geminiLiveSendText("[System note: Malik se Roman Urdu mein poochho: " +
+      "Pakka " + label + "? Haan ya nahi bolo.]");
+  else enqueueSpeech("Pakka " + label + "? Haan bolo Malik.");
   row.append(yes, no); div.appendChild(row);
+  $("chat").scrollTop = $("chat").scrollHeight;
 }
 /* Awaz wale roz ke hukm — PC control se pehle check hote hain */
 function parseDailyCommand(raw){
@@ -4765,11 +4828,21 @@ function parseDailyCommand(raw){
   }
   m = t.match(/(?:meri|mera)?\s*(.+?)\s*(?:file|document)\s*(?:dhoondo|dhundo|search karo|kholo)/);
   if(m) { const q = cleanQuery(m[1]); return () => searchMyFiles(q); }
-  if(/\bpc\b.*\b(lock|band|restart|sleep)\b|\b(lock|restart|shutdown|sleep)\b.*\bpc\b|computer (band|lock|restart) karo/.test(t)){
-    if(/lock/.test(t)) return () => confirmPower("lock", "PC lock karun");
-    if(/restart/.test(t)) return () => confirmPower("restart", "PC restart karun");
-    if(/sleep/.test(t)) return () => confirmPower("sleep", "PC sleep par dalun");
-    return () => confirmPower("shutdown", "PC band karun");
+  // Shutdown rokna sab se pehle — ginti ke doran bhi chalega
+  if(/shutdown\s*(cancel|roko|rok do)|band\s*(mat karo|na karo)|restart\s*(cancel|roko)|cancel\s*(shutdown|restart)/.test(t)
+     || /شٹ ڈاؤن (منسوخ|روکو)/.test(t))
+    return () => cancelShutdown();
+  if(/\b(laptop|pc|computer|system)\b.*\b(lock|band|restart|sleep|shutdown|shut down)\b|\b(lock|restart|shutdown|sleep)\b.*\b(laptop|pc|computer)\b|\b(shutdown|restart)\s*(karo|kar do|kardo)\b/.test(t)){
+    // "pakka / confirm / haan ... shutdown karo" wazeh hukm hai —
+    // dobara confirm nahi. Warna pehle haan lazmi hai.
+    const explicit = /^\s*(haan|han|pakka|confirm|ji)\b/.test(t);
+    const go = (action, label) => explicit
+      ? () => executePower(action, label)
+      : () => confirmPower(action, label);
+    if(/lock/.test(t)) return go("lock", "laptop lock karun");
+    if(/restart/.test(t)) return go("restart", "laptop restart karun");
+    if(/sleep/.test(t)) return go("sleep", "laptop sleep par dalun");
+    return go("shutdown", "laptop band karun");
   }
   return null;
 }

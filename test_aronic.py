@@ -476,6 +476,10 @@ class FakeGui:
                     self.fields.get(self.focus, "")[:-1]
         elif key == "end":
             self.selected = False
+        elif key == "enter" and self.focus == "message":
+            self.sent = getattr(self, "sent", [])
+            self.sent.append(self.fields.get("message", ""))
+            self.fields["message"] = ""
     def hotkey(self, *keys):
         self.hotkeys.append(keys)
         if keys == ("ctrl", "a"):
@@ -1079,8 +1083,9 @@ class VisualDesktopTests(unittest.TestCase):
         self.assertEqual(gui.fields.get("message"), "salaam")
         # Message click khane ke center par (bottom-34), chat par nahi
         self.assertTrue(any(y == 100 + 700 - 34 for _x, y in gui.clicks))
-        # Search Ctrl+F se focus hua (shortcut pehle)
-        self.assertIn(("ctrl", "f"), gui.hotkeys)
+        # Ctrl+F chat ke andar search kholta tha, naam wahan type ho
+        # jata tha aur chat khulti hi nahi thi — ab click pehle hai
+        self.assertNotIn(("ctrl", "f"), gui.hotkeys)
 
     def test_whatsapp_layout_14inch_1366x768(self):
         # Malik ka 14-inch laptop: tang sidebar, click rect ke andar
@@ -1345,6 +1350,36 @@ class DailyCompanionTests(unittest.TestCase):
         r = aronic.perform_power("lock", confirm=True, runner=ran.append)
         self.assertTrue(r["ok"])
         self.assertEqual(len(ran), 1)
+
+    def test_fast_shutdown_restart_cancel_mocked(self):
+        # Asal shutdown kabhi nahi — runner mock hai, Windows farz kiya
+        ran = []
+        with mock.patch.object(aronic.platform, "system",
+                               return_value="Windows"):
+            r = aronic.perform_power("shutdown", confirm=True,
+                                     runner=ran.append)
+            self.assertEqual(ran[-1], ["shutdown", "/s", "/t", "5"])
+            self.assertEqual(r["countdown"], 5)
+            r = aronic.perform_power("restart", confirm=True,
+                                     runner=ran.append)
+            self.assertEqual(ran[-1], ["shutdown", "/r", "/t", "5"])
+            self.assertEqual(r["countdown"], 5)
+            # Cancel par dobara confirm nahi — 5 second hi hain
+            r = aronic.perform_power("cancel_shutdown", confirm=False,
+                                     runner=ran.append)
+            self.assertEqual(ran[-1], ["shutdown", "/a"])
+            self.assertEqual(r["countdown"], 0)
+            with self.assertRaises(ValueError):
+                aronic.perform_power("restart", confirm=False,
+                                     runner=ran.append)
+
+    def test_shutdown_voice_flow_markers(self):
+        html = read_index()
+        for marker in ("laptop band karun", "shutdown cancel karo",
+                       "cancelShutdown", "executePower",
+                       "powerCountdownTimers", "pendingConfirm = {powerAction",
+                       "cmd.powerAction"):
+            self.assertIn(marker, html)
 
     def test_daily_ui_markers(self):
         html = read_index()
@@ -2595,6 +2630,111 @@ class AuditFixRegressionTests(unittest.TestCase):
         self.assertNotIn("pip install -q silero-vad", build)
         self.assertIn("where ollama", read("START-ARONIC.bat"))
         self.assertIn("ARONIC AI.lnk", read("REMOVE-AUTOSTART.bat"))
+
+
+class WhatsAppYouTubeFixTests(unittest.TestCase):
+    """Malik ki shikayat: msg nahi hota, ghalat gana chalta hai."""
+
+    def test_parser_sample_commands_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        html = read_index()
+        seg = html.split("function cleanQuery")[1]
+        seg = "function cleanQuery" + seg.split("let autoMode")[0]
+        cases = r"""
+const cmds = [
+  "ali ko whatsapp par message karo ke main aa raha hoon",
+  "ali ko whatsapp par message karo main aa raha hoon",
+  "ali ko msg bhejo kal ghar ana",
+  "whatsapp par ali ko likho salaam kaisay ho",
+  "ali ko whatsapp karo ke meeting kal hai",
+  "ahmed bhai ko message kar do ke file bhej di hai",
+  "youtube par atif aslam ka gana chalao",
+  "mujhe youtube par rahat fateh ali khan sunao",
+];
+console.log(JSON.stringify(cmds.map(c => parsePcCommand(c))));
+"""
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8", delete=False) as f:
+            f.write(seg + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        for cmd in out[:6]:
+            self.assertEqual(cmd["action"], "whatsapp_message", cmd)
+            self.assertTrue(cmd["params"]["contact"])
+            self.assertTrue(cmd["params"]["message"])
+        self.assertEqual(out[0]["params"]["contact"], "ali")
+        self.assertEqual(out[0]["params"]["message"],
+                         "main aa raha hoon")
+        self.assertEqual(out[2]["params"]["message"], "kal ghar ana")
+        self.assertIn("atif aslam", out[6]["params"]["query"])
+        self.assertIn("rahat fateh ali khan", out[7]["params"]["query"])
+        self.assertNotIn("mujhe", out[7]["params"]["query"])
+
+    def test_youtube_best_match_not_first_result(self):
+        data = {"contents": [
+            {"videoRenderer": {"videoId": "aaaaaaaaaaa",
+             "title": {"runs": [{"text": "Atif Aslam Song Status"}]},
+             "ownerText": {"runs": [{"text": "Status Hub"}]}}},
+            {"videoRenderer": {"videoId": "bbbbbbbbbbb",
+             "title": {"runs": [{"text":
+                 "Atif Aslam - Tajdar-e-Haram Official Audio"}]},
+             "ownerText": {"runs": [{"text": "Atif Aslam"}]}}},
+            {"videoRenderer": {"videoId": "ccccccccccc",
+             "title": {"runs": [{"text":
+                 "Tajdar-e-Haram Cover by Someone"}]},
+             "ownerText": {"runs": [{"text": "Covers"}]}}}]}
+        html = ("<script>var ytInitialData = " + json.dumps(data) +
+                ";</script>")
+        results = aronic._youtube_results("atif aslam tajdar e haram",
+                                          fetcher=lambda u: html)
+        self.assertEqual([r["id"] for r in results],
+                         ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
+        self.assertEqual(results[1]["channel"], "Atif Aslam")
+        opened = []
+        r = aronic.perform_action(
+            "youtube_search",
+            {"query": "atif aslam tajdar e haram", "ask_choice": True},
+            opener=opened.append, youtube_fetcher=lambda u: html,
+            sleeper=lambda s: None)
+        # Saaf match: sawal nahi, seedha sahi video
+        self.assertNotIn("needs_choice", r)
+        self.assertIn("watch?v=bbbbbbbbbbb", opened[0])
+
+    def test_youtube_ambiguous_asks_sorted(self):
+        html = ('"videoId":"aaaaaaaaaaa","title":{"runs":[{"text":'
+                '"Pehla Gana"}]} "videoId":"bbbbbbbbbbb","title":'
+                '{"runs":[{"text":"Doosra Gana"}]}')
+        r = aronic.perform_action(
+            "youtube_search", {"query": "gana", "ask_choice": True},
+            youtube_fetcher=lambda u: html, sleeper=lambda s: None)
+        self.assertTrue(r["needs_choice"])
+        self.assertEqual(r["choice_ids"],
+                         ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+
+    def test_whatsapp_auto_send_verified(self):
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam", "auto": True},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["auto_sent"])
+        self.assertEqual(getattr(gui, "sent", []), ["salaam"])
+        self.assertEqual(gui.fields.get("message"), "")
+
+    def test_confirm_haan_variants_in_page(self):
+        html = read_index()
+        for marker in ("theek hai|thik hai", "send karo|bhejo",
+                       "Timeout wala andaza yaad mat karo"):
+            self.assertIn(marker, html)
 
 
 if __name__ == "__main__":
