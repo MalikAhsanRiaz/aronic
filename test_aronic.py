@@ -958,6 +958,27 @@ class VisualDesktopTests(unittest.TestCase):
             self.assertNotIn("aronic-gemini-key", loaded)
             self.assertIn("aronic-memory-v1", loaded)
 
+    def test_settings_reset_clears_backup_and_ui(self):
+        # Reinstall par purani settings backup file se wapis ati
+        # hain; Reset dabane par backup + local dono saaf hon
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            aronic.save_settings_backup(
+                {"aronic-gemini-key": "k1",
+                 "aronic-memory-v1": "{}"}, path=path)
+            self.assertEqual(aronic.clear_settings_backup(path), {})
+            self.assertEqual(aronic.load_settings_backup(path), {})
+        html = read_index()
+        for marker in ('id="resetSettings"', "Settings reset karo",
+                       "Pakka reset karun Malik",
+                       "JSON.stringify({reset:true})",
+                       "_origRemoveItem(k)"):
+            self.assertIn(marker, html)
+        with open(aronic.__file__, encoding="utf-8") as f:
+            py = f.read()
+        self.assertIn('data.get("reset") is True', py)
+
     def test_whatsapp_call_button_single_click(self):
         # Kai jagah click se search/menu khul sakta hai — sirf ek
         gui = FakeGui()
@@ -1210,7 +1231,7 @@ class VisualDesktopTests(unittest.TestCase):
         for marker in ("CHOICE_TIMEOUT_MS = 10000",
                        "Jawab nahi aya Malik, default",
                        "savedFast", "chromeProfilesCache",
-                       "_acked", "deadline = Date.now() + 15000"):
+                       "_acked", "deadline = Date.now() + 10000"):
             self.assertIn(marker, html)
 
     def test_visual_youtube_sleep_budget_fast(self):
@@ -2064,12 +2085,17 @@ class GeminiLiveTests(unittest.TestCase):
                 "sc.interrupted",
                 "geminiLiveFlushPlayback",
                 "AudioWorkletNode",
-                "createScriptProcessor(4096, 1, 1)",
+                "createScriptProcessor(2048, 1, 1)",
                 "Malik, aap ne kaha:",
                 "Abhi kar ke deta hon",
                 "geminiLiveMaybeCommand",
                 "geminiLiveFallbackToOldLive",
-                'localStorage.getItem("aronic-gemini-live") !== "0"'):
+                'localStorage.getItem("aronic-gemini-live") !== "0"',
+                "prewarmGeminiLive",
+                "geminiLiveParkWarm",
+                "geminiLiveStartKeepAlive",
+                "silenceDurationMs:300",
+                "Ji Malik, abhi karta hon"):
             self.assertIn(marker, self.html)
         # Default ON sirf key ke saath
         wanted = self.html.split("function geminiLiveWanted")[1][:220]
@@ -2180,14 +2206,21 @@ WebSocket.instances = [];
 '''
         cases = r'''
 (async () => {
-  const p = startGeminiLive();
+  const t0 = Date.now();
+  const warmP = prewarmGeminiLive();
   await new Promise(r => setTimeout(r, 30));
   const ws = WebSocket.instances[0];
   out.url = ws.url;
   ws.onopen();
   out.setup = ws.sent[0].setup;
   await ws.onmessage({data: JSON.stringify({setupComplete:{}})});
-  out.active = geminiLiveActive;
+  out.warmReady = await warmP;
+  out.activeBeforeLive = geminiLiveActive;
+  out.sentAfterWarm = ws.sent.length;
+  const p = startGeminiLive();
+  out.active = await p;
+  out.startMs = Date.now() - t0;
+  out.wsCount = WebSocket.instances.length;
   out.greeting = ws.sent[1];
   // Mic samples bhejo (48kHz -> 16kHz PCM)
   const micCtx = FakeAudioContext.instances[0];
@@ -2201,13 +2234,13 @@ WebSocket.instances = [];
   await ws.onmessage({data: JSON.stringify({serverContent:{
     inputTranscription:{text:"youtube par gana chalao"}}})});
   await ws.onmessage({data: JSON.stringify({serverContent:{
-    outputTranscription:{text:"Malik, aap ne kaha: youtube par gana chalao. Abhi kar ke deta hon."},
+    outputTranscription:{text:"Ji Malik, abhi karta hon."},
     modelTurn:{parts:[{inlineData:{data:pcm.toString("base64"),
       mimeType:"audio/pcm;rate=24000"}}]}}})});
   out.userShown = out.msgs.some(m => m.who === "user" &&
     m.childNodes[1].textContent.includes("youtube"));
   out.botShown = out.msgs.some(m => m.who === "bot" &&
-    m.childNodes[1].textContent.includes("Abhi kar ke deta hon"));
+    m.childNodes[1].textContent.includes("abhi karta hon"));
   // Barge-in: interrupted par bajti awaz band
   await ws.onmessage({data: JSON.stringify(
     {serverContent:{interrupted:true}})});
@@ -2244,10 +2277,19 @@ WebSocket.instances = [];
                          "START_SENSITIVITY_HIGH")
         self.assertIn("Roman Urdu",
                       setup["systemInstruction"]["parts"][0]["text"])
-        self.assertIn("Abhi kar ke deta hon",
-                      setup["systemInstruction"]["parts"][0]["text"])
+        instruction = setup["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("Ji Malik, abhi karta hon", instruction)
+        self.assertNotIn("aap ne kaha", instruction)
+        self.assertEqual(vad["silenceDurationMs"], 300)
+        # Pre-warm: session tayyar, mic/active abhi nahi, salaam
+        # wala extra turn bhi nahi; Live start wohi socket reuse
+        self.assertTrue(out["warmReady"])
+        self.assertFalse(out["activeBeforeLive"])
+        self.assertEqual(out["sentAfterWarm"], 1)
         self.assertTrue(out["active"])
-        self.assertIn("salaam", out["greeting"]["realtimeInput"]["text"])
+        self.assertEqual(out["wsCount"], 1)
+        self.assertLess(out["startMs"], 1000)
+        self.assertNotIn("greeting", out)
         audio = out["audioMsg"]["realtimeInput"]["audio"]
         self.assertEqual(audio["mimeType"], "audio/pcm;rate=16000")
         # 4096 samples @48k -> ~1365 samples @16k -> 2730 bytes PCM

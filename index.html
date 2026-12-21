@@ -422,6 +422,10 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <div class="controls"><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Key banao</a><button class="btn" id="clearGeminiKey" type="button">Key hatao</button></div>
       </div>
       <div class="field">
+        <div class="controls"><button class="btn" id="resetSettings" type="button">Settings reset karo</button></div>
+        <p class="small">Reinstall par purani settings, keys aur memory wapis aa jati hain. Sab saaf karke nayi shuruaat karni ho to ye dabao.</p>
+      </div>
+      <div class="field">
         <label for="voiceLang">Zuban</label>
         <select id="voiceLang">
           <option value="ur-PK" selected>Urdu</option>
@@ -1721,6 +1725,10 @@ let geminiLiveCommandTimer = null;
 let geminiLiveGen = 0;        // purani connect koshish nayi se na takraye
 let geminiLiveResumeHandle = ""; // session resumption (context bacha rahe)
 let geminiLiveCurrentKeyIndex = -1;
+let geminiLiveWarm = false;       // session pehle se jura (mic band)
+let geminiLivePrewarming = false; // app khulte hi session garam ho raha
+let geminiLiveKeepAliveTimer = null;
+let geminiLiveLastAudioAt = 0;
 /* Jawab shuru ho jaye to hukm turnComplete ka intezar kiye baghair
    chala do (tasdeeq ke saath saath kaam). Thora ruk kar taake
    transcript mukammal ho jaye; dedupe dobara chalne se rokta hai. */
@@ -1737,22 +1745,17 @@ function geminiLiveScheduleCommandCheck(){
       geminiLiveScheduleCommandCheck(); return;
     }
     if(seen) geminiLiveMaybeCommand(seen);
-  }, 450);
+  }, 120);
 }
 /* Kaam ho jaye to model ko khabar do — lekin us ki tasdeeq wali
    awaz kat na jaye, is liye bolna khatam honay ka intezar karo. */
 function geminiLiveReportDone(label){
-  let waited = 0;
-  const check = () => {
-    if(!geminiLiveActive) return;
-    if(geminiLiveSources.length && waited < 8000){
-      waited += 200; setTimeout(check, 200); return;
-    }
-    geminiLiveSendText("[System note: kaam ho gaya hai — " + label +
-      ". Malik ko ek chhote jumlay mein Roman Urdu mein bata do ke " +
-      "ho gaya hai.]");
-  };
-  check();
+  // Bolti awaz ko roko mat aur doosri lambi report bhi mat chalao:
+  // kaam chat/overlay mein dikh chuka hai. Sirf khamoshi ho to
+  // ek lafz ki khabar bhej do, warna guftagu aage barhne do.
+  if(!geminiLiveActive || geminiLiveSources.length) return;
+  geminiLiveSendText("[System note: kaam ho gaya. Sirf ye bolo: " +
+    "'Ho gaya Malik.']");
 }
 
 function geminiLiveWanted(){
@@ -1771,14 +1774,12 @@ function renderGeminiLiveToggle(){
 function geminiLiveSystemInstruction(){
   const voiceName = GEMINI_VOICES[$("voicePicker").value] || "Charon";
   return systemPrompt() + memoryLine() +
-    " LIVE SPEECH MODE: tum Malik se asal awaz mein guftagu kar rahe ho. " +
-    "Hamesha Roman Urdu mein bolo, jawab 1-2 chhote jumlay, dost jaisa " +
-    "natural andaaz, koi list nahi, koi lambi taqreer nahi. " +
-    "Jab Malik koi kaam ka hukm de (gana chalao, message kholo, message " +
-    "karo waghera) to pehle jo suna wohi dohra kar tasdeeq karo: " +
-    "'Malik, aap ne kaha: <jo suna>. Abhi kar ke deta hon.' — kaam peeche " +
-    "khud ho jayega, tum sirf tasdeeq aur phir mukhtasar report do. " +
-    "Aam baat cheet par echo mat karo, seedha jawab do. " +
+    " LIVE SPEECH MODE: asal insaan jaisi fori guftagu. Sochne ka " +
+    "waqfa mat lo. Hamesha Roman Urdu, sirf EK chhota jumla " +
+    "(zyada se zyada 12 alfaaz), dost jaisa andaaz, koi list nahi. " +
+    "Kaam ka hukm mile to suna hua jumla kabhi mat dohrao; sirf " +
+    "ye bolo: 'Ji Malik, abhi karta hon.' Kaam peeche saath saath " +
+    "ho jayega. Aam baat par seedha chhota jawab do. " +
     "Agar baat saaf samajh na aye to andaza laga kar jawab do, " +
     "'dobara bolo' kabhi mat kaho. Malik beech mein bole to foran " +
     "chup karke us ki nayi baat suno. Tumhari awaz " + voiceName + " hai.";
@@ -1790,7 +1791,8 @@ function geminiLiveSetupMessage(model){
     generationConfig:{
       responseModalities:["AUDIO"],
       speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}},
-      temperature:0.7
+      temperature:0.4,
+      maxOutputTokens:120
     },
     systemInstruction:{parts:[{text: geminiLiveSystemInstruction()}]},
     ...(geminiLiveResumeHandle
@@ -1802,8 +1804,8 @@ function geminiLiveSetupMessage(model){
         disabled:false,
         startOfSpeechSensitivity:"START_SENSITIVITY_HIGH",
         endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",
-        prefixPaddingMs:300,
-        silenceDurationMs:500
+        prefixPaddingMs:200,
+        silenceDurationMs:300
       },
       activityHandling:"START_OF_ACTIVITY_INTERRUPTS",
       turnCoverage:"TURN_INCLUDES_ALL_INPUT"
@@ -1863,7 +1865,7 @@ function geminiLivePlayChunk(b64){
     src.buffer = buffer;
     src.connect(ctx.destination);
     const now = ctx.currentTime;
-    if(geminiLiveNextPlayAt < now + 0.02) geminiLiveNextPlayAt = now + 0.02;
+    if(geminiLiveNextPlayAt < now + 0.005) geminiLiveNextPlayAt = now + 0.005;
     src.start(geminiLiveNextPlayAt);
     geminiLiveNextPlayAt += buffer.duration;
     geminiLiveSources.push(src);
@@ -1938,18 +1940,23 @@ function geminiLiveHandleServerMessage(msg){
   if(msg.setupComplete){
     geminiLiveSetupDone = true;
     geminiLiveSetupAt = Date.now();
+    geminiLiveStartKeepAlive();
+    if(geminiLiveWarm){
+      // Pre-warm: session tayyar hai, mic abhi band hai. Salaam ya
+      // koi awaz nahi — Live on hote hi seedha baat shuru hogi.
+      geminiLiveActive = false;
+      setRoomStatus("Live tayyar hai — Live ON karo, foran baat hogi.", true);
+      return;
+    }
+    geminiLiveWarm = false;
     geminiLiveActive = true;
     liveConversation = true;
     setCoreState("listening", "Live — sun raha hoon, bolo");
     setRoomStatus("Live ON — bas bolo Malik, naam lena " +
       "zaroori nahi. Beech mein tok bhi sakte ho.", true);
     $("hearingStatus").textContent = "Live — fori jawab";
-    if(!geminiLiveGreeted){
-      geminiLiveGreeted = true;
-      geminiLiveSendText("[System note: Malik aa gaya hai. Ek chhote " +
-        "jumlay mein Roman Urdu mein salaam karo aur poochho kya " +
-        "karna hai.]");
-    }
+    // Salaam wala extra turn nahi: Malik bole, seedha jawab aye.
+    geminiLiveGreeted = true;
     return;
   }
   if(msg.goAway){
@@ -1964,7 +1971,10 @@ function geminiLiveHandleServerMessage(msg){
     if(liveMode && geminiLiveWanted()){
       const gen = geminiLiveGen;
       setTimeout(() => { if(gen === geminiLiveGen && liveMode &&
-          geminiLiveWanted()) startGeminiLive(true); }, 600);
+          geminiLiveWanted()) startGeminiLive(true); }, 150);
+    } else if(geminiLiveWanted()){
+      geminiLiveWarm = false;
+      setTimeout(() => prewarmGeminiLive(), 150);
     } else stopGeminiLive(true); // mic khula na reh jaye
     return;
   }
@@ -1993,6 +2003,9 @@ function geminiLiveHandleServerMessage(msg){
       geminiLiveUserText.trim();
     showInterimTranscript(geminiLiveUserText);
     $("chat").scrollTop = $("chat").scrollHeight;
+    // Hukm transcript theharte hi peeche chala do — model ki
+    // tasdeeq ke saath saath, jawab khatam honay ka intezar nahi
+    geminiLiveScheduleCommandCheck();
   }
   if(sc.outputTranscription && sc.outputTranscription.text){
     const piece = sc.outputTranscription.text;
@@ -2054,6 +2067,7 @@ async function geminiLiveStartMic(){
     setMicMeter(Math.sqrt(sum / Math.max(1, samples.length / 16)));
     if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
        !geminiLiveSetupDone) return;
+    geminiLiveLastAudioAt = Date.now();
     geminiLiveWs.send(JSON.stringify({realtimeInput:{audio:{
       data: pcm16Base64(samples, ctxRate),
       mimeType: "audio/pcm;rate=16000"}}}));
@@ -2070,12 +2084,12 @@ async function geminiLiveStartMic(){
       await geminiLiveCtx.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
       geminiLiveNode = new AudioWorkletNode(geminiLiveCtx, "aronic-mic");
-      // Worklet 128 samples deta hai — 2048 jama karke bhejo (~128ms)
+      // Worklet 128 samples deta hai — 1024 jama karke bhejo (~21ms)
       let pending = [];
       let pendingLen = 0;
       geminiLiveNode.port.onmessage = e => {
         pending.push(e.data); pendingLen += e.data.length;
-        if(pendingLen >= 2048){
+        if(pendingLen >= 1024){
           const joined = new Float32Array(pendingLen);
           let off = 0;
           for(const chunk of pending){ joined.set(chunk, off);
@@ -2095,7 +2109,7 @@ async function geminiLiveStartMic(){
     }catch(e){ workletOk = false; }
   }
   if(!workletOk){
-    geminiLiveNode = geminiLiveCtx.createScriptProcessor(4096, 1, 1);
+    geminiLiveNode = geminiLiveCtx.createScriptProcessor(2048, 1, 1);
     geminiLiveNode.onaudioprocess = e =>
       sendSamples(e.inputBuffer.getChannelData(0));
     source.connect(geminiLiveNode);
@@ -2107,6 +2121,56 @@ async function geminiLiveStartMic(){
     mute.connect(geminiLiveCtx.destination);
   }
 }
+/* Session zinda rakho: mic band ho (pre-warm) to har 20s mein
+   100ms khamoshi bhejo taake connection thanda na pare. Mic chal
+   raha ho to asal awaz ja rahi hai, extra kuch nahi bhejna. */
+function geminiLiveStartKeepAlive(){
+  if(geminiLiveKeepAliveTimer) return;
+  geminiLiveKeepAliveTimer = setInterval(() => {
+    if(!geminiLiveWs || geminiLiveWs.readyState !== WebSocket.OPEN ||
+       !geminiLiveSetupDone) return;
+    if(Date.now() - geminiLiveLastAudioAt < 15000) return;
+    geminiLiveLastAudioAt = Date.now();
+    try{
+      geminiLiveWs.send(JSON.stringify({realtimeInput:{audio:{
+        data: pcm16Base64(new Float32Array(1600), 16000),
+        mimeType: "audio/pcm;rate=16000"}}}));
+    }catch(e){}
+  }, 20000);
+  if(geminiLiveKeepAliveTimer.unref) geminiLiveKeepAliveTimer.unref();
+}
+function geminiLiveStopKeepAlive(){
+  clearInterval(geminiLiveKeepAliveTimer);
+  geminiLiveKeepAliveTimer = null;
+}
+/* Live band karo lekin session garam rakho: mic band, socket
+   jura rahe — dobara Live on karte hi foran baat, connect ka
+   intezar nahi. */
+function geminiLiveParkWarm(){
+  if(!geminiLiveWs || !geminiLiveSetupDone ||
+     geminiLiveWs.readyState !== WebSocket.OPEN){
+    stopGeminiLive(true); return;
+  }
+  geminiLiveWarm = true;
+  geminiLiveActive = false;
+  liveConversation = false;
+  geminiLiveFlushPlayback();
+  if(geminiLiveNode){
+    try{ geminiLiveNode.disconnect(); }catch(e){}
+    if(geminiLiveNode.port) geminiLiveNode.port.onmessage = null;
+    geminiLiveNode.onaudioprocess = null;
+    geminiLiveNode = null;
+  }
+  if(geminiLiveStream){
+    geminiLiveStream.getTracks().forEach(t => t.stop());
+    geminiLiveStream = null;
+  }
+  if(geminiLiveCtx){ geminiLiveCtx.close().catch(() => {});
+    geminiLiveCtx = null; }
+  setMicMeter(0);
+  $("micBtn").textContent = "Bolo";
+  setRoomStatus("Live tayyar hai — Live ON karo, foran baat hogi.", true);
+}
 function geminiLiveCleanupSocket(){
   geminiLiveSetupDone = false;
   if(geminiLiveWs){
@@ -2116,6 +2180,9 @@ function geminiLiveCleanupSocket(){
   }
 }
 function stopGeminiLive(silent){
+  geminiLiveWarm = false;
+  geminiLivePrewarming = false;
+  geminiLiveStopKeepAlive();
   geminiLiveGen++; // chalti connect koshish purani ho gayi
   geminiLiveResumeHandle = "";
   clearTimeout(geminiLiveCommandTimer);
@@ -2175,7 +2242,7 @@ function geminiLiveTryConnect(key, model, keyIndex){
         if(geminiLiveWs === ws) geminiLiveCleanupSocket();
         done({ok:false, reason:"timeout"});
       }
-    }, 5000);
+    }, 4000);
     ws.onopen = () => {
       try{ ws.send(JSON.stringify(geminiLiveSetupMessage(model))); }
       catch(e){ clearTimeout(timer); done({ok:false, reason:"network"}); }
@@ -2209,9 +2276,15 @@ function geminiLiveTryConnect(key, model, keyIndex){
       }
       // Session chal raha tha aur band ho gaya
       const wasActive = geminiLiveActive;
+      const wasWarm = geminiLiveWarm;
       geminiLiveActive = false;
+      geminiLiveWarm = false;
       geminiLiveSetupDone = false;
       geminiLiveFlushPlayback();
+      if(wasWarm && !liveMode && geminiLiveWanted()){
+        setTimeout(() => prewarmGeminiLive(), 1000);
+        return;
+      }
       if(!wasActive || !liveMode) return;
       if(/quota|429|resource|exhausted|limit/i.test(reason)){
         if(geminiLiveCurrentKeyIndex >= 0)
@@ -2237,7 +2310,7 @@ function geminiLiveTryConnect(key, model, keyIndex){
           "dobara jor raha hoon…");
         const gen = geminiLiveGen;
         setTimeout(() => { if(gen === geminiLiveGen && liveMode &&
-            geminiLiveWanted()) startGeminiLive(true); }, 1200);
+            geminiLiveWanted()) startGeminiLive(true); }, 300);
       }
     };
   });
@@ -2251,9 +2324,78 @@ function geminiLiveFallbackToOldLive(){
 /* Gemini Live shuru karo: har key par model list try hoti hai,
    limit wali key cooldown par jati hai. Sab fail ho jaye to sach
    bata kar purana Live rasta chal jata hai. */
+/* App khulte hi session garam kar lo (mic band, koi awaz nahi
+   jati): Live ON karte hi sirf mic khulega, connect/setup ka
+   intezar bilkul nahi — insaan se baat jaisa fori. Fail ho jaye
+   to khamoshi se ruk jao; Live on karne par asal koshish hogi
+   aur phir purana rasta fallback hai. */
+async function prewarmGeminiLive(){
+  if(geminiLiveActive || geminiLiveConnecting ||
+     geminiLivePrewarming || geminiLiveWarm) return geminiLiveWarm;
+  if(!geminiLiveWanted()) return false;
+  const keyOrder = geminiKeyOrder();
+  if(!keyOrder.length) return false;
+  geminiLivePrewarming = true;
+  geminiLiveWarm = true;
+  const {key, index} = keyOrder[0];
+  let attempts = 0;
+  for(const model of geminiModelOrder(
+      GEMINI_LIVE_MODELS, "aronic-gemini-live-model")){
+    if(attempts >= 2) break;
+    attempts++;
+    const result = await geminiLiveTryConnect(key, model, index);
+    if(result.ok){
+      geminiLivePrewarming = false;
+      return true;
+    }
+    geminiLiveCleanupSocket();
+    const kind = result.reason === "timeout" ? "network"
+      : geminiLiveFailKind(result.reason, result.code);
+    if(kind === "quota" || kind === "auth"){
+      markGeminiCooldown(index, null); break;
+    }
+    if(kind === "network") break;
+  }
+  geminiLiveWarm = false;
+  geminiLivePrewarming = false;
+  geminiLiveStopKeepAlive();
+  return false;
+}
 async function startGeminiLive(isReconnect){
   if(geminiLiveActive || geminiLiveConnecting) return true;
   if(!geminiLiveWanted()) return false;
+  // Pre-warm chal raha ho to usi ka intezar karo (naya connect nahi)
+  if(geminiLivePrewarming){
+    const waitUntil = Date.now() + 4000;
+    while(geminiLivePrewarming && Date.now() < waitUntil)
+      await new Promise(r => setTimeout(r, 50));
+  }
+  // Garam session tayyar hai: sirf mic kholo, foran baat shuru
+  if(geminiLiveWarm && geminiLiveSetupDone && geminiLiveWs &&
+     geminiLiveWs.readyState === WebSocket.OPEN){
+    pauseRoomListening();
+    stopVoiceRace();
+    stopSpeaking();
+    roomMode = true;
+    localStorage.setItem("aronic-room-mode", "1");
+    try{
+      if(!geminiLiveStream) await geminiLiveStartMic();
+    }catch(e){
+      addMsg("bot", "Mic ki ijazat nahi mili Malik. Browser mein mic " +
+        "Allow karo, phir Live dobara on karo.");
+      setRoomStatus("Mic ki ijazat nahi mili — Allow karke dobara on karo.");
+      return false;
+    }
+    geminiLiveWarm = false;
+    geminiLiveActive = true;
+    liveConversation = true;
+    geminiLiveGreeted = true;
+    $("micBtn").textContent = "Ruko";
+    setCoreState("listening", "Live — sun raha hoon, bolo");
+    setRoomStatus("Live ON — bas bolo Malik.", true);
+    $("hearingStatus").textContent = "Live — fori jawab";
+    return true;
+  }
   const gen = ++geminiLiveGen;
   geminiLiveConnecting = true;
   pauseRoomListening();
@@ -2291,7 +2433,7 @@ async function startGeminiLive(isReconnect){
   // koshishen aur 2 minute tak lag sakte thay, aur har key bina
   // wajah cooldown par chali jati thi. Ab wajah dekh kar faisla:
   // quota/auth = agli key, model = agla model, network = ruk jao.
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + 10000;
   let attempts = 0, networkFails = 0, abortAll = false;
   outer:
   for(const {key, index} of keyOrder){
@@ -2300,7 +2442,7 @@ async function startGeminiLive(isReconnect){
       let retriedWithoutHandle = false;
       let keyDone = false;
       while(true){
-        if(attempts >= 6 || Date.now() > deadline) break outer;
+        if(attempts >= 5 || Date.now() > deadline) break outer;
         attempts++;
         const hadHandle = !!geminiLiveResumeHandle;
         const result = await geminiLiveTryConnect(key, model, index);
@@ -2366,6 +2508,7 @@ $("geminiLiveToggle").onclick = async () => {
     addMsg("bot", "Live Awaz on hai — mic ki awaz seedha cloud " +
       "ko jayegi, jawab foran ayega.");
     if(liveMode) startGeminiLive();
+    else prewarmGeminiLive();
   }
 };
 renderGeminiLiveToggle();
@@ -3308,16 +3451,52 @@ $("saveGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key-index");
   renderBrain();
   renderGeminiLiveToggle();
-  if(liveMode && geminiLiveWanted()){
-    // Purani key wala session chal raha ho to nayi key se dobara joro
-    if(geminiLiveActive || geminiLiveConnecting) stopGeminiLive(true);
-    startGeminiLive();
+  if(geminiLiveWanted()){
+    // Purani key wala session (garam bhi) nayi key se dobara joro
+    if(geminiLiveActive || geminiLiveConnecting || geminiLiveWarm)
+      stopGeminiLive(true);
+    if(liveMode) startGeminiLive();
+    else prewarmGeminiLive();
   }
   addMsg("bot","Key save ho gayi (" + geminiKeys().length +
     "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
       ? "Dimagh abhi local par hai; fori jawab ke liye Dimagh mein Auto ya Cloud chuno."
       : "Dimagh ab cloud par hai — jawab fori ayega."));
+};
+/* Reset settings: backup file + is browser ki settings dono saaf.
+   Default par sab mehfooz rehta hai (reinstall par wapis ata hai);
+   ye sirf Malik ke confirm karne par hota hai. */
+$("resetSettings").onclick = async () => {
+  const ok = confirm("Pakka reset karun Malik?\n\n" +
+    "Purani settings, Gemini keys, memory aur pasand sab saaf " +
+    "ho jayengi aur ARONIC nayi shuruaat karega. Ye wapis nahi ayega.");
+  if(!ok) return;
+  // Pehle laptop wali backup file saaf karo — warna reload par
+  // purani settings phir wapis aa jayengi
+  try{
+    const res = await fetchWithTimeout("/api/settings-backup",
+      {method:"POST",
+       headers: apiHeaders({"Content-Type":"application/json"}),
+       body: JSON.stringify({reset:true})}, 5000);
+    if(!res.ok){
+      addMsg("bot", "Reset nahi hua Malik — pehle PIN lagao, " +
+        "phir dobara dabao. Settings abhi waisi ki waisi hain.");
+      return;
+    }
+  }catch(e){ /* server na ho to sirf is browser ki saaf hongi */ }
+  stopGeminiLive(true);
+  clearTimeout(_backupTimer);
+  _backupReady = false; // reload se pehle koi save wapis na likhe
+  _backupDeleted.clear();
+  const keys = [];
+  for(let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if(k && k.startsWith("aronic-")) keys.push(k);
+  }
+  keys.forEach(k => _origRemoveItem(k));
+  addMsg("bot", "Settings saaf ho gayi hain Malik — nayi shuruaat ho rahi hai.");
+  setTimeout(() => location.reload(), 600);
 };
 $("clearGeminiKey").onclick = () => {
   localStorage.removeItem("aronic-gemini-key");
@@ -3681,7 +3860,9 @@ async function setLiveMode(on){
     addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
       (hasGeminiKey() ? "" : " Key laga do to jawab aur bhi fori ho jayega."));
   } else {
-    stopGeminiLive(true);
+    // Session garam rakho taake dobara Live foran shuru ho
+    if(geminiLiveWanted()) geminiLiveParkWarm();
+    else stopGeminiLive(true);
     liveConversation = false;
     clearTimeout(liveListenTimer);
     setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
@@ -4639,6 +4820,9 @@ renderGeminiLiveToggle();
 loadServerStatus();
 renderAutoMode();
 refreshModels();
+// App khulte hi Live session garam: Live ON karte hi foran baat.
+// Mic tab tak band rehta hai jab tak Live asal mein on na ho.
+if(geminiLiveWanted()) prewarmGeminiLive();
 if(liveMode && geminiLiveWanted()) startGeminiLive();
 else if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
 const _todayReminders = loadReminders().filter(r =>

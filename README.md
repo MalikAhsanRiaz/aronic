@@ -555,10 +555,12 @@ pukarna bhi zaroori nahi:
 - Jo tum ne kaha aur jo ARONIC ne bola, dono **chat mein transcript**
   ki surat mein nazar ate hain. Upar wali line pehli awaz tak ka waqt
   bhi batati hai.
-- Hukm bolo ("YouTube par gana chalao", "WhatsApp kholo") to ARONIC
-  pehle bol kar tasdeeq karega — **"Malik, aap ne kaha: … Abhi kar ke
-  deta hon"** — aur kaam saath saath ho jayega, ho jane par report bhi
-  awaz mein milegi.
+- App khulte hi Live session **pehle se garam** ho jata hai (mic tab
+  tak band rehta hai), is liye **Live** on karte hi connect ka intezar
+  nahi hota — seedha baat shuru. Session keep-alive se zinda rehta hai.
+- Jawab sirf **ek chhota jumla** hota hai. Hukm bolo to suna hua
+  jumla dohrane ki bajaye sirf **"Ji Malik, abhi karta hon"** bolta
+  hai aur kaam peeche saath saath ho jata hai — bolna rukta nahi.
 - Likh kar bheji baat bhi isi session mein jati hai, jawab awaz mein
   ata hai. Hukm likho to wo hamesha ki tarah yahin chalega.
 - Model `gemini-live-1` se shuru hota hai (Google ka mojooda Live model); wo
@@ -647,7 +649,10 @@ contacts aur kaam ki tareekh desktop app ki storage ke saath ek
 backup file (`%APPDATA%\ARONIC AI\settings.json`) mein bhi save hoti
 hain. App khulte hi wahan se khud load ho jati hain — refresh, nayi
 build ya port badalne par keys dobara nahi dalni parti.
-CLEAN-OLD.bat inhein haath nahi lagata.
+CLEAN-OLD.bat inhein haath nahi lagata. Isi liye reinstall par bhi
+purani settings wahi milti hain. Sab saaf karke nayi shuruaat karni
+ho to Settings mein **Settings reset karo** dabao — confirm karne par
+backup file aur app ki settings dono saaf ho jati hain.
 
 **Sachi had:** desktop app ka layout badal jaye to click miss ho sakta
 hai, lekin ab ARONIC wo miss pakar kar bol deta hai aur doosra tareeqa
@@ -856,7 +861,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **155 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **156 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -868,7 +873,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 155 tests
+├── test_aronic.py          # 156 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

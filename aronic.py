@@ -2511,6 +2511,27 @@ def save_settings_backup(items, path=None, deleted=None):
 
 
 
+def clear_settings_backup(path=None):
+    """Reset: backup file khaali kar do (reinstall par purani
+    settings isiliye wapis ati hain ke ye file rehti hai — Malik
+    khud Reset dabaye tab hi saaf ho, warna hamesha mehfooz)."""
+    with _settings_backup_lock:
+        target = path or settings_backup_path()
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".",
+                                   suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "items": {}}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, target)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return {}
+
+
 # ------------------------------------------------- roz ke kaam (extra)
 FILE_SEARCH_DIRS = ("Downloads", "Documents", "Desktop")
 
@@ -2956,6 +2977,11 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 if not isinstance(data, dict):
                     raise ValueError("body object chahiye")
+                if data.get("reset") is True:
+                    clear_settings_backup()
+                    self._send_json(200, {"ok": True, "saved": 0,
+                                          "reset": True})
+                    return
                 saved = save_settings_backup(
                     data.get("items") or {},
                     deleted=data.get("deleted") or [])
