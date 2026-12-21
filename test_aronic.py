@@ -150,8 +150,25 @@ class InterfaceTests(unittest.TestCase):
         self.assertIn("https://www.youtube.com", self.html)
 
     def test_no_fake_roadmap_claims(self):
-        # Screen awareness / wake word must stay labelled as roadmap.
-        self.assertIn("roadmap", self.html.lower())
+        # Roadmap/help text README mein hai, interface par nahi.
+        with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+            self.assertIn("roadmap", f.read().lower())
+
+    def test_clean_interface_no_extra_text(self):
+        # Sirf buttons/controls + zaroori labels; wazahat README mein.
+        body = self.html.split("<script>")[0]
+        for gone in ("Clear, practical help", "AI dost + bodyguard",
+                     "Roman Urdu mein bolo ya likho",
+                     "These checks run on your device",
+                     "Door se saaf sunne ke liye",
+                     "Tell ARONIC things like",
+                     "pc-examples", "<footer", 'class="eyebrow"',
+                     "Voice input works best"):
+            self.assertNotIn(gone, body)
+        for marker in ('<details class="settings">', ">Settings<",
+                       'id="micBtn"', ">Bolo<", 'id="autoModeToggle"',
+                       'id="roomModeToggle"', 'id="checkLink"'):
+            self.assertIn(marker, body)
 
     def test_roman_urdu_default_replies(self):
         # Rule defined once and applied to all 4 personality prompts.
@@ -179,8 +196,7 @@ class InterfaceTests(unittest.TestCase):
     def test_room_mode_toggle_and_guidance(self):
         # Roman Urdu toggle, live status, header indicator, mic guidance.
         for marker in ('id="roomModeToggle"', 'id="roomStatus"',
-                       'id="roomPill"', "Room mode — door se bulao",
-                       "mic ki ijazat", "sensitivity"):
+                       'id="roomPill"', "Room mode: OFF"):
             self.assertIn(marker, self.html)
 
     def test_room_mode_continuous_listening(self):
@@ -423,8 +439,7 @@ class PcControlTests(unittest.TestCase):
         for marker in ("parsePcCommand", "executePcAction",
                        "confirmPcAction", "needsConfirm",
                        "Haan, draft kholo", "/api/action",
-                       "YouTube par Atif Aslam ka gana chalao",
-                       "Awaz barhao"):
+                       "Awaz barhana"):
             self.assertIn(marker, html)
 
 
@@ -483,8 +498,8 @@ class MobileRemoteTests(unittest.TestCase):
         html = read_index()
         for marker in ('id="mobileUrl"', 'id="mobilePin"',
                        'id="mobileQr"', 'id="pinInput"',
-                       "aronic-pin", "X-Aronic-Pin", "Tailscale",
-                       "python aronic.py --lan", "/api/ollama/chat",
+                       "aronic-pin", "X-Aronic-Pin",
+                       "--lan", "/api/ollama/chat",
                        "ollamaViaProxy"):
             self.assertIn(marker, html)
 
@@ -538,7 +553,6 @@ class AutoModeTests(unittest.TestCase):
         for marker in ('id="autoModeToggle"', "Auto: OFF",
                        "aronic-auto-mode", "khud SEND ho jayega",
                        "confirm(", "needsConfirm && !autoMode",
-                       "aur bolo ke main late ho jaunga",
                        "script:cleanQuery"):
             self.assertIn(marker, html)
 
