@@ -17,6 +17,14 @@ rem detector chahiye to START-ARONIC.bat wala rasta istemal karo.
 rem pyautogui ke saathi package bhi lazmi hain, warna exe mein visual
 rem kaam (search/type/click) khamoshi se fail ho jata hai
 python -m pip install -U pygetwindow pymsgbox pytweening pyscreeze pyrect mouseinfo pyperclip Pillow
+rem Dekh kar click wala hissa (UI Automation + OCR) - optional hai,
+rem na lage to bhi build nahi rukta, purana coordinate rasta chalega
+python -m pip install -U uiautomation pywinauto pytesseract
+if errorlevel 1 echo Optional dekh-kar-click package nahi lage, koi baat nahi - ARONIC chalega.
+set UIA_FLAGS=
+python -c "import uiautomation" 2>nul && set UIA_FLAGS=%UIA_FLAGS% --collect-all uiautomation --hidden-import uiautomation
+python -c "import pywinauto" 2>nul && set UIA_FLAGS=%UIA_FLAGS% --collect-all pywinauto --hidden-import pywinauto
+python -c "import pytesseract" 2>nul && set UIA_FLAGS=%UIA_FLAGS% --collect-all pytesseract --hidden-import pytesseract
 python -c "import pyautogui, pygetwindow, pyperclip; from PIL import Image; print('Visual hissa tayyar hai:', pyautogui.size())"
 if errorlevel 1 (
     echo.
@@ -24,7 +32,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo desktop.py
+python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

@@ -777,10 +777,23 @@ def _paste_visible(gui, text, sleeper):
     return True
 
 
+_FIELD_SENTINEL = "aronic-verify-7f3a9c-empty-field"
+
+
 def _field_text(gui, sleeper):
-    """Focus wale khane ka text Ctrl+A/Ctrl+C se parho (None = na parha)."""
+    """Focus wale khane ka text Ctrl+A/Ctrl+C se parho (None = na parha).
+
+    Khaali khane mein Ctrl+C Windows par clipboard badalta hi nahi —
+    pehle Malik ka purana copy kiya text khane ka text samjha jata
+    tha, wo WhatsApp message ke aage jur jata tha aur auto-send ke
+    baad khaali khana bhi bhara lagta tha (dobara send ki koshish).
+    Ab pehle ek nishan clipboard mein rakho; copy ke baad bhi wahi
+    nishan ho to khana khaali hai.
+    """
     before = _clipboard_get(gui)
     if before is None:
+        return None
+    if not _clipboard_set(_FIELD_SENTINEL, gui):
         return None
     gui.hotkey("ctrl", "a")
     sleeper(0.06)
@@ -788,8 +801,9 @@ def _field_text(gui, sleeper):
     sleeper(0.08)
     text = _clipboard_get(gui)
     gui.press("end")  # selection khatam, cursor aakhir par
-    if before is not None:
-        _clipboard_set(before, gui)  # Malik ka clipboard wapis
+    _clipboard_set(before, gui)  # Malik ka clipboard wapis
+    if text is None or text == _FIELD_SENTINEL:
+        return "" if text == _FIELD_SENTINEL else None
     return text
 
 
@@ -842,6 +856,393 @@ def _click_visible(gui, x, y):
     gui.click(int(x), int(y))
 
 
+# -------------------------------------- dekh kar click (UI Automation)
+# Coordinate andazay se click aksar ghalat jagah lagta tha (layout,
+# DPI, 14-inch tang window). Windows UI Automation app ke andar ke
+# asal hisse naam/type se deta hai: search khana, chat list mein
+# exact naam, message khana, voice/video call button. Pehle ye
+# rasta, phir screenshot OCR, phir template tasveer, aakhir mein
+# purana coordinate andaza. Package na ho to kuch rukta nahi.
+_UIA_NAMES = {
+    "search": ("search or start new chat", "search", "search chats",
+               "تلاش", "search or start a new chat"),
+    "message": ("type a message", "type message", "message",
+                "پیغام لکھیں", "پیغام"),
+    "send": ("send", "بھیجیں"),
+    "voice": ("voice call", "audio call", "call", "آواز کال"),
+    "video": ("video call", "ویڈیو کال"),
+}
+_UIA_TYPES = {
+    "search": ("edit", "combobox"),
+    "message": ("edit",),
+    "send": ("button",),
+    "voice": ("button",),
+    "video": ("button",),
+    "chat": ("listitem", "dataitem", "button", "text", "treeitem"),
+}
+
+
+def _norm_uia_text(text):
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def _uia_attr(element, *names):
+    for name in names:
+        try:
+            value = element.get(name) if isinstance(element, dict) \
+                else getattr(element, name, None)
+            if callable(value):
+                value = value()
+            if value not in (None, ""):
+                return value
+        except Exception:
+            continue
+    # pywinauto wrapper: element_info ke andar naam/type hota hai
+    try:
+        info = element.element_info
+        for name in names:
+            value = getattr(info, name, None)
+            if value not in (None, ""):
+                return value
+    except Exception:
+        pass
+    return None
+
+
+def _uia_rect(element):
+    """Element ki asal jagah (left, top, right, bottom) ya None."""
+    raw = _uia_attr(element, "rect", "bounding_rectangle",
+                    "BoundingRectangle", "rectangle")
+    if raw is None:
+        return None
+    try:
+        if isinstance(raw, dict):
+            left = raw.get("left", raw.get("x", 0))
+            top = raw.get("top", raw.get("y", 0))
+            right = raw.get("right", left + raw.get("width", 0))
+            bottom = raw.get("bottom", top + raw.get("height", 0))
+        elif isinstance(raw, (list, tuple)) and len(raw) == 4:
+            left, top, right, bottom = raw
+        else:
+            left, top = raw.left, raw.top
+            right = getattr(raw, "right", None)
+            bottom = getattr(raw, "bottom", None)
+            if right is None:
+                right = left + raw.width
+            if bottom is None:
+                bottom = top + raw.height
+        rect = (int(left), int(top), int(right), int(bottom))
+    except Exception:
+        return None
+    if rect[2] - rect[0] <= 2 or rect[3] - rect[1] <= 2:
+        return None
+    return rect
+
+
+def _uia_info(element):
+    name = _uia_attr(element, "name", "Name", "window_text",
+                     "friendly_class_name")
+    ctype = _uia_attr(element, "control_type", "ControlTypeName",
+                      "controltype", "class_name", "ClassName")
+    ctype = _norm_uia_text(ctype).replace("control", "").strip()
+    return {
+        "element": element,
+        "name": str(name or ""),
+        "type": ctype,
+        "automation_id": str(_uia_attr(
+            element, "automation_id", "AutomationId") or ""),
+        "rect": _uia_rect(element),
+    }
+
+
+def _uia_children(element):
+    try:
+        if isinstance(element, dict):
+            return list(element.get("children") or [])
+        for method in ("GetChildren", "children"):
+            fn = getattr(element, method, None)
+            if callable(fn):
+                return list(fn() or [])
+    except Exception:
+        pass
+    return []
+
+
+def _uia_walk(root, max_nodes=3000, max_depth=14):
+    """UIA tree ke saaray hisse (breadth pehle, hadd ke saath)."""
+    if root is None:
+        return []
+    out, queue = [], [(root, 0)]
+    while queue and len(out) < max_nodes:
+        element, depth = queue.pop(0)
+        out.append(element)
+        if depth < max_depth:
+            queue.extend((child, depth + 1)
+                         for child in _uia_children(element))
+    return out
+
+
+def _uia_score(info, kind, contact="", rect=None, sidebar=None):
+    """Element kitna pakka match hai; -1 = bilkul nahi."""
+    name = _norm_uia_text(info["name"])
+    ctype = info["type"]
+    auto_id = _norm_uia_text(info["automation_id"])
+    er = info["rect"]
+    if er is None:
+        return -1
+    if rect and not (rect[0] - 4 <= er[0] and er[2] <= rect[2] + 4
+                     and rect[1] - 4 <= er[1]
+                     and er[3] <= rect[3] + 4):
+        return -1  # window se bahir wala hissa kabhi click nahi
+    if kind == "chat":
+        wanted = _norm_uia_text(contact)
+        if not wanted or ctype == "edit":
+            return -1  # search khane mein likha naam chat nahi hai
+        first = re.split(r"[\n\r]", name)[0].strip()
+        if name == wanted or first == wanted:
+            score = 100
+        elif re.match(re.escape(wanted) + r"\s*[,|:\-–—]", name):
+            score = 90  # "Ali, salaam, 9:41 PM" wali list item
+        else:
+            return -1  # "Ali" ke liye "Alina" kabhi nahi
+        if ctype in _UIA_TYPES["chat"]:
+            score += 10
+        if rect and sidebar:
+            cx = (er[0] + er[2]) // 2
+            if cx > rect[0] + sidebar + 24:
+                return -1  # upar chat header hai, list wali chat nahi
+            if er[1] < rect[1] + 110:
+                return -1  # search khane ke aas paas hai
+            score += 10
+        return score
+    names = _UIA_NAMES.get(kind, ())
+    if kind == "voice" and "video" in name:
+        return -1
+    if kind == "message" and "search" in name:
+        return -1
+    if kind == "search" and "message" in name:
+        return -1
+    score = -1
+    for wanted in names:
+        if name == wanted:
+            score = max(score, 100)
+        elif wanted in name:
+            score = max(score, 75)
+        elif wanted.replace(" ", "") in auto_id.replace(" ", ""):
+            score = max(score, 70)
+    if score < 0:
+        return -1
+    if ctype in _UIA_TYPES.get(kind, ()):
+        score += 15
+    elif ctype and kind in ("search", "message") and ctype != "edit":
+        score -= 25
+    if rect:
+        if kind == "search" and er[1] > rect[1] + 240:
+            score -= 30
+        if kind == "message" and er[3] < rect[3] - 220:
+            score -= 30
+        if kind in ("voice", "video", "send") and \
+                er[0] < rect[0] + (rect[2] - rect[0]) // 3:
+            score -= 20
+    return score
+
+
+def _uia_root(window, gui):
+    """Window ka UIA root: test wala nakli tree, warna asal Windows.
+
+    Pehle uiautomation, phir pywinauto (backend='uia'). Dono
+    optional hain — na hon to None aur puranay rastay chalte hain.
+    """
+    for source in (gui, window):
+        if source is None:
+            continue
+        root = getattr(source, "uia_root", None)
+        try:
+            root = root() if callable(root) else root
+        except Exception:
+            root = None
+        if root is not None:
+            return root
+        getter = getattr(source, "get_uia_root", None)
+        if callable(getter):
+            try:
+                root = getter(window)
+            except TypeError:
+                try:
+                    root = getter()
+                except Exception:
+                    root = None
+            except Exception:
+                root = None
+            if root is not None:
+                return root
+    if platform.system() != "Windows":
+        return None
+    hwnd = _window_hwnd(window)
+    if not hwnd:
+        return None
+    try:
+        import uiautomation
+        root = uiautomation.ControlFromHandle(int(hwnd))
+        if root is not None:
+            return root
+    except Exception as exc:
+        _visual_log("uiautomation nahi chala: %s" % exc)
+    try:
+        from pywinauto import Application
+        app = Application(backend="uia").connect(handle=int(hwnd))
+        return app.window(handle=int(hwnd))
+    except Exception as exc:
+        _visual_log("pywinauto nahi chala: %s" % exc)
+    return None
+
+
+def _uia_find(window, gui, kind, contact="", rect=None, sidebar=None):
+    """Naam/type se sab se pakka element dhoondo (info dict ya None)."""
+    root = _uia_root(window, gui)
+    if root is None:
+        return None
+    best, best_score = None, 49  # kamzor match par click nahi
+    for element in _uia_walk(root):
+        info = _uia_info(element)
+        score = _uia_score(info, kind, contact, rect, sidebar)
+        if score > best_score:
+            best, best_score = info, score
+    if best is not None:
+        _visual_log("UIA %s mila: name=%r type=%s rect=%s score=%s"
+                    % (kind, best["name"], best["type"],
+                       best["rect"], best_score))
+    return best
+
+
+def _uia_click(window, gui, kind, steps, label, contact="",
+               rect=None, sidebar=None):
+    """Dekh kar exact element ke center par click; True = ho gaya."""
+    info = _uia_find(window, gui, kind, contact, rect, sidebar)
+    if info is None:
+        return False
+    element, er = info["element"], info["rect"]
+    # Khana ho to pehle focus bhi maango, phir mouse se click saamne
+    # dikhao taake Malik ko pata chale kahan click hua
+    for method in ("SetFocus", "set_focus"):
+        fn = getattr(element, method, None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception:
+                pass
+            break
+    cx, cy = (er[0] + er[2]) // 2, (er[1] + er[3]) // 2
+    _click_visible(gui, cx, cy)
+    _log_step(steps, "Dekh kar %s par click kar diya." % label)
+    return True
+
+
+def _ocr_data(gui):
+    """Screenshot se lafz + jagah (pytesseract, warna easyocr).
+
+    Dono optional hain. easyocr bhari hai, is liye sirf tab jab
+    pytesseract na mile; model pehli dafa download ho sakta hai.
+    """
+    try:
+        import pytesseract
+        return pytesseract.image_to_data(
+            gui.screenshot(), output_type=pytesseract.Output.DICT)
+    except Exception:
+        pass
+    try:
+        import easyocr
+        reader = getattr(_ocr_data, "_reader", None)
+        if reader is None:
+            reader = easyocr.Reader(["en"], gpu=False, verbose=False)
+            _ocr_data._reader = reader
+        shot = gui.screenshot()
+        try:
+            import numpy as np
+            image = np.array(shot)
+        except Exception:
+            image = shot
+        data = {"text": [], "left": [], "top": [], "width": [],
+                "height": [], "block_num": [], "par_num": [],
+                "line_num": []}
+        for i, (box, text, _conf) in enumerate(
+                reader.readtext(image) or []):
+            xs = [int(p[0]) for p in box]
+            ys = [int(p[1]) for p in box]
+            data["text"].append(str(text))
+            data["left"].append(min(xs)); data["top"].append(min(ys))
+            data["width"].append(max(xs) - min(xs))
+            data["height"].append(max(ys) - min(ys))
+            data["block_num"].append(1); data["par_num"].append(1)
+            data["line_num"].append(i + 1)
+        return data
+    except Exception:
+        return None
+
+
+def _template_match_click(gui, image_path, rect=None, steps=None,
+                          label="button"):
+    """Icon ki tasveer screen par dhoond kar exact center click.
+
+    Pehle OpenCV multi-scale template matching (header walay hisse
+    tak mehdood), warna pyautogui locateCenterOnScreen.
+    """
+    try:
+        import cv2
+        import numpy as np
+        shot = gui.screenshot()
+        screen = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
+        template = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+        if template is not None and screen.size:
+            ox = oy = 0
+            region = screen
+            if rect:
+                ox, oy = max(0, rect[0]), max(0, rect[1])
+                region = screen[oy:rect[1] + 140, ox:rect[2]]
+            best = (0.0, None, None)
+            for scale in (0.75, 0.9, 1.0, 1.15, 1.3):
+                resized = cv2.resize(
+                    template, None, fx=scale, fy=scale,
+                    interpolation=cv2.INTER_AREA)
+                if resized.shape[0] > region.shape[0] or \
+                        resized.shape[1] > region.shape[1]:
+                    continue
+                result = cv2.matchTemplate(region, resized,
+                                           cv2.TM_CCOEFF_NORMED)
+                _min, peak, _minloc, loc = cv2.minMaxLoc(result)
+                if peak > best[0]:
+                    best = (peak, loc, resized.shape)
+            if best[0] >= 0.82 and best[1] is not None:
+                cx = ox + best[1][0] + best[2][1] // 2
+                cy = oy + best[1][1] + best[2][0] // 2
+                _click_visible(gui, cx, cy)
+                if steps is not None:
+                    _log_step(steps, "Tasveer se %s mil gaya, exact "
+                                     "jagah click kar diya." % label)
+                return True
+    except Exception as exc:
+        _visual_log("Template matching nahi chala: %s" % exc)
+    if hasattr(gui, "locateCenterOnScreen"):
+        try:
+            region = None
+            if rect:
+                region = (rect[0], rect[1], rect[2] - rect[0], 140)
+            try:
+                pos = gui.locateCenterOnScreen(
+                    image_path, confidence=0.8, region=region)
+            except Exception:
+                pos = gui.locateCenterOnScreen(image_path)
+        except Exception:
+            pos = None
+        if pos:
+            _click_visible(gui, pos[0], pos[1])
+            if steps is not None:
+                _log_step(steps, "Tasveer se %s mil gaya, click kar "
+                                 "diya." % label)
+            return True
+    return False
+
+
 def _screenshot_on_failure(gui, steps):
     try:
         path = os.path.join(os.path.dirname(_visual_log_path()) or ".",
@@ -872,12 +1273,8 @@ def _ocr_exact_chat_click(gui, contact, rect, sidebar):
     to sidebar mein exact naam wali line click hoti hai; na mile
     to False (purana keyboard rasta chalega).
     """
-    try:
-        import pytesseract  # optional
-        data = pytesseract.image_to_data(
-            gui.screenshot(),
-            output_type=pytesseract.Output.DICT)
-    except Exception:
+    data = _ocr_data(gui)
+    if not data:
         return False
     left, top, right, bottom = rect
     wanted = re.sub(r"\s+", " ", str(contact).strip().lower())
@@ -897,7 +1294,9 @@ def _ocr_exact_chat_click(gui, contact, rect, sidebar):
         h = max(data["height"][i] for i in idxs)
         # Sirf sidebar wali chat list, upar search khana nahi
         if left <= x <= left + sidebar and y > top + 140:
-            _click_visible(gui, left + sidebar // 2, y + h // 2)
+            w = max(data["left"][i] + data["width"][i]
+                    for i in idxs) - x
+            _click_visible(gui, x + w // 2, y + h // 2)
             return True
     return False
 
@@ -1513,18 +1912,21 @@ def _youtube_results(query, fetcher=None, limit=8):
             data = json.loads(m.group(1))
         except Exception:
             data = None
+        # Document order (DFS): pehle BFS tha, gehra pehla natija
+        # baad wali shelf ke peeche chala jata tha aur bari list par
+        # pop(0) sust bhi tha.
         stack = [data] if data else []
         while stack and len(results) < limit:
-            node = stack.pop(0)
+            node = stack.pop()
             if isinstance(node, dict):
                 vr = node.get("videoRenderer")
                 if isinstance(vr, dict) and vr.get("videoId"):
                     add(vr["videoId"], _yt_text(vr.get("title")),
                         _yt_text(vr.get("ownerText")) or
                         _yt_text(vr.get("longBylineText")))
-                stack.extend(node.values())
+                stack.extend(reversed(list(node.values())))
             elif isinstance(node, list):
-                stack.extend(node)
+                stack.extend(reversed(node))
     if not results:
         pattern = re.compile(
             r'"videoId":"([A-Za-z0-9_-]{11})".{0,2000}?'
@@ -1567,23 +1969,32 @@ def _youtube_rank(query, results):
     """
     qtokens = _yt_tokens(query)
     qphrase = " ".join(qtokens)
+    qwords = set(re.findall(r"[a-z0-9]+", str(query).lower()))
     scored = []
     for i, r in enumerate(results):
         title = str(r.get("title", "")).lower()
         hay = title + " " + str(r.get("channel", "")).lower()
+        # Poora lafz mila karo, tukra nahi: pehle "ali" Malik mein
+        # aur "live" Alive/Discover(cover) mein mil jata tha, sahi
+        # gana peeche aur ghalat gana aage aa jata tha.
+        hay_words = re.findall(r"[a-z0-9]+", hay)
+        hay_set = set(hay_words)
+        title_set = set(re.findall(r"[a-z0-9]+", title))
         score = 0.0
-        if qphrase and qphrase in re.sub(r"[^a-z0-9 ]", " ", hay):
+        if qphrase and (" " + qphrase + " ") in \
+                (" " + " ".join(hay_words) + " "):
             score += 10
         for tok in qtokens:
-            if tok in hay:
+            if tok in hay_set:
                 score += 3
         if qtokens:
-            score += 4.0 * sum(1 for t in qtokens if t in hay) / \
+            score += 4.0 * sum(1 for t in qtokens if t in hay_set) / \
                 len(qtokens)
         for bad in _YT_PENALTY:
-            if bad in title and bad not in str(query).lower():
+            bad_word = bad.lstrip("#")
+            if bad_word in title_set and bad_word not in qwords:
                 score -= 4
-        if "official" in title:
+        if "official" in title_set:
             score += 1.5
         score -= i * 0.05  # barabar hon to pehla natija
         scored.append((score, r))
@@ -1740,6 +2151,12 @@ def _whatsapp_layout(rect):
             "message": message, "voice": voice, "video": video}
 
 
+def _clear_and_type(gui, text, sleeper, steps, what="naam"):
+    gui.hotkey("ctrl", "a"); sleeper(0.06)
+    gui.press("backspace"); sleeper(0.08)
+    _type_and_verify(gui, text, sleeper, steps, what="%s search" % what)
+
+
 def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
     """Desktop app samne lao, naam search karke chat saamne kholo.
 
@@ -1756,21 +2173,37 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
     width, height = right - left, bottom - top
     _visual_log("WhatsApp rect=%s contact=%r" % (rect, contact))
     if contact:
-        positions = _whatsapp_layout(rect)["search"]
-        _focus_search_and_type(
-            gui, contact, sleeper, steps, positions,
-            shortcuts=[("ctrl", "n")], what="naam")
-        sleeper(1.1)  # natayej anay do
-        ocr = _ocr_screen_text(gui)
-        if ocr:
-            _visual_log("Screen par parha: " + ocr.replace("\n", " ")[:200])
-        # Exact naam wali chat parh kar click; na mile to Down+Enter
         layout = _whatsapp_layout(rect)
-        if not _ocr_exact_chat_click(gui, contact, rect,
-                                     layout["sidebar"]):
-            gui.press("down")
-            sleeper(0.4)
-            gui.press("enter")
+        searched = False
+        # 1) Dekh kar: UIA se asal search khana naam/type se
+        if _uia_click(window, gui, "search", steps,
+                      "search walay khanay", rect=rect):
+            sleeper(0.25)
+            try:
+                _clear_and_type(gui, contact, sleeper, steps)
+                searched = True
+            except VisualActionError:
+                _visual_log("UIA search khana focus verify nahi hua, "
+                            "coordinate rasta try kar raha hon.")
+        if not searched:
+            _focus_search_and_type(
+                gui, contact, sleeper, steps, layout["search"],
+                shortcuts=[("ctrl", "n")], what="naam")
+        sleeper(1.1)  # natayej anay do
+        # 2) Dekh kar exact chat: UIA list item, phir OCR, aakhir
+        # mein Down+Enter (pehli chat)
+        if not _uia_click(window, gui, "chat", steps,
+                          "%s wali chat" % contact, contact=contact,
+                          rect=rect, sidebar=layout["sidebar"]):
+            ocr = _ocr_screen_text(gui)
+            if ocr:
+                _visual_log("Screen par parha: " +
+                            ocr.replace("\n", " ")[:200])
+            if not _ocr_exact_chat_click(gui, contact, rect,
+                                         layout["sidebar"]):
+                gui.press("down")
+                sleeper(0.4)
+                gui.press("enter")
         sleeper(1.2)
         window = _bring_window_front(["whatsapp"], gui, sleeper,
                                      steps, wait_s=3,
@@ -1789,6 +2222,12 @@ def _visual_whatsapp_message_box(message, gui, sleeper, steps):
     left, top, right, bottom = rect
     width = right - left
     positions = _whatsapp_layout(rect)["message"]
+    # Dekh kar pehle: UIA se asal message khana naam/type se
+    info = _uia_find(window, gui, "message", rect=rect)
+    if info is not None:
+        er = info["rect"]
+        positions = [((er[0] + er[2]) // 2, (er[1] + er[3]) // 2)] + positions
+        _log_step(steps, "Dekh kar message wala khana mil gaya.")
     last_error = None
     for x, y in positions:
         try:
@@ -1823,23 +2262,23 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
                                  wait_s=4, required=True)
     rect = _window_rect(window) or (0, 0) + gui.size()
     kind = "video" if video else "voice"
+    # 1) Dekh kar: UIA se asal call button naam/type se
+    if _uia_click(window, gui, kind, steps,
+                  "%s call walay button" % kind, rect=rect):
+        sleeper(0.8)
+        ocr = _ocr_screen_text(gui)
+        if ocr and re.search(r"calling|ringing|video call|voice call",
+                             ocr, re.I):
+            _log_step(steps, "%s call lag gayi hai." % kind.title())
+        return "uia"
+    # 2) Tasveer se: template matching (OpenCV / pyautogui)
     for name in ("whatsapp-%s.png" % kind, "whatsapp-call.png"):
         img = os.path.join(HERE, "docs", name)
-        if os.path.isfile(img) and hasattr(gui, "locateCenterOnScreen"):
-            try:
-                pos = gui.locateCenterOnScreen(img, confidence=0.8)
-            except Exception:
-                # confidence ke liye opencv chahiye jo bundle mein
-                # nahi hai — baghair confidence ke bhi dhoond lo
-                try:
-                    pos = gui.locateCenterOnScreen(img)
-                except Exception:
-                    pos = None
-            if pos:
-                _click_visible(gui, pos[0], pos[1])
-                _log_step(steps, "%s call wala button tasveer se mil "
-                                 "gaya, click kar diya." % kind.title())
-                return "image"
+        if os.path.isfile(img) and _template_match_click(
+                gui, img, rect=rect, steps=steps,
+                label="%s call wala button" % kind):
+            sleeper(0.8)
+            return "image"
     # Upar-dayein iconon ki tarteeb: video, voice, search, menu.
     # Sirf EK click — kai jagah click karne se search/menu khul
     # sakta hai ya call lag kar kat sakti hai.
@@ -2251,7 +2690,33 @@ def _open_url_fast(url, profile=None, profiles=None, runner=None,
     return steps
 
 
+_action_lock = threading.Lock()
+
+
 def perform_action(action, params=None, opener=None, runner=None,
+                   youtube_fetcher=None, automator=None, speaker=None,
+                   gui=None, launcher=None, apps=None, sleeper=None,
+                   profiles=None):
+    """Ek waqt mein ek hi PC action.
+
+    Live transcript dobara aye ya Malik susti par hukm dohra de to
+    do action ek saath mouse/keyboard/clipboard par larte thay aur
+    message do dafa ja sakta tha. Doosra hukm saaf mana hoga;
+    shutdown cancel is lock se bahir hai, wo hamesha chalega.
+    """
+    if not _action_lock.acquire(blocking=False):
+        raise ValueError("Malik, pehla kaam abhi chal raha hai — "
+                         "wo mukammal honay do, phir dobara bolo.")
+    try:
+        return _perform_action_inner(
+            action, params, opener, runner, youtube_fetcher,
+            automator, speaker, gui, launcher, apps, sleeper,
+            profiles)
+    finally:
+        _action_lock.release()
+
+
+def _perform_action_inner(action, params=None, opener=None, runner=None,
                    youtube_fetcher=None, automator=None, speaker=None,
                    gui=None, launcher=None, apps=None, sleeper=None,
                    profiles=None):
@@ -2364,7 +2829,8 @@ def perform_action(action, params=None, opener=None, runner=None,
 
     if action == "whatsapp_open":
         steps = []
-        contact = _clean(params.get("contact"), 80)
+        contact = re.sub(r"\s+", " ",
+                         _clean(params.get("contact"), 80))
         _visual_open_whatsapp(launcher, apps, opener, runner)
         _log_step(steps, "Desktop app khol di hai.")
         vgui = visual_gui()
@@ -2382,8 +2848,12 @@ def perform_action(action, params=None, opener=None, runner=None,
                 "message": "Desktop app khol di hai, saamne dekh lo."}
 
     if action == "whatsapp_message":
-        contact = _clean(params.get("contact"), 80)
-        message = _clean(params.get("message"), 1000)
+        # Newline typewrite mein Enter ban jata hai — message adhoora
+        # khud send ho sakta tha, is liye ek hi line bana do.
+        contact = re.sub(r"\s+", " ",
+                         _clean(params.get("contact"), 80))
+        message = re.sub(r"\s+", " ",
+                         _clean(params.get("message"), 1000))
         phone = _phone_digits(params.get("phone"))
         if not message:
             raise ValueError("message khaali hai")
@@ -2414,7 +2884,9 @@ def perform_action(action, params=None, opener=None, runner=None,
                                           steps, wait_s=3,
                                           required=True)
                 r = _window_rect(win) or (0, 0) + vgui.size()
-                _click_visible(vgui, r[2] - 34, r[3] - 34)
+                if not _uia_click(win, vgui, "send", steps,
+                                  "Send walay button", rect=r):
+                    _click_visible(vgui, r[2] - 34, r[3] - 34)
                 sleeper(0.7)
                 left_over = _field_text(vgui, sleeper)
                 if left_over and left_over.strip():
@@ -2433,7 +2905,8 @@ def perform_action(action, params=None, opener=None, runner=None,
                            "khud Send dabao, main khud send nahi karta."}
 
     if action == "whatsapp_call":
-        contact = _clean(params.get("contact"), 80)
+        contact = re.sub(r"\s+", " ",
+                         _clean(params.get("contact"), 80))
         phone = _phone_digits(params.get("phone"))
         script = _clean(params.get("script"), 600)
         auto = bool(params.get("auto"))
@@ -2840,7 +3313,6 @@ def perform_power(action, confirm=False, runner=None):
     # warna 5 second guzar jayenge. Baqi sab par confirm lazmi hai.
     if not confirm and action != "cancel_shutdown":
         raise ValueError("pehle confirm karo")
-    runner = runner or (lambda cmd: subprocess.Popen(cmd))
     system = platform.system()
     if system == "Windows":
         cmd = {
@@ -2859,7 +3331,21 @@ def perform_power(action, confirm=False, runner=None):
             "shutdown": ["systemctl", "poweroff"],
             "cancel_shutdown": ["shutdown", "-c"],
         }[action]
-    runner(cmd)
+    if runner is not None:
+        result = runner(cmd)
+    elif action in ("shutdown", "restart", "cancel_shutdown"):
+        # shutdown.exe foran jawab deta hai — exit code check karo,
+        # warna pehle se scheduled / kuch scheduled hi na ho to bhi
+        # "ho gaya / cancel ho gaya" jhooti khabar jati thi.
+        result = subprocess.run(cmd, timeout=10,
+                                capture_output=True)
+    else:
+        result = subprocess.Popen(cmd)
+    if getattr(result, "returncode", 0):
+        raise ValueError(
+            "Malik, ye power kaam nahi hua (code %s) — shayad pehle "
+            "se koi shutdown scheduled hai ya cancel karne ko kuch "
+            "tha hi nahi." % result.returncode)
     label = {"lock": "PC lock kar diya hai.",
              "sleep": "PC sleep par ja raha hai.",
              "restart": "Laptop 5 second mein restart ho raha hai. "

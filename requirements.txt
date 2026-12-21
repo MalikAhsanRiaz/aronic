@@ -13,3 +13,9 @@ av>=12.0
 # word + Whisper ke apne VAD se chalega. Chaho to uncomment karo:
 # silero-vad>=5.0
 # openwakeword>=0.6
+# Dekh kar click (WhatsApp search/chat/message/call exact jagah)
+uiautomation>=2.0; sys_platform == "win32"
+pywinauto>=0.6; sys_platform == "win32"
+# OCR optional hai (Tesseract program bhi chahiye hota hai):
+# pytesseract>=0.3
+# easyocr bohat bhari hai, sirf chaho to: easyocr>=1.7

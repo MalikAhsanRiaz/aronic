@@ -583,6 +583,96 @@ class PcControlTests(unittest.TestCase):
             self.assertIn(marker, html)
 
 
+class FakeUiaElement:
+    """Nakli UIA element — asal naam/type/rect/children jaisa."""
+    def __init__(self, name, control_type, rect, children=None):
+        self.Name = name
+        self.ControlTypeName = control_type + "Control"
+        self.BoundingRectangle = rect
+        self._children = children or []
+        self.focused = False
+    def GetChildren(self):
+        return list(self._children)
+    def SetFocus(self):
+        self.focused = True
+
+
+def fake_whatsapp_uia_tree():
+    return FakeUiaElement("WhatsApp", "Window", (0, 0, 1600, 900), [
+        FakeUiaElement("Search or start new chat", "Edit",
+                       (60, 80, 162, 118)),
+        FakeUiaElement("Alina, salaam, 9:00 PM", "ListItem",
+                       (40, 220, 420, 280)),
+        FakeUiaElement("Ali, main aa raha hoon, 9:41 PM", "ListItem",
+                       (40, 290, 420, 350)),
+        FakeUiaElement("Ali", "Text", (800, 30, 900, 70)),
+        FakeUiaElement("Type a message", "Edit",
+                       (700, 840, 1300, 880)),
+        FakeUiaElement("Send", "Button", (1450, 840, 1520, 880)),
+        FakeUiaElement("Video call", "Button",
+                       (1420, 40, 1470, 80)),
+        FakeUiaElement("Voice call", "Button",
+                       (1490, 40, 1540, 80)),
+    ])
+
+
+class UiaSeeAndClickTests(unittest.TestCase):
+    """Dekh kar click: UIA naam/type se exact element center."""
+
+    def test_uia_find_each_whatsapp_element(self):
+        gui = FakeGui()
+        gui.uia_root = fake_whatsapp_uia_tree()
+        rect = (0, 0, 1600, 900)
+        cases = {
+            "search": (111, 99), "message": (1000, 860),
+            "send": (1485, 860), "voice": (1515, 60),
+            "video": (1445, 60),
+        }
+        for kind, center in cases.items():
+            info = aronic._uia_find(None, gui, kind, rect=rect)
+            self.assertIsNotNone(info, kind)
+            er = info["rect"]
+            self.assertEqual(((er[0] + er[2]) // 2,
+                              (er[1] + er[3]) // 2), center, kind)
+        chat = aronic._uia_find(None, gui, "chat", contact="Ali",
+                                rect=rect, sidebar=420)
+        self.assertIn("Ali,", chat["name"])  # Alina/header nahi
+        self.assertEqual(chat["rect"], (40, 290, 420, 350))
+
+    def test_whatsapp_message_and_call_use_uia_exact_centers(self):
+        gui = FakeGui()
+        gui.uia_root = fake_whatsapp_uia_tree()
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam Malik"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["needs_confirm"])
+        self.assertIn((111, 99), gui.clicks)      # search exact
+        self.assertIn((230, 320), gui.clicks)     # Ali chat exact
+        self.assertIn((1000, 860), gui.clicks)    # message exact
+        self.assertEqual(gui.fields.get("message"), "salaam Malik")
+        self.assertTrue(any("Dekh kar" in step
+                            for step in r["steps"]))
+
+        gui2 = FakeGui()
+        gui2.uia_root = fake_whatsapp_uia_tree()
+        r2 = aronic.perform_action(
+            "whatsapp_call", {"contact": "Ali", "auto": True},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui2, sleeper=lambda s: None)
+        self.assertTrue(r2["auto_call"])
+        self.assertIn((1515, 60), gui2.clicks)    # voice exact
+        self.assertNotIn((1445, 60), gui2.clicks)  # video nahi
+
+    def test_uia_absent_falls_back_without_error(self):
+        gui = FakeGui()  # koi uia_root nahi, Windows bhi nahi
+        self.assertIsNone(aronic._uia_find(
+            None, gui, "search", rect=(0, 0, 1600, 900)))
+        self.assertFalse(aronic._uia_click(
+            None, gui, "voice", [], "call", rect=(0, 0, 1600, 900)))
+
+
 class MobileRemoteTests(unittest.TestCase):
     """LAN mode, PIN hifazat, mobile URL/QR."""
 
@@ -2734,6 +2824,197 @@ console.log(JSON.stringify(cmds.map(c => parsePcCommand(c))));
         html = read_index()
         for marker in ("theek hai|thik hai", "send karo|bhejo",
                        "Timeout wala andaza yaad mat karo"):
+            self.assertIn(marker, html)
+
+
+class AuditFixTests(unittest.TestCase):
+    """2026-12-21 audit: jo bug probe se sabit hue, un ke test."""
+
+    class RealClipboardGui(FakeGui):
+        # Asal Windows: khaali selection par Ctrl+C clipboard
+        # badalta hi nahi (FakeGui khaali text copy kar deta tha,
+        # is liye ye bug teston se chhup gaya tha).
+        def hotkey(self, *keys):
+            if keys == ("ctrl", "c"):
+                self.hotkeys.append(keys)
+                if self.selected and self.fields.get(self.focus, ""):
+                    self.clipboard = self.fields[self.focus]
+                return
+            super().hotkey(*keys)
+
+    def test_old_clipboard_not_prepended_to_whatsapp_message(self):
+        gui = self.RealClipboardGui()
+        gui.clipboard = "purana copy kiya text"
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salam bhai"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["needs_confirm"])
+        self.assertEqual(gui.fields.get("message"), "salam bhai")
+        self.assertEqual(gui.clipboard, "purana copy kiya text")
+
+    def test_auto_send_once_with_old_clipboard(self):
+        gui = self.RealClipboardGui()
+        gui.clipboard = "purana copy kiya text"
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salam\nkal ana",
+             "auto": True},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["auto_sent"])
+        # Newline ek line bana, send sirf ek dafa, clipboard wapis
+        self.assertEqual(getattr(gui, "sent", []), ["salam kal ana"])
+        self.assertEqual(gui.clipboard, "purana copy kiya text")
+
+    def test_youtube_rank_whole_word_not_substring(self):
+        results = [
+            {"id": "aaaaaaaaaaa", "title": "Malik Official Song",
+             "channel": "Malik"},
+            {"id": "bbbbbbbbbbb", "title": "Ali Song",
+             "channel": "Ali Music"}]
+        best, clear = aronic._youtube_best("ali", results)
+        self.assertEqual(best["id"], "bbbbbbbbbbb")
+        self.assertTrue(clear)
+        # Alive mein "live" aur Discover mein "cover" sazaa nahi
+        ranked = aronic._youtube_rank("alive", [
+            {"id": "aaaaaaaaaaa", "title": "Alive Official",
+             "channel": "X"},
+            {"id": "bbbbbbbbbbb", "title": "Alive Live Cover",
+             "channel": "Y"}])
+        self.assertEqual(ranked[0][1]["id"], "aaaaaaaaaaa")
+
+    def test_youtube_results_document_order(self):
+        def vr(vid, title):
+            return {"videoRenderer": {
+                "videoId": vid,
+                "title": {"runs": [{"text": title}]},
+                "ownerText": {"runs": [{"text": "C"}]}}}
+        data = {"a": {"b": {"c": [vr("aaaaaaaaaaa", "Pehla")]}},
+                "d": [vr("bbbbbbbbbbb", "Doosra")]}
+        html = ("<script>var ytInitialData = " + json.dumps(data) +
+                ";</script>")
+        results = aronic._youtube_results(
+            "x", fetcher=lambda u: html)
+        self.assertEqual([r["id"] for r in results],
+                         ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+
+    def test_second_action_while_first_running_refused(self):
+        started, release = threading.Event(), threading.Event()
+
+        def slow_launcher(name):
+            started.set()
+            release.wait(5)
+            return {"name": "WA"}
+
+        gui = FakeGui()
+        errors = []
+
+        def run_first():
+            try:
+                aronic.perform_action(
+                    "whatsapp_message",
+                    {"contact": "Ali", "message": "salaam"},
+                    launcher=slow_launcher, gui=gui,
+                    sleeper=lambda s: None)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        thread = threading.Thread(target=run_first)
+        thread.start()
+        try:
+            self.assertTrue(started.wait(5))
+            with self.assertRaises(ValueError):
+                aronic.perform_action(
+                    "youtube_search", {"query": "gana"},
+                    opener=lambda u: None,
+                    youtube_fetcher=lambda u: "")
+            # Shutdown cancel lock se bahir hai — hamesha chalega
+            ran = []
+            aronic.perform_power("cancel_shutdown",
+                                 runner=ran.append)
+            self.assertTrue(ran)
+        finally:
+            release.set()
+            thread.join(5)
+        self.assertEqual(errors, [])
+
+    def test_power_failure_is_honest(self):
+        class Failed:
+            returncode = 1116
+        with self.assertRaises(ValueError):
+            aronic.perform_power("cancel_shutdown",
+                                 runner=lambda cmd: Failed())
+        with self.assertRaises(ValueError):
+            aronic.perform_power("shutdown", confirm=True,
+                                 runner=lambda cmd: Failed())
+
+    def test_message_and_question_do_not_trigger_shutdown(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        html = read_index()
+        seg = "function cleanQuery" + \
+            html.split("function cleanQuery")[1].split("let autoMode")[0]
+        daily = "function parseDailyCommand" + html.split(
+            "function parseDailyCommand")[1].split(
+                "document.querySelectorAll")[0]
+        stubs = """
+let pendingConfirm = null;
+const calls = [];
+function morningBriefing(){calls.push("briefing")}
+function readNews(){} function systemInfo(){}
+function screenAwareness(){} function readClipboard(){}
+function startTimer(){} function addReminder(){}
+function searchMyFiles(){}
+function cancelShutdown(){calls.push("CANCEL")}
+function executePower(a){calls.push("EXEC:" + a)}
+function confirmPower(a){calls.push("CONFIRM:" + a)}
+"""
+        cases = """
+const cmds = [
+  "haan ali ko whatsapp par message karo ke laptop band karo",
+  "ali ko message karo ke briefing sunao",
+  "haan laptop band karne ka tareeqa batao",
+  "laptop band karo",
+  "shutdown cancel karo",
+];
+console.log(JSON.stringify(cmds.map(c => {
+  calls.length = 0;
+  const d = parseDailyCommand(c);
+  if(d) d();
+  return {daily: calls.slice(),
+          pc: d ? null : (parsePcCommand(c) || {}).action || null};
+})));
+"""
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8",
+                delete=False) as f:
+            f.write(stubs + seg + daily + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(out[0], {"daily": [],
+                                  "pc": "whatsapp_message"})
+        self.assertEqual(out[1], {"daily": [],
+                                  "pc": "whatsapp_message"})
+        self.assertEqual(out[2]["daily"], [])
+        self.assertEqual(out[3]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[4]["daily"], ["CANCEL"])
+
+    def test_stale_confirm_and_row_cleanup_in_page(self):
+        html = read_index()
+        for marker in ("Date.now() - pendingConfirm._at > 90000",
+                       "cmd._row.remove()",
+                       "pendingChoice.row",
+                       'if(!res.ok || d.error) throw new Error('
+                       'd.error || "cancel fail")'):
             self.assertIn(marker, html)
 
 
