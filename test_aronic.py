@@ -1055,6 +1055,21 @@ class VisualDesktopTests(unittest.TestCase):
         # Search Ctrl+F se focus hua (shortcut pehle)
         self.assertIn(("ctrl", "f"), gui.hotkeys)
 
+    def test_whatsapp_layout_14inch_1366x768(self):
+        # Malik ka 14-inch laptop: tang sidebar, click rect ke andar
+        lay = aronic._whatsapp_layout((0, 0, 1366, 768))
+        self.assertTrue(lay["narrow"])
+        self.assertLessEqual(lay["sidebar"], 430)
+        for x, y in lay["search"] + lay["message"] + [lay["voice"], lay["video"]]:
+            self.assertTrue(0 <= x <= 1366 and 0 <= y <= 768)
+        # Message khana sidebar se dayein, call icon dayein kinare par
+        self.assertGreater(lay["message"][0][0], lay["sidebar"])
+        self.assertGreater(lay["voice"][0], 1366 - 120)
+        self.assertLess(lay["video"][0], lay["voice"][0])
+        # Window beech mein ho tab bhi call click rect ke andar
+        lay2 = aronic._whatsapp_layout((200, 50, 1566, 818))
+        self.assertEqual(lay2["voice"], (1566 - 96, 106))
+
     def test_choice_voice_answer_in_live_ui(self):
         html = read_index()
         for marker in ("pendingConfirm", "answerConfirm",

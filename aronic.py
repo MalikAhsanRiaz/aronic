@@ -1422,6 +1422,34 @@ def _focus_search_and_type(gui, text, sleeper, steps, positions,
         "Tafseel visual.log mein hai." % what, steps)
 
 
+def _whatsapp_layout(rect):
+    """14-inch (1366x768 / 1920x1080 scaled) ke liye jagahen.
+
+    Choti window mein sidebar tang hoti hai; click hamesha window
+    rect ke andar aur sidebar/chat ki asal hadd ke hisaab se.
+    """
+    left, top, right, bottom = rect
+    width, height = right - left, bottom - top
+    narrow = width <= 1400
+    sidebar = min(420, max(280, int(width * 0.31))) if width > 900 else width
+    search_x = left + min(sidebar - 60, max(120, sidebar // 2))
+    search = [(search_x, top + 78), (search_x, top + 108),
+              (left + int(sidebar * 0.62), top + 92),
+              (left + 150, top + 130)]
+    chat_left = left + (sidebar if width > 900 else 0)
+    msg_x = chat_left + int((right - chat_left) * 0.52)
+    message = [(msg_x, bottom - 52),
+               (chat_left + int((right-chat_left)*0.42), bottom - 60),
+               (chat_left + int((right-chat_left)*0.65), bottom - 45)]
+    # Upar-dayein icon: video, voice, search, menu (tang window mein
+    # faasla kam hota hai)
+    call_y = top + (56 if narrow else 62)
+    voice = (right - (96 if narrow else 110), call_y)
+    video = (right - (132 if narrow else 150), call_y)
+    return {"narrow": narrow, "sidebar": sidebar, "search": search,
+            "message": message, "voice": voice, "video": video}
+
+
 def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
     """Desktop app samne lao, naam search karke chat saamne kholo.
 
@@ -1437,10 +1465,7 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
     width, height = right - left, bottom - top
     _visual_log("WhatsApp rect=%s contact=%r" % (rect, contact))
     if contact:
-        positions = [(left + 190, top + 78), (left + 190, top + 108),
-                     (left + 250, top + 92),
-                     (left + int(width * 0.13), top + 78),
-                     (left + 150, top + 130)]
+        positions = _whatsapp_layout(rect)["search"]
         _focus_search_and_type(
             gui, contact, sleeper, steps, positions,
             shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam",
@@ -1470,10 +1495,7 @@ def _visual_whatsapp_message_box(message, gui, sleeper, steps):
     rect = _window_rect(window) or (0, 0) + gui.size()
     left, top, right, bottom = rect
     width = right - left
-    positions = [(left + int(width * 0.58), bottom - 52),
-                 (left + int(width * 0.50), bottom - 60),
-                 (left + int(width * 0.65), bottom - 45),
-                 (left + int(width * 0.45), bottom - 70)]
+    positions = _whatsapp_layout(rect)["message"]
     last_error = None
     for x, y in positions:
         try:
@@ -1507,7 +1529,6 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
     window = _bring_window_front(["whatsapp"], gui, sleeper, steps,
                                  wait_s=4)
     rect = _window_rect(window) or (0, 0) + gui.size()
-    width = rect[2]
     kind = "video" if video else "voice"
     for name in ("whatsapp-%s.png" % kind, "whatsapp-call.png"):
         img = os.path.join(HERE, "docs", name)
@@ -1524,10 +1545,10 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
     # Upar-dayein iconon ki tarteeb: video, voice, search, menu.
     # Sirf EK click — kai jagah click karne se search/menu khul
     # sakta hai ya call lag kar kat sakti hai.
-    offset = 150 if video else 110
-    _click_visible(gui, width - offset, rect[1] + 62)
+    cx, cy = _whatsapp_layout(rect)[kind]
+    _click_visible(gui, cx, cy)
     sleeper(0.8)
-    _visual_log("%s call click: x=%s y=%s" % (kind, width - offset, rect[1] + 62))
+    _visual_log("%s call click: x=%s y=%s" % (kind, cx, cy))
     ocr = _ocr_screen_text(gui)
     if ocr and re.search(r"calling|ringing|video call|voice call",
                          ocr, re.I):
