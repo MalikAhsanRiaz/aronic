@@ -611,7 +611,8 @@ Awaz ya likh kar hukm do, chat mein har kaam ka log bhi ayega:
 | "YouTube par Atif Aslam ka gana chalao" | Pehli video dhoond kar chala dega |
 | "WhatsApp kholo" | WhatsApp **desktop app** khulegi (web nahi) |
 | "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm, phir desktop app mein Ali search karke chat khulegi aur message **saamne type** hoga — **Send tum dabao ge** |
-| "WhatsApp par Ali ko call karo" | Desktop app mein Ali search karke chat saamne khulegi, call button tum dabao ge (Auto mode mein khud click karega) |
+| "WhatsApp par Ali ko call karo" / "video call karo" | Desktop app mein Ali search karke chat saamne khulegi, call button tum dabao ge (Auto mode mein khud voice/video call button click karega) |
+| "Facebook par Ali Raza search karo" | Browser saamne khulega, site aur search type hoti dikhegi, pehla natija khulega. Instagram/X/GitHub bhi isi tarah |
 | "Google par mausam search karo" | Browser saamne khulega, search type hoti dikhegi |
 | "YouTube par Atif Aslam ka gana chalao" | Browser mein search type hogi; kai natayej hon to pehle poochhega konsa wala, phir wahi chalega |
 | "Word kholo" / "Paint kholo" | Laptop par installed koi bhi app naam se khul jayegi; kai milti julti hon to pehle poochhega |
@@ -628,10 +629,31 @@ Registry jaisay khatarnak system tools block hain. Browser profiles ke
 sirf naam parhe jate hain, password kabhi nahi. Message default mein
 **kabhi khud send nahi hota** — type karke ruk jata hai.
 
-**Sachi had:** desktop app ka layout badal jaye ya window chhoti ho to
-search/message wali jagah par click miss ho sakta hai — app pehle se
-login aur bari window mein ho to sab se behtar chalta hai. Ek hi naam
-ki kai chats hon to pehli chat khulti hai, is liye pura naam bolo.
+**Pakka tareeqa:** app khulne ke baad ARONIC pehle us ki window ko
+saamne la kar bari (maximize) karta hai — pehle yehi masla tha ke app
+khul jati thi lekin ARONIC ki window samne rehti thi aur click/type
+wahin lagta tha. Search khana kai jagah aur keyboard shortcuts
+(Ctrl+F/Ctrl+N) se focus hota hai, naam aur message type karke
+**parh kar confirm** bhi hota hai ke asal mein likha gaya; na likha
+jaye to paste wala tareeqa, phir bhi na ho to ARONIC bol kar batata
+hai kahan ruka — khamosh kabhi nahi rehta. Har step chat + screen
+overlay par dikhta hai aur `visual.log` file mein bhi likha jata hai
+(Windows par `%APPDATA%\ARONIC AI\visual.log`), fail ho to screen ki
+tasveer bhi wahi save hoti hai. Mouse insaan ki tarah ahista chalta
+hua dikhta hai.
+
+**Settings hamesha mehfooz:** Gemini keys, memory, awaz, pasand,
+contacts aur kaam ki tareekh desktop app ki storage ke saath ek
+backup file (`%APPDATA%\ARONIC AI\settings.json`) mein bhi save hoti
+hain. App khulte hi wahan se khud load ho jati hain — refresh, nayi
+build ya port badalne par keys dobara nahi dalni parti.
+CLEAN-OLD.bat inhein haath nahi lagata.
+
+**Sachi had:** desktop app ka layout badal jaye to click miss ho sakta
+hai, lekin ab ARONIC wo miss pakar kar bol deta hai aur doosra tareeqa
+try karta hai. App pehle se login ho to sab se behtar chalta hai. Ek
+hi naam ki kai chats hon to pehli chat khulti hai, is liye pura naam
+bolo. Asal window/click ka confirm tumharay laptop par hi hoga.
 
 ### Auto mode — bilkul hands-free (default OFF)
 
@@ -834,7 +856,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **119 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **126 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -846,7 +868,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 119 tests
+├── test_aronic.py          # 126 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

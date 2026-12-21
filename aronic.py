@@ -552,6 +552,7 @@ ALLOWED_ACTIONS = {
     "youtube_search", "youtube_home", "whatsapp_open",
     "whatsapp_message", "whatsapp_call", "google_search",
     "open_app", "volume", "open_mail", "browser_home",
+    "site_search",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
@@ -620,7 +621,341 @@ def _volume_command(direction):
 def _pyautogui():
     import pyautogui  # ImportError -> 501, hint ke saath
     pyautogui.FAILSAFE = True  # mouse corner mein le jao to ruk jayega
+    pyautogui.PAUSE = 0.12
     return pyautogui
+
+
+class VisualActionError(ValueError):
+    """Visual kaam beech mein ruka — wajah + steps saath jate hain,
+    taake ARONIC khamosh na rahe, bol kar bataye kahan ruka."""
+
+    def __init__(self, message, steps=None):
+        super().__init__(message)
+        self.steps = list(steps or [])
+
+
+def _visual_log_path():
+    override = os.environ.get("ARONIC_VISUAL_LOG")
+    if override:
+        return override
+    appdata = os.environ.get("APPDATA")
+    base = os.path.join(appdata, "ARONIC AI") if appdata else HERE
+    return os.path.join(base, "visual.log")
+
+
+def _visual_log(step):
+    """Har visual step file mein likho — masla aye to wajah mile."""
+    try:
+        import time
+        path = _visual_log_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("[%s] %s\n" % (stamp, step))
+        return path
+    except Exception:
+        return ""
+
+
+def _log_step(steps, text):
+    steps.append(text)
+    _visual_log(text)
+    return text
+
+
+# ------------------------------------------------- clipboard (focus check)
+# Type karne ke baad Ctrl+A/Ctrl+C se parh kar confirm karte hain ke
+# lafz asal mein usi khane mein gaye. Baghair is check ke, app samne
+# na ho to typing kahin aur chali jati thi aur pata bhi nahi chalta tha.
+def _clipboard_get(gui=None):
+    if gui is not None and hasattr(gui, "get_clipboard"):
+        return gui.get_clipboard()
+    if platform.system() != "Windows":
+        return None
+    try:
+        import ctypes
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        if not user32.OpenClipboard(None):
+            return None
+        try:
+            handle = user32.GetClipboardData(13)  # CF_UNICODETEXT
+            if not handle:
+                return ""
+            ptr = kernel32.GlobalLock(handle)
+            try:
+                return ctypes.wstring_at(ptr) if ptr else ""
+            finally:
+                kernel32.GlobalUnlock(handle)
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return None
+
+
+def _clipboard_set(text, gui=None):
+    if gui is not None and hasattr(gui, "set_clipboard"):
+        gui.set_clipboard(text)
+        return True
+    if platform.system() != "Windows":
+        return False
+    try:
+        import ctypes
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        data = (str(text) + "\0").encode("utf-16-le")
+        handle = kernel32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+        ptr = kernel32.GlobalLock(handle)
+        ctypes.memmove(ptr, data, len(data))
+        kernel32.GlobalUnlock(handle)
+        if not user32.OpenClipboard(None):
+            return False
+        try:
+            user32.EmptyClipboard()
+            return bool(user32.SetClipboardData(13, handle))
+        finally:
+            user32.CloseClipboard()
+    except Exception:
+        return False
+
+
+def _paste_visible(gui, text, sleeper):
+    """Clipboard se paste — typewrite na chale (Urdu script) to ye."""
+    if not _clipboard_set(text, gui):
+        return False
+    gui.hotkey("ctrl", "v")
+    sleeper(0.35)
+    return True
+
+
+def _field_text(gui, sleeper):
+    """Focus wale khane ka text Ctrl+A/Ctrl+C se parho (None = na parha)."""
+    before = _clipboard_get(gui)
+    if before is None:
+        return None
+    gui.hotkey("ctrl", "a")
+    sleeper(0.15)
+    gui.hotkey("ctrl", "c")
+    sleeper(0.2)
+    text = _clipboard_get(gui)
+    gui.press("end")  # selection khatam, cursor aakhir par
+    if before is not None:
+        _clipboard_set(before, gui)  # Malik ka clipboard wapis
+    return text
+
+
+def _type_and_verify(gui, text, sleeper, steps, what="text",
+                     existing=""):
+    """Saamne type karo, phir parh kar confirm karo ke likha gaya.
+
+    Pehle typewrite (aankhon ke saamne harf harf), na mile to saaf
+    karke clipboard paste. Dono fail hon to VisualActionError —
+    jhooti "ho gaya" kabhi nahi.
+    """
+    expected = (existing + text) if existing else text
+    _type_visible(gui, text)
+    sleeper(0.3)
+    got = _field_text(gui, sleeper)
+    if got is None:
+        _log_step(steps, "%s type kar diya (focus check mumkin nahi "
+                         "tha)." % what)
+        return True
+    if got.strip() == expected.strip():
+        _log_step(steps, "%s type ho gaya, parh kar confirm bhi kar "
+                         "liya." % what)
+        return True
+    _visual_log("%s typewrite se nahi gaya (khane mein: %r) — paste "
+                "try kar raha hon." % (what, (got or "")[:60]))
+    # Khana saaf karke paste karo (purana draft tha to wo bhi wapis)
+    gui.hotkey("ctrl", "a")
+    sleeper(0.15)
+    gui.press("backspace")
+    sleeper(0.2)
+    if _paste_visible(gui, expected, sleeper):
+        got = _field_text(gui, sleeper)
+        if got is not None and got.strip() == expected.strip():
+            _log_step(steps, "%s paste karke likh diya, confirm bhi "
+                             "ho gaya." % what)
+            return True
+    raise VisualActionError(
+        "Malik, %s likha nahi ja saka — khana focus mein nahi aya. "
+        "App ko saamne bari window mein khol kar dobara bolo, main "
+        "phir koshish karunga." % what, steps)
+
+
+def _click_visible(gui, x, y):
+    """Mouse insaan ki tarah ahista wahan le ja kar click karo —
+    Malik ko cursor chalta hua dikhe, achanak teleport na ho."""
+    try:
+        gui.moveTo(int(x), int(y), duration=0.45)
+    except Exception:
+        pass
+    gui.click(int(x), int(y))
+
+
+def _screenshot_on_failure(gui, steps):
+    try:
+        path = os.path.join(os.path.dirname(_visual_log_path()) or ".",
+                            "visual-fail.png")
+        gui.screenshot(path)
+        _visual_log("Fail wali screen ki tasveer: " + path)
+        return path
+    except Exception:
+        return ""
+
+
+def _ocr_screen_text(gui):
+    """Screen par likha parhne ki koshish (optional) — sirf log ke liye,
+    is par kaam kabhi rukta nahi."""
+    try:
+        import pytesseract  # optional
+        shot = gui.screenshot()
+        return (pytesseract.image_to_string(shot) or "")[:500]
+    except Exception:
+        return ""
+
+
+# ------------------------------------------------- window saamne lana
+def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12):
+    """App ki window dhoondo, saamne lao, bari (maximize) karo.
+
+    Asal bug yehi tha: app khul jati thi lekin ARONIC ki apni window
+    samne rehti thi, is liye click/type ARONIC par hi lagta tha aur
+    WhatsApp mein kuch nahi hota tha. Ab pehle window samne, phir kaam.
+    """
+    parts = [p.lower() for p in title_parts if p]
+    # Koshishon ki had — sleeper nakli ho (test) tab bhi na atkay
+    for _attempt in range(max(1, int(wait_s / 0.7))):
+        window = _find_window(parts, gui)
+        if window is not None:
+            try:
+                if getattr(window, "isMinimized", False):
+                    window.restore()
+                window.activate()
+                sleeper(0.5)
+                try:
+                    window.maximize()
+                except Exception:
+                    pass
+                sleeper(0.5)
+                if getattr(window, "isActive", True):
+                    _log_step(steps, "Window saamne la kar bari kar di.")
+                    return True
+            except Exception as exc:
+                _visual_log("Window activate fail: %s" % exc)
+        sleeper(0.7)
+    # Aakhri koshish: Alt+Tab se pichli app samne lao
+    try:
+        gui.hotkey("alt", "tab")
+        sleeper(0.8)
+        gui.hotkey("win", "up")
+        sleeper(0.5)
+    except Exception:
+        pass
+    _log_step(steps, "Window ka naam nahi mila — Alt+Tab se samne "
+                     "lane ki koshish ki hai.")
+    return False
+
+
+def _find_window(parts, gui):
+    """Title se window dhoondo (pygetwindow), ARONIC khud kabhi nahi."""
+    try:
+        windows = []
+        if hasattr(gui, "getAllWindows"):
+            windows = gui.getAllWindows() or []
+        elif hasattr(gui, "getWindowsWithTitle"):
+            for part in parts:
+                windows += gui.getWindowsWithTitle(part) or []
+        for window in windows:
+            title = str(getattr(window, "title", "") or "")
+            low = title.lower()
+            if not title.strip() or "aronic" in low:
+                continue
+            if any(part in low for part in parts):
+                return window
+    except Exception as exc:
+        _visual_log("Window list fail: %s" % exc)
+    if platform.system() == "Windows":
+        return _find_window_ctypes(parts)
+    return None
+
+
+class _CtypesWindow:
+    """ctypes se mili window — pygetwindow jaisa chhota sa wrapper."""
+
+    def __init__(self, hwnd):
+        self.hwnd = hwnd
+        self.title = ""
+        self.isMinimized = False
+
+    @property
+    def isActive(self):
+        import ctypes
+        return ctypes.windll.user32.GetForegroundWindow() == self.hwnd
+
+    def restore(self):
+        import ctypes
+        ctypes.windll.user32.ShowWindow(self.hwnd, 9)  # SW_RESTORE
+
+    def activate(self):
+        import ctypes
+        user32 = ctypes.windll.user32
+        # Windows kabhi SetForegroundWindow rokta hai — Alt dabaa kar
+        # chhorne se ijazat mil jati hai (mashhoor tareeqa)
+        user32.keybd_event(0x12, 0, 0, 0)       # Alt down
+        user32.SetForegroundWindow(self.hwnd)
+        user32.BringWindowToTop(self.hwnd)
+        user32.keybd_event(0x12, 0, 2, 0)       # Alt up
+
+    def maximize(self):
+        import ctypes
+        ctypes.windll.user32.ShowWindow(self.hwnd, 3)  # SW_MAXIMIZE
+
+
+def _find_window_ctypes(parts):
+    try:
+        import ctypes
+        from ctypes import wintypes
+        found = []
+        user32 = ctypes.windll.user32
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _enum(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value or ""
+            low = title.lower()
+            if "aronic" not in low and any(p in low for p in parts):
+                win = _CtypesWindow(hwnd)
+                win.title = title
+                win.isMinimized = bool(user32.IsIconic(hwnd))
+                found.append(win)
+                return False
+            return True
+
+        user32.EnumWindows(_enum, 0)
+        return found[0] if found else None
+    except Exception as exc:
+        _visual_log("ctypes window dhoondna fail: %s" % exc)
+        return None
+
+
+def _require_gui(gui):
+    """Visual kaam se pehle mouse/keyboard wala hissa check karo —
+    app khol kar phir khamosh fail honay se behtar pehle bata do."""
+    if gui is not None:
+        return gui
+    try:
+        return _pyautogui()
+    except Exception:
+        raise VisualActionError(
+            "Malik, screen par kaam karne wala hissa (pyautogui) is "
+            "app mein nahi mila, is liye main sirf app khol sakta "
+            "hon, search/type nahi. BUILD-APP.bat dobara chala kar "
+            "nayi app banao, phir ye kaam hoga.")
 
 
 def _auto_send_whatsapp(wait=6):
@@ -868,10 +1203,12 @@ def _type_visible(gui, text, interval=0.045):
     if all(ord(ch) < 128 for ch in text):
         gui.typewrite(text, interval=interval)
     else:
-        # Urdu script waghera: harf harf typewrite nahi hota, is liye
-        # chhote hisso mein paste jaisa likho (phir bhi saamne ayega)
-        for ch in text:
-            gui.typewrite(ch, interval=interval)
+        # Urdu script typewrite se nahi likhti — clipboard paste karo,
+        # wo bhi na ho to harf harf koshish (verify baad mein hoga)
+        import time
+        if not _paste_visible(gui, text, time.sleep):
+            for ch in text:
+                gui.typewrite(ch, interval=interval)
 
 
 def _visual_open_whatsapp(launcher=None, apps=None, opener=None,
@@ -892,24 +1229,151 @@ def _visual_open_whatsapp(launcher=None, apps=None, opener=None,
             "Pehle wo install karke login kar lo, phir bolo.")
 
 
-def _visual_whatsapp_chat(contact, gui, sleeper):
-    """Desktop app mein naam search karke chat saamne kholo."""
+def _focus_search_and_type(gui, text, sleeper, steps, positions,
+                           shortcuts=(), what="naam"):
+    """Search khana kai tareeqon se focus karke naam type + verify.
+
+    Har koshish: jagah click / shortcut, purana saaf, type, parh kar
+    confirm. Jo tareeqa kaam kar jaye wahi ruk jata hai. Koi bhi na
+    chale to saaf error — galat jagah type karke chup nahi rehta.
+    """
+    attempts = [("click %s" % (pos,), pos) for pos in positions]
+    attempts += [("shortcut %s" % "+".join(keys), keys)
+                 for keys in shortcuts]
+    for label, target in attempts:
+        try:
+            gui.press("escape")
+            sleeper(0.3)
+            if isinstance(target, tuple) and len(target) == 2 and \
+                    all(isinstance(v, (int, float)) for v in target):
+                _click_visible(gui, target[0], target[1])
+            else:
+                gui.hotkey(*target)
+            sleeper(0.6)
+            gui.hotkey("ctrl", "a")
+            sleeper(0.15)
+            gui.press("backspace")
+            sleeper(0.2)
+            _type_and_verify(gui, text, sleeper, steps,
+                             what="%s search" % what)
+            _visual_log("Search focus ho gaya (%s)." % label)
+            return True
+        except VisualActionError:
+            _visual_log("Search koshish fail (%s), agli try." % label)
+            # Galat khane mein gaya ho to saaf kar do, nishan na rahe
+            try:
+                gui.hotkey("ctrl", "a")
+                gui.press("backspace")
+            except Exception:
+                pass
+            continue
+    _screenshot_on_failure(gui, steps)
+    raise VisualActionError(
+        "Malik, search wala khana focus nahi ho saka, is liye %s "
+        "type nahi kiya — galat jagah likhne se behtar ruk gaya. "
+        "App saamne bari window mein kholo, phir dobara bolo. "
+        "Tafseel visual.log mein hai." % what, steps)
+
+
+def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
+    """Desktop app samne lao, naam search karke chat saamne kholo."""
+    steps = steps if steps is not None else []
     width, height = gui.size()
-    try:
-        gui.hotkey("win", "up")  # window bari karo, jagah saaf dikhe
-    except Exception:
-        pass
-    sleeper(0.6)
+    _bring_window_front(["whatsapp"], gui, sleeper, steps)
+    width, height = gui.size()
     if contact:
-        search_x = max(180, min(280, int(width * 0.17)))
-        gui.click(search_x, 108)          # upar search wala khana
-        sleeper(0.5)
-        gui.hotkey("ctrl", "a")
-        _type_visible(gui, contact)       # naam saamne type hoga
-        sleeper(1.4)                      # natayej anay do
-        gui.click(search_x, 195)          # pehli chat kholo
-        sleeper(1.0)
+        # Left wala hissa ~360px: search khana upar hota hai, layout
+        # ke hisaab se kai jagah try karo, phir keyboard shortcuts
+        positions = [(190, 78), (190, 108), (250, 92),
+                     (int(width * 0.13), 78), (150, 130)]
+        _focus_search_and_type(
+            gui, contact, sleeper, steps, positions,
+            shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam")
+        sleeper(1.6)  # natayej anay do
+        ocr = _ocr_screen_text(gui)
+        if ocr:
+            _visual_log("Screen par parha: " + ocr.replace("\n", " ")[:200])
+        # Pehli chat: keyboard se (Down+Enter) zyada pakka hai,
+        # saath mein pehle natayej par click bhi (jo lag jaye)
+        gui.press("down")
+        sleeper(0.4)
+        gui.press("enter")
+        sleeper(1.2)
+        _bring_window_front(["whatsapp"], gui, sleeper, steps, wait_s=3)
+        _log_step(steps, "%s ki chat khol di hai." % contact)
     return width, height
+
+
+def _visual_whatsapp_message_box(message, gui, sleeper, steps):
+    """Message wala khana focus karke message type + verify karo."""
+    width, height = gui.size()
+    positions = [(int(width * 0.58), height - 52),
+                 (int(width * 0.50), height - 60),
+                 (int(width * 0.65), height - 45),
+                 (int(width * 0.45), height - 70)]
+    last_error = None
+    for x, y in positions:
+        try:
+            _click_visible(gui, x, y)
+            sleeper(0.5)
+            existing = _field_text(gui, sleeper) or ""
+            if existing.strip() == message.strip():
+                _log_step(steps, "Message pehle se type hai.")
+                return
+            prefix = (existing + " ") if existing.strip() and \
+                not existing.endswith((" ", "\n")) else existing
+            _type_and_verify(gui, message, sleeper, steps,
+                             what="message", existing=prefix)
+            return
+        except VisualActionError as exc:
+            last_error = exc
+            _visual_log("Message khana koshish fail (%s,%s)." % (x, y))
+    _screenshot_on_failure(gui, steps)
+    raise VisualActionError(
+        "Malik, chat khul gayi lekin message wala khana focus nahi "
+        "ho saka, is liye message type nahi kiya. Chat par click "
+        "karke dobara bolo.", steps) from last_error
+
+
+def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
+    """Chat ke upar call wala button dhoond kar click karo.
+
+    Pehle tasveer (docs/whatsapp-call.png / -video.png) se, na mile
+    to upar-dayein hisse ki kai jagah. Voice aur video dono.
+    """
+    width, _height = gui.size()
+    kind = "video" if video else "voice"
+    for name in ("whatsapp-%s.png" % kind, "whatsapp-call.png"):
+        img = os.path.join(HERE, "docs", name)
+        if os.path.isfile(img) and hasattr(gui, "locateCenterOnScreen"):
+            try:
+                pos = gui.locateCenterOnScreen(img, confidence=0.8)
+            except Exception:
+                pos = None
+            if pos:
+                _click_visible(gui, pos[0], pos[1])
+                _log_step(steps, "%s call wala button tasveer se mil "
+                                 "gaya, click kar diya." % kind.title())
+                return "image"
+    # Upar-dayein: video icon voice se pehle (left) hota hai
+    offsets = [150, 190, 230, 110] if video else [190, 150, 230, 110]
+    for offset in offsets:
+        _click_visible(gui, width - offset, 62)
+        sleeper(0.8)
+        _visual_log("%s call click try: x=%s y=62" % (kind, width - offset))
+        # Call lag jaye to window title / screen badal jata hai —
+        # OCR mile to confirm, warna pehli pakki jagah par ruk jao
+        ocr = _ocr_screen_text(gui)
+        if ocr and re.search(r"calling|ringing|video call|voice call",
+                             ocr, re.I):
+            _log_step(steps, "%s call lag gayi hai." % kind.title())
+            return "coordinate"
+        if not ocr:
+            break  # confirm ka tareeqa nahi — baar baar click na karo
+    _log_step(steps, "%s call wala button click kar diya hai — "
+                     "screen par dekh lo call lagi ya nahi."
+              % kind.title())
+    return "coordinate"
 
 
 def _visual_generic_app(app_name, search="", text="", gui=None,
@@ -927,23 +1391,32 @@ def _visual_generic_app(app_name, search="", text="", gui=None,
     else:
         app = launch_installed_app(app_name, apps=apps, opener=opener,
                                    runner=runner)
-    steps = ["%s khol diya hai." % app["name"]]
+    steps = []
+    _log_step(steps, "%s khol diya hai." % app["name"])
     if search or text:
-        gui = gui or _pyautogui()
-        sleeper(2.5)  # app khulne do, Malik dekh raha hai
+        gui = _require_gui(gui)
+        _bring_window_front([app["name"], app_name], gui, sleeper, steps)
         width, height = gui.size()
         if search:
-            gui.hotkey("ctrl", "f")
-            sleeper(0.5)
-            _type_visible(gui, search)
-            sleeper(0.4)
+            positions = [(int(width * 0.5), 70), (220, 80),
+                         (int(width * 0.85), 70)]
+            _focus_search_and_type(
+                gui, search, sleeper, steps, positions,
+                shortcuts=[("ctrl", "f"), ("ctrl", "k"), ("ctrl", "e")],
+                what="search")
+            sleeper(0.6)
             gui.press("enter")
-            steps.append("“%s” search kar diya hai." % search)
+            sleeper(1.0)
+            _log_step(steps, "“%s” search kar diya hai." % search)
         if text:
-            gui.click(width // 2, height // 2)
-            sleeper(0.4)
-            _type_visible(gui, text)
-            steps.append("Likh diya hai, saamne dekh lo.")
+            _click_visible(gui, width // 2, height // 2)
+            sleeper(0.5)
+            existing = _field_text(gui, sleeper) or ""
+            prefix = (existing + " ") if existing.strip() and \
+                not existing.endswith((" ", "\n")) else existing
+            _type_and_verify(gui, text, sleeper, steps,
+                             what="likhai", existing=prefix)
+            _log_step(steps, "Likh diya hai, saamne dekh lo.")
     return app, steps
 
 
@@ -1013,12 +1486,42 @@ def _launch_browser_profile(profile_id, profiles=None, runner=None):
     return match
 
 
-def _visual_browser(gui, sleeper, runner=None, opener=None,
-                    profile=None, profiles=None):
-    """Browser saamne kholo taake search type hoti dikhe.
+# Site search: sirf yehi sites, har ek ka search khana kahan hota hai
+VISUAL_SITES = {
+    "youtube": {"domain": "youtube.com", "label": "Video wali site",
+                "search_keys": [("/",)], "search_pos": [(0.42, 78)],
+                "result_pos": [(0.32, 0.42), (0.32, 0.58), (0.55, 0.42)]},
+    "facebook": {"domain": "facebook.com", "label": "Facebook",
+                 "search_keys": [("ctrl", "k")],
+                 "search_pos": [(220, 62), (0.16, 62)],
+                 "result_pos": [(0.42, 0.30), (0.42, 0.45)]},
+    "instagram": {"domain": "instagram.com", "label": "Instagram",
+                  "search_keys": [],
+                  "search_pos": [(110, 190), (110, 240)],
+                  "result_pos": [(0.42, 0.30), (0.42, 0.45)]},
+    "google": {"domain": "google.com", "label": "Search",
+               "search_keys": [],
+               "search_pos": [(0.5, 0.42), (0.5, 0.35)],
+               "result_pos": [(0.35, 0.35), (0.35, 0.50)]},
+    "gmail": {"domain": "mail.google.com", "label": "Mail",
+              "search_keys": [("/",)],
+              "search_pos": [(0.45, 72)],
+              "result_pos": [(0.45, 0.30)]},
+    "x": {"domain": "x.com", "label": "X",
+          "search_keys": [("/",)],
+          "search_pos": [(0.78, 72)],
+          "result_pos": [(0.50, 0.30)]},
+    "github": {"domain": "github.com", "label": "Code wali site",
+               "search_keys": [("/",)],
+               "search_pos": [(220, 62)],
+               "result_pos": [(0.40, 0.35)]},
+}
 
-    Profile chuna ho to wohi account khulta hai, warna aam browser.
-    """
+
+def _visual_browser(gui, sleeper, runner=None, opener=None,
+                    profile=None, profiles=None, steps=None):
+    """Browser saamne kholo, window samne lao, bari karo."""
+    steps = steps if steps is not None else []
     if profile:
         _launch_browser_profile(profile, profiles=profiles,
                                 runner=runner)
@@ -1028,68 +1531,93 @@ def _visual_browser(gui, sleeper, runner=None, opener=None,
         except Exception:
             (runner or (lambda cmd: subprocess.Popen(cmd)))(
                 _app_command("chrome"))
-    sleeper(2.5)
-    try:
-        gui.hotkey("win", "up")
-    except Exception:
-        pass
+    _bring_window_front(["chrome", "google chrome"], gui, sleeper, steps)
+    return steps
+
+
+def _visual_goto(gui, sleeper, steps, domain):
+    """Address bar mein site type karke kholo — verify ke saath."""
+    _bring_window_front(["chrome", "google chrome"], gui, sleeper, steps,
+                        wait_s=4)
+    gui.hotkey("ctrl", "l")
     sleeper(0.5)
+    gui.hotkey("ctrl", "a")
+    sleeper(0.15)
+    _type_and_verify(gui, domain, sleeper, steps, what="site ka naam")
+    gui.press("enter")
+    sleeper(3.0)
+    _log_step(steps, "%s khol di hai." % domain)
+
+
+def _visual_site_search(site, query, gui, sleeper, runner=None,
+                        opener=None, profile=None, profiles=None,
+                        choice_index=0, click_result=True):
+    """Koi bhi site: kholo, search saamne type karo, natija click karo.
+
+    YouTube, Facebook, Instagram, Google, Mail, X, GitHub — sab par
+    yehi pakka tareeqa: window samne, search focus kai tareeqon se,
+    type parh kar verify, phir natayej par click.
+    """
+    info = VISUAL_SITES.get(site)
+    if info is None:
+        raise ValueError("ye site allowed nahi hai: %s" % site)
+    steps = []
+    _visual_browser(gui, sleeper, runner, opener, profile, profiles,
+                    steps)
+    _visual_goto(gui, sleeper, steps, info["domain"])
+    if not query:
+        return steps
+    width, height = gui.size()
+    positions = []
+    for x, y in info["search_pos"]:
+        positions.append((int(width * x) if x < 2 else int(x),
+                          int(height * y) if y < 2 else int(y)))
+    _focus_search_and_type(gui, query, sleeper, steps, positions,
+                           shortcuts=info["search_keys"], what="search")
+    sleeper(0.6)
+    gui.press("enter")
+    sleeper(2.5)
+    _log_step(steps, "“%s” search kar diya hai." % query)
+    if click_result:
+        results = info["result_pos"]
+        x, y = results[min(choice_index, len(results) - 1)]
+        _click_visible(gui, width * x, height * y)
+        sleeper(1.5)
+        _log_step(steps, "Pehla natija khol diya hai, saamne dekho.")
+    return steps
 
 
 def _visual_youtube(query, gui, sleeper, runner=None, opener=None,
                     profile=None, profiles=None, choice_index=0):
-    """Video wali site saamne kholo, search type karo, pehli video chalao."""
-    _visual_browser(gui, sleeper, runner, opener, profile, profiles)
-    gui.hotkey("ctrl", "l")
-    sleeper(0.4)
-    _type_visible(gui, "youtube.com", interval=0.03)
-    gui.press("enter")
-    sleeper(3.0)
-    if not query:
-        return ["Video wali site khol di hai."]
-    gui.press("/")  # search khana focus
-    sleeper(0.5)
-    _type_visible(gui, query)
-    sleeper(0.5)
-    gui.press("enter")
-    sleeper(2.5)
-    width, height = gui.size()
-    # Chuni hui video par click (pehli, doosri, ...)
-    gui.click(int(width * 0.32),
-              int(height * min(0.42 + choice_index * 0.16, 0.9)))
-    sleeper(1.0)
-    return ["“%s” search karke pehli video chala di hai." % query]
+    return _visual_site_search("youtube", query, gui, sleeper, runner,
+                               opener, profile, profiles, choice_index)
 
 
 def _visual_search(query, gui, sleeper, runner=None, opener=None,
                    profile=None, profiles=None):
-    """Search site saamne kholo aur lafz type karke dikhao."""
-    _visual_browser(gui, sleeper, runner, opener, profile, profiles)
-    gui.hotkey("ctrl", "l")
-    sleeper(0.4)
-    _type_visible(gui, "google.com", interval=0.03)
-    gui.press("enter")
-    sleeper(2.5)
-    _type_visible(gui, query)
-    sleeper(0.5)
-    gui.press("enter")
-    sleeper(1.5)
-    return ["“%s” search kar diya hai, saamne dekh lo." % query]
+    return _visual_site_search("google", query, gui, sleeper, runner,
+                               opener, profile, profiles,
+                               click_result=False)
 
 
 def _visual_settings(topic, gui, sleeper, opener=None):
     """Windows Settings saamne kholo, topic search type karo."""
+    steps = []
     (opener or webbrowser.open)("ms-settings:")
-    sleeper(2.5)
+    _bring_window_front(["settings"], gui, sleeper, steps)
     if topic:
-        gui.hotkey("ctrl", "f")
-        sleeper(0.5)
-        _type_visible(gui, topic)
+        width, _h = gui.size()
+        _focus_search_and_type(
+            gui, topic, sleeper, steps,
+            [(220, 90), (int(width * 0.2), 90)],
+            shortcuts=[("ctrl", "f")], what="settings search")
         sleeper(0.8)
         gui.press("enter")
         sleeper(1.0)
-        return ["Settings khol kar “%s” search kar diya hai." % topic]
-    return ["Settings khol di hai."]
+        _log_step(steps, "Settings mein “%s” search kar diya hai." % topic)
+    else:
+        _log_step(steps, "Settings khol di hai.")
+    return steps
 
 
 def perform_action(action, params=None, opener=None, runner=None,
@@ -1157,9 +1685,13 @@ def perform_action(action, params=None, opener=None, runner=None,
                 "message": "“%s” ki video chala di hai." % query}
 
     if action == "whatsapp_open":
+        steps = []
         _visual_open_whatsapp(launcher, apps, opener, runner)
-        return {"ok": True, "visual": True,
-                "steps": ["Desktop app khol di hai."],
+        _log_step(steps, "Desktop app khol di hai.")
+        vgui = visual_gui()
+        if vgui is not None:
+            _bring_window_front(["whatsapp"], vgui, sleeper, steps)
+        return {"ok": True, "visual": True, "steps": steps,
                 "message": "Desktop app khol di hai, saamne dekh lo."}
 
     if action == "whatsapp_message":
@@ -1168,23 +1700,25 @@ def perform_action(action, params=None, opener=None, runner=None,
         phone = _phone_digits(params.get("phone"))
         if not message:
             raise ValueError("message khaali hai")
+        if not (contact or phone):
+            raise ValueError("kis ko message karna hai, naam batao")
         auto = bool(params.get("auto"))
         who = contact or phone
+        # Pehle mouse/keyboard wala hissa check — app khol kar khamosh
+        # rukna hi asal shikayat thi
+        vgui = _require_gui(gui)
+        steps = []
         _visual_open_whatsapp(launcher, apps, opener, runner)
-        sleeper(4.0)  # desktop app khulne do
-        vgui = gui or _pyautogui()
-        width, height = _visual_whatsapp_chat(who, vgui, sleeper)
-        vgui.click(int(width * 0.58), height - 52)  # message wala khana
-        sleeper(0.5)
-        _type_visible(vgui, message)  # saamne type hoga
-        steps = ["Desktop app khol di hai.",
-                 "%s search karke chat khol di hai." % who,
-                 "Message type kar diya hai."]
+        _log_step(steps, "Desktop app khol di hai.")
+        _visual_whatsapp_chat(who, vgui, sleeper, steps)
+        _visual_whatsapp_message_box(message, vgui, sleeper, steps)
+        _log_step(steps, "Message type kar diya hai.")
         if auto:
             sleeper(0.5)
             vgui.press("enter")
+            _log_step(steps, "Message bhej diya hai.")
             return {"ok": True, "visual": True, "auto_sent": True,
-                    "steps": steps + ["Message bhej diya hai."],
+                    "steps": steps,
                     "message": "Auto mode: %s ko message bhej diya hai."
                                % who}
         return {"ok": True, "visual": True, "needs_confirm": True,
@@ -1197,51 +1731,72 @@ def perform_action(action, params=None, opener=None, runner=None,
         phone = _phone_digits(params.get("phone"))
         script = _clean(params.get("script"), 600)
         auto = bool(params.get("auto"))
+        video = bool(params.get("video"))
         who = contact or phone or "us banday"
+        vgui = _require_gui(gui)
+        steps = []
         _visual_open_whatsapp(launcher, apps, opener, runner)
-        sleeper(4.0)
-        vgui = gui or _pyautogui()
-        width, _height = _visual_whatsapp_chat(who, vgui, sleeper)
-        steps = ["Desktop app khol di hai.",
-                 "%s search karke chat khol di hai." % who]
+        _log_step(steps, "Desktop app khol di hai.")
+        _visual_whatsapp_chat(who, vgui, sleeper, steps)
+        kind = "Video" if video else "Voice"
         if auto:
-            vgui.click(width - 190, 92)  # call wala button
-            steps.append("Call laga di hai.")
+            _visual_whatsapp_call_button(vgui, sleeper, steps,
+                                         video=video)
             spoken = False
-            if script:
+            if script and not video:
                 sleeper(4.0)
                 (speaker or _speak_on_call)(script)
                 spoken = True
-                steps.append("Tumhari baat bol di hai.")
+                _log_step(steps, "Tumhari baat bol di hai.")
             return {"ok": True, "visual": True, "auto_call": True,
                     "spoken": spoken, "steps": steps,
-                    "message": "Auto mode: %s ko call lagane ki koshish "
-                               "kar di hai%s. Doosri taraf awaz saaf "
-                               "janay ke liye virtual cable wala tareeqa "
-                               "README mein hai."
-                               % (who, " aur tumhari baat bol di hai"
+                    "message": "Auto mode: %s ko %s call lagane ki "
+                               "koshish kar di hai%s. Doosri taraf "
+                               "awaz saaf janay ke liye virtual cable "
+                               "wala tareeqa README mein hai."
+                               % (who, kind.lower(),
+                                  " aur tumhari baat bol di hai"
                                   if spoken else "")}
         return {"ok": True, "visual": True, "steps": steps,
-                "message": "Chat khol di hai Malik. Upar call wala "
-                           "button dabao — Auto mode on karo to main "
-                           "khud click karunga."}
+                "message": "%s ki chat khol di hai Malik. Upar %s "
+                           "call wala button dabao — Auto mode on karo "
+                           "to main khud click karunga."
+                           % (who, kind.lower())}
+
+    if action == "site_search":
+        site = _clean(params.get("site"), 30).lower()
+        query = _clean(params.get("query"), 200)
+        if site not in VISUAL_SITES:
+            raise ValueError("ye site allowed nahi hai: %s" % site)
+        vgui = visual_gui()
+        if vgui is not None:
+            steps = _visual_site_search(
+                site, query, vgui, sleeper, runner, opener,
+                params.get("profile"), profiles,
+                int(params.get("choice_index") or 0),
+                click_result=bool(params.get("click_result", True)))
+            return {"ok": True, "visual": True, "steps": steps,
+                    "message": steps[-1]}
+        url = "https://" + VISUAL_SITES[site]["domain"]
+        opener(url)
+        return {"ok": True, "url": url,
+                "message": "%s khol di hai Malik — screen par kaam "
+                           "karne wala hissa nahi mila, is liye "
+                           "search khud type kar lo."
+                           % VISUAL_SITES[site]["label"]}
 
     if action in ("open_mail", "browser_home"):
         vgui = visual_gui()
         if vgui is not None:
+            steps = []
             _visual_browser(vgui, sleeper, runner, opener,
-                            params.get("profile"), profiles)
-            vgui.hotkey("ctrl", "l")
-            sleeper(0.4)
-            _type_visible(vgui, "mail.google.com"
-                          if action == "open_mail" else "google.com",
-                          interval=0.03)
-            vgui.press("enter")
-            sleeper(2.5)
+                            params.get("profile"), profiles, steps)
+            _visual_goto(vgui, sleeper, steps,
+                         "mail.google.com" if action == "open_mail"
+                         else "google.com")
             label = "Mail" if action == "open_mail" else "Search"
-            return {"ok": True, "visual": True,
-                    "steps": ["Browser khol diya hai.",
-                              label + " saamne khol diya hai."],
+            _log_step(steps, label + " saamne khol diya hai.")
+            return {"ok": True, "visual": True, "steps": steps,
                     "message": label + " khol diya hai, saamne dekho."}
         opener("https://mail.google.com" if action == "open_mail"
                else "https://www.google.com")
@@ -1270,7 +1825,7 @@ def perform_action(action, params=None, opener=None, runner=None,
         search = _clean(params.get("search"), 200)
         text = _clean(params.get("text"), 1000)
         if _norm_app_name(app_name) in ("settings", "setting"):
-            vgui = gui or _pyautogui()
+            vgui = _require_gui(gui)
             steps = _visual_settings(search, vgui, sleeper, opener)
             return {"ok": True, "visual": True, "steps": steps,
                     "message": steps[-1]}
@@ -1301,6 +1856,61 @@ def perform_action(action, params=None, opener=None, runner=None,
         return {"ok": True, "message": label}
 
     raise ValueError("action allowed nahi hai: %s" % action)  # unreachable
+
+
+
+# -------------------------------------- settings hamesha save (backup)
+# Keys/memory/settings sirf browser localStorage mein hon to port ya
+# profile badalne se ghayab lag sakti hain. Is liye ek backup file
+# %APPDATA%\ARONIC AI\settings.json mein bhi rehti hai: app khulte
+# hi wahan se load, badlao par wahan save. CLEAN-OLD isay nahi chherta.
+SETTINGS_BACKUP_KEYS_PREFIX = "aronic-"
+SETTINGS_BACKUP_SKIP = {"aronic-gemini-reply-cache",
+                        "aronic-gemini-cooldowns", "aronic-pin"}
+
+
+def settings_backup_path():
+    override = os.environ.get("ARONIC_SETTINGS_BACKUP")
+    if override:
+        return override
+    appdata = os.environ.get("APPDATA")
+    base = os.path.join(appdata, "ARONIC AI") if appdata else \
+        os.path.join(os.path.expanduser("~"), ".aronic-ai")
+    return os.path.join(base, "settings.json")
+
+
+def load_settings_backup(path=None):
+    try:
+        with open(path or settings_backup_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        items = data.get("items") if isinstance(data, dict) else None
+        if isinstance(items, dict):
+            return {k: str(v) for k, v in items.items()
+                    if k.startswith(SETTINGS_BACKUP_KEYS_PREFIX)
+                    and k not in SETTINGS_BACKUP_SKIP}
+    except Exception:
+        pass
+    return {}
+
+
+def save_settings_backup(items, path=None):
+    """Sirf aronic- wali settings, atomic likhai, purani file mehfooz."""
+    clean = {str(k): str(v)[:200000] for k, v in (items or {}).items()
+             if str(k).startswith(SETTINGS_BACKUP_KEYS_PREFIX)
+             and str(k) not in SETTINGS_BACKUP_SKIP}
+    target = path or settings_backup_path()
+    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".",
+                               suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "items": clean}, f,
+                      ensure_ascii=False)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return clean
 
 
 
@@ -1558,6 +2168,12 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True,
                                   "profiles": scan_chrome_profiles()})
             return
+        if path == "/api/settings-backup":
+            if not self._require_pin():
+                return
+            self._send_json(200, {"ok": True,
+                                  "items": load_settings_backup()})
+            return
         if path == "/api/qr.svg":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 self._send_json(403, {"error": "QR sirf PC par dikhta hai"})
@@ -1629,6 +2245,22 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._handle_wake_check()
         elif path == "/api/action":
             self._handle_action()
+        elif path == "/api/settings-backup":
+            if not self._require_pin():
+                return
+            body = self._read_body(1048576)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            try:
+                data = json.loads(body.decode("utf-8"))
+                saved = save_settings_backup(data.get("items") or {})
+            except Exception as exc:
+                self._send_json(502, {"ok": False,
+                                      "error": "settings save nahi "
+                                               "huin: %s" % exc})
+                return
+            self._send_json(200, {"ok": True, "saved": len(saved)})
         elif path in ("/api/files/open", "/api/power"):
             if not self._require_pin():
                 return
@@ -1767,10 +2399,17 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         except ImportError:
             self._send_json(501, {
                 "ok": False,
-                "error": "pyautogui install nahi hai — Auto mode ke liye "
-                         "chahiye",
+                "error": "Malik, screen par kaam karne wala hissa "
+                         "(pyautogui) install nahi hai, is liye "
+                         "search/type nahi ho sakta. BUILD-APP.bat "
+                         "dobara chalao ya pip install pyautogui karo.",
                 "hint": "pip install pyautogui",
             })
+            return
+        except VisualActionError as exc:
+            _visual_log("Action ruka: " + str(exc))
+            self._send_json(400, {"ok": False, "error": str(exc),
+                                  "steps": exc.steps})
             return
         except ValueError as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})

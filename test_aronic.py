@@ -398,20 +398,96 @@ class WhisperHearingTests(unittest.TestCase):
             self.assertIn(marker, html)
 
 
+class FakeWindow:
+    def __init__(self, title):
+        self.title = title
+        self.isMinimized = True
+        self.isActive = False
+        self.maximized = False
+    def restore(self):
+        self.isMinimized = False
+    def activate(self):
+        self.isActive = True
+    def maximize(self):
+        self.maximized = True
+
+
 class FakeGui:
-    """Nakli mouse/keyboard — visual kaam test karne ke liye."""
-    def __init__(self):
+    """Nakli mouse/keyboard — asal khano jaisa bartao.
+
+    Click se khana badalta hai, type usi khane mein jata hai,
+    Ctrl+A/C/V clipboard se chalta hai — taake focus verify wala
+    flow sach mein test ho, sirf marker na dekhe jayen.
+    """
+    def __init__(self, windows=None):
         self.clicks, self.typed, self.pressed, self.hotkeys = [], [], [], []
+        self.fields = {}
+        self.focus = "main"
+        self.selected = False
+        self.clipboard = ""
+        self.windows = windows if windows is not None else [
+            FakeWindow("ARONIC AI"), FakeWindow("WhatsApp"),
+            FakeWindow("Google Chrome"), FakeWindow("Settings")]
+        self.screenshots = []
     def size(self):
         return (1600, 900)
+    def getAllWindows(self):
+        return list(self.windows)
+    def get_clipboard(self):
+        return self.clipboard
+    def set_clipboard(self, text):
+        self.clipboard = text
+        return True
+    def screenshot(self, path=None):
+        self.screenshots.append(path)
+        return None
+    def moveTo(self, x, y, duration=0):
+        self.moves = getattr(self, "moves", [])
+        self.moves.append((x, y, duration))
     def click(self, x, y):
         self.clicks.append((x, y))
+        if y < 150:
+            self.focus = "search"
+        elif y > 800:
+            self.focus = "message"
+        else:
+            self.focus = "main"
+        self.selected = False
     def typewrite(self, text, interval=0):
         self.typed.append(text)
+        if self.selected:
+            self.fields[self.focus] = text
+            self.selected = False
+        else:
+            self.fields[self.focus] = \
+                self.fields.get(self.focus, "") + text
     def press(self, key):
         self.pressed.append(key)
+        if key == "backspace":
+            if self.selected:
+                self.fields[self.focus] = ""
+                self.selected = False
+            else:
+                self.fields[self.focus] = \
+                    self.fields.get(self.focus, "")[:-1]
+        elif key == "end":
+            self.selected = False
     def hotkey(self, *keys):
         self.hotkeys.append(keys)
+        if keys == ("ctrl", "a"):
+            self.selected = True
+        elif keys == ("ctrl", "c"):
+            if self.selected:
+                self.clipboard = self.fields.get(self.focus, "")
+        elif keys == ("ctrl", "v"):
+            self.typewrite(self.clipboard)
+        elif keys == ("ctrl", "l"):
+            self.focus = "address"
+            self.selected = True
+        elif keys in (("ctrl", "f"), ("ctrl", "k"), ("ctrl", "n"),
+                      ("ctrl", "e")):
+            self.focus = "search"
+            self.selected = False
 
 
 class PcControlTests(unittest.TestCase):
@@ -449,7 +525,10 @@ class PcControlTests(unittest.TestCase):
         self.assertTrue(r["needs_confirm"])
         self.assertIn("Ali", gui.typed)               # naam search
         self.assertIn("main aa raha hoon", gui.typed)  # message type
-        self.assertNotIn("enter", gui.pressed)         # send nahi
+        # Enter sirf chat kholne ke liye, send ke liye nahi
+        self.assertEqual(gui.pressed.count("enter"), 1)
+        self.assertEqual(gui.fields.get("message"),
+                         "main aa raha hoon")
         self.assertIn("khud Send dabao", r["message"])
 
     def test_whatsapp_call_opens_chat_only(self):
@@ -460,7 +539,7 @@ class PcControlTests(unittest.TestCase):
             gui=gui, sleeper=lambda s: None)
         self.assertEqual(launched, ["whatsapp"])
         self.assertIn("Ali", gui.typed)
-        self.assertNotIn((1600 - 190, 92), gui.clicks)  # call nahi lagi
+        self.assertNotIn((1600 - 190, 62), gui.clicks)  # call nahi lagi
         self.assertIn("call wala button dabao", r["message"])
 
     def test_google_and_apps_and_volume(self):
@@ -589,7 +668,7 @@ class AutoModeTests(unittest.TestCase):
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None)
         self.assertTrue(r["needs_confirm"])
-        self.assertNotIn("enter", gui.pressed)
+        self.assertEqual(gui.pressed.count("enter"), 1)  # sirf chat
 
     def test_auto_call_clicks_and_speaks_script(self):
         gui, spoken = FakeGui(), []
@@ -599,7 +678,7 @@ class AutoModeTests(unittest.TestCase):
              "auto": True},
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None, speaker=spoken.append)
-        self.assertIn((1600 - 190, 92), gui.clicks)  # call button
+        self.assertIn((1600 - 190, 62), gui.clicks)  # call button
         self.assertEqual(spoken, ["main late ho jaunga"])
         self.assertTrue(r["spoken"])
         self.assertIn("virtual cable", r["message"])
@@ -659,8 +738,7 @@ class VisualDesktopTests(unittest.TestCase):
             {"name": "Word"}, gui=gui, sleeper=lambda s: None)
         self.assertTrue(r["visual"])
         self.assertEqual(launched, ["word"])
-        self.assertIn(("ctrl", "f"), gui.hotkeys)
-        self.assertIn("report", gui.typed)
+        self.assertEqual(gui.fields.get("search"), "report")
         gui2 = FakeGui()
         aronic.perform_action(
             "open_app", {"app": "notepad", "text": "salaam Malik"},
@@ -748,6 +826,117 @@ class VisualDesktopTests(unittest.TestCase):
         self.assertEqual(opened, ["ms-settings:"])
         self.assertIn("wifi", gui2.typed)
         self.assertTrue(r2["visual"])
+
+    def test_whatsapp_window_brought_front_and_verified(self):
+        # Asal bug: app khulti thi, ARONIC samne rehta tha, click
+        # wahin lagta tha. Ab WhatsApp window samne + maximize,
+        # naam aur message parh kar verify bhi hota hai.
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam bhai"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        wa = [w for w in gui.windows if w.title == "WhatsApp"][0]
+        self.assertTrue(wa.isActive)
+        self.assertTrue(wa.maximized)
+        self.assertEqual(gui.fields.get("search"), "Ali")
+        self.assertEqual(gui.fields.get("message"), "salaam bhai")
+        self.assertTrue(any("confirm" in step for step in r["steps"]))
+        self.assertEqual(gui.pressed.count("enter"), 1)  # sirf chat
+
+    def test_whatsapp_focus_fail_is_loud_not_silent(self):
+        # Khana focus hi na ho to jhooti "ho gaya" nahi — saaf error
+        class DeadGui(FakeGui):
+            def typewrite(self, text, interval=0):
+                self.typed.append(text)  # kahin likha hi nahi jata
+            def hotkey(self, *keys):
+                self.hotkeys.append(keys)
+                if keys == ("ctrl", "c"):
+                    self.clipboard = ""
+        gui = DeadGui()
+        with self.assertRaises(aronic.VisualActionError) as ctx:
+            aronic.perform_action(
+                "whatsapp_message",
+                {"contact": "Ali", "message": "salaam"},
+                launcher=lambda name: {"name": "WA"},
+                gui=gui, sleeper=lambda s: None)
+        self.assertIn("focus nahi", str(ctx.exception))
+        self.assertTrue(ctx.exception.steps)
+
+    def test_whatsapp_video_call_button(self):
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "whatsapp_call",
+            {"contact": "Ali", "video": True, "auto": True},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["auto_call"])
+        self.assertIn((1600 - 150, 62), gui.clicks)  # video icon
+        self.assertEqual(gui.fields.get("search"), "Ali")
+
+    def test_site_search_facebook_visual(self):
+        gui, ran = FakeGui(), []
+        r = aronic.perform_action(
+            "site_search", {"site": "facebook", "query": "Ali Raza"},
+            gui=gui, runner=ran.append, sleeper=lambda s: None,
+            apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
+            opener=lambda u: None)
+        self.assertTrue(r["visual"])
+        self.assertEqual(gui.fields.get("address"), "facebook.com")
+        self.assertEqual(gui.fields.get("search"), "Ali Raza")
+        self.assertIn("enter", gui.pressed)
+        with self.assertRaises(ValueError):
+            aronic.perform_action(
+                "site_search", {"site": "evil", "query": "x"},
+                gui=FakeGui(), sleeper=lambda s: None)
+
+    def test_visual_log_written(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "visual.log")
+            old = os.environ.get("ARONIC_VISUAL_LOG")
+            os.environ["ARONIC_VISUAL_LOG"] = log
+            try:
+                aronic.perform_action(
+                    "whatsapp_message",
+                    {"contact": "Ali", "message": "salaam"},
+                    launcher=lambda name: {"name": "WA"},
+                    gui=FakeGui(), sleeper=lambda s: None)
+            finally:
+                if old is None:
+                    os.environ.pop("ARONIC_VISUAL_LOG", None)
+                else:
+                    os.environ["ARONIC_VISUAL_LOG"] = old
+            with open(log, encoding="utf-8") as f:
+                self.assertIn("chat khol di", f.read())
+
+    def test_settings_backup_roundtrip_and_skip(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            saved = aronic.save_settings_backup({
+                "aronic-gemini-key": "key1,key2",
+                "aronic-memory-v1": "{\"name\":\"Malik\"}",
+                "aronic-pin": "123456",
+                "aronic-gemini-reply-cache": "{}",
+                "other": "x"}, path=path)
+            self.assertIn("aronic-gemini-key", saved)
+            self.assertNotIn("aronic-pin", saved)
+            loaded = aronic.load_settings_backup(path)
+            self.assertEqual(loaded["aronic-gemini-key"], "key1,key2")
+            self.assertIn("Malik", loaded["aronic-memory-v1"])
+            self.assertEqual(aronic.load_settings_backup(
+                os.path.join(tmp, "nahi.json")), {})
+
+    def test_backup_and_overlay_ui_in_page(self):
+        html = read_index()
+        for marker in ("restoreSettingsBackup", "scheduleSettingsBackup",
+                       "/api/settings-backup", "stepOverlay",
+                       "showStepOverlay", "rememberTask",
+                       "rememberContact", "aronic-task-history",
+                       "site_search", "facebook"):
+            self.assertIn(marker, html)
 
     def test_choice_and_profile_ui_in_page(self):
         html = read_index()

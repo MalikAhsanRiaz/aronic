@@ -14,7 +14,17 @@ rem Optional open-source voice detector: lag jaye to acha, na lage to
 rem build nahi rukta - app browser wake word + Whisper VAD se chalegi.
 python -m pip install -q silero-vad openwakeword
 if errorlevel 1 echo Optional voice detector nahi laga, koi baat nahi - build jari hai.
-python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --hidden-import qrcode --hidden-import pyautogui desktop.py
+rem pyautogui ke saathi package bhi lazmi hain, warna exe mein visual
+rem kaam (search/type/click) khamoshi se fail ho jata hai
+python -m pip install -U pygetwindow pymsgbox pytweening pyscreeze pyrect mouseinfo pyperclip
+python -c "import pyautogui, pygetwindow; print('Visual hissa tayyar hai:', pyautogui.size())"
+if errorlevel 1 (
+    echo.
+    echo Visual wala hissa nahi laga - app screen par kaam nahi karegi.
+    pause
+    exit /b 1
+)
+python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --hidden-import qrcode --hidden-import pyautogui --hidden-import pygetwindow desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

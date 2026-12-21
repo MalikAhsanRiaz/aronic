@@ -286,9 +286,16 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 @keyframes coreIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 .footer-tag{padding:6px 12px 30px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#stepOverlay{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);
+  z-index:90;max-width:min(680px,92vw);padding:14px 22px;border-radius:16px;
+  background:rgba(10,10,14,.92);border:1px solid var(--line-red);
+  box-shadow:0 18px 50px rgba(0,0,0,.6);font-size:17px;font-weight:700;
+  text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
+#stepOverlay.show{opacity:1}
 </style>
 </head>
 <body>
+<div id="stepOverlay" aria-live="polite"></div>
 
 <header class="topbar">
   <div class="brand">
@@ -812,8 +819,16 @@ function acknowledgeCommand(heardText){
 }
 /* Har step bol kar aur chat mein batao — user ko pata chale kaam
    kahan tak pohancha. Chhote jumlay, Asad awaz, cache se tez. */
+let _stepOverlayTimer = null;
+function showStepOverlay(text){
+  const el = $("stepOverlay"); if(!el) return;
+  el.textContent = text; el.classList.add("show");
+  clearTimeout(_stepOverlayTimer);
+  _stepOverlayTimer = setTimeout(() => el.classList.remove("show"), 4200);
+}
 function narrateStep(text){
   addMsg("bot", "• " + text);
+  showStepOverlay(text);
   // Gemini Live mein steps chat mein, awaz sirf model ki (Charon)
   if(!geminiLiveActive)
     enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
@@ -836,7 +851,8 @@ function pcActionSteps(cmd){
       "Message saamne type kar raha hon — parh kar Send tum dabao ge."],
     whatsapp_call:["Desktop app khol raha hon, saamne dekho.",
       who + " ka naam search mein type kar raha hon.",
-      "Chat khol raha hon."],
+      "Chat khol raha hon.",
+      (cmd.params.video ? "Video" : "Voice") + " call wala button dhoond raha hon."],
     google_search:["Browser khol raha hon, saamne dekho.",
       "Search mein “" + q + "” type kar raha hon."],
     open_mail:["Browser khol raha hon, saamne dekho.",
@@ -846,6 +862,13 @@ function pcActionSteps(cmd){
     volume:["Awaz theek kar raha hon."]
   }[cmd.action];
   if(steps) return steps;
+  if(cmd.action === "site_search"){
+    const out = ["Browser khol raha hon, saamne dekho.",
+      "Site khol raha hon."];
+    if(q) out.push("Search mein “" + q + "” type kar raha hon.",
+                   "Pehla natija khol raha hon.");
+    return out;
+  }
   if(cmd.action === "open_app"){
     const out = [app + " khol raha hon, saamne dekho."];
     if(cmd.params.search)
@@ -1048,6 +1071,90 @@ function apiHeaders(extra = {}){
   const pin = aronicPin();
   return pin ? {...extra, "X-Aronic-Pin": pin} : extra;
 }
+
+/* ---------- settings hamesha save: keys/memory kabhi na uren ---------- */
+/* localStorage ke saath ek backup file laptop par bhi rehti hai
+   (server ke zariye). App khulte hi wahan se load, badlao par save —
+   refresh, port badalna ya nayi build, keys dobara nahi dalni parti. */
+const BACKUP_SKIP = new Set(["aronic-gemini-reply-cache",
+  "aronic-gemini-cooldowns", "aronic-pin"]);
+function collectSettings(){
+  const items = {};
+  for(let i = 0; i < localStorage.length; i++){
+    const k = localStorage.key(i);
+    if(k && k.startsWith("aronic-") && !BACKUP_SKIP.has(k))
+      items[k] = localStorage.getItem(k);
+  }
+  return items;
+}
+let _backupTimer = null;
+function scheduleSettingsBackup(){
+  clearTimeout(_backupTimer);
+  _backupTimer = setTimeout(async () => {
+    try{
+      await fetch("/api/settings-backup", {method:"POST",
+        headers: apiHeaders({"Content-Type":"application/json"}),
+        body: JSON.stringify({items: collectSettings()})});
+    }catch(e){ /* server na ho to localStorage hi sahara hai */ }
+  }, 800);
+}
+async function restoreSettingsBackup(){
+  try{
+    const res = await fetch("/api/settings-backup",
+                            {headers: apiHeaders()});
+    if(!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    const items = data.items || {};
+    let restored = 0;
+    for(const [k, v] of Object.entries(items)){
+      if(k.startsWith("aronic-") && !BACKUP_SKIP.has(k) &&
+         !localStorage.getItem(k)){
+        localStorage.setItem(k, v); restored++;
+      }
+    }
+    if(restored){
+      const keyField = $("geminiKey");
+      if(keyField) keyField.value =
+        localStorage.getItem("aronic-gemini-key") || "";
+      memory = loadMemory(); renderMemory();
+      addMsg("bot", "Purani settings wapis la di hain Malik — keys, " +
+        "memory aur pasand sab mehfooz hain, dobara dalna nahi parega.");
+    }
+    // Jo local mein hai wo backup mein bhi pakka kar do (migration)
+    scheduleSettingsBackup();
+    return restored > 0;
+  }catch(e){ return false; }
+}
+/* Har badlao par backup — localStorage.setItem ko lapet kar */
+const _origSetItem = localStorage.setItem.bind(localStorage);
+localStorage.setItem = (k, v) => {
+  _origSetItem(k, v);
+  if(String(k).startsWith("aronic-") && !BACKUP_SKIP.has(k))
+    scheduleSettingsBackup();
+};
+/* Kaam ki tareekh + contacts yaad rakho */
+function rememberTask(label, ok){
+  try{
+    const list = JSON.parse(
+      localStorage.getItem("aronic-task-history") || "[]");
+    list.push({label, ok: !!ok, at: new Date().toISOString()});
+    localStorage.setItem("aronic-task-history",
+                         JSON.stringify(list.slice(-50)));
+  }catch(e){}
+}
+function rememberContact(name){
+  if(!name) return;
+  try{
+    const list = JSON.parse(
+      localStorage.getItem("aronic-contacts") || "[]");
+    if(!list.includes(name)){
+      list.push(name);
+      localStorage.setItem("aronic-contacts",
+                           JSON.stringify(list.slice(-100)));
+    }
+  }catch(e){}
+}
+
 async function loadServerStatus(){
   try{
     const res = await fetch("/api/status");
@@ -1118,7 +1225,8 @@ function parsePcCommand(raw){
   if(m && /whatsapp|call/.test(t)){
     const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
     return {action:"whatsapp_call",
-            params:{contact:who, script:cleanQuery(m[2] || "")},
+            params:{contact:who, script:cleanQuery(m[2] || ""),
+                    video:/\bvideo\b/.test(t)},
             label:"Call " + who + " ko"};
   }
   if(/\bwhatsapp\b/.test(t) && /\b(kholo|open|chalao|start)\b/.test(t))
@@ -1136,6 +1244,20 @@ function parsePcCommand(raw){
   m = t.match(/^\s*(.+?)\s+(?:ka|ki|ke)?\s*(?:gana|song|video|naat|tilawat)\s+(?:chalao|chala do|lagao|laga do|sunao|play karo)\s*$/);
   if(m) return {action:"youtube_search",
     params:{query:cleanQuery(m[1]), play:true}, label:"Video: " + cleanQuery(m[1])};
+  // Sites: "facebook par ali search karo", "instagram kholo" waghera
+  const sites = {facebook:"facebook", fb:"facebook",
+    instagram:"instagram", insta:"instagram", github:"github",
+    twitter:"x"};
+  for(const [name, site] of Object.entries(sites)){
+    if(new RegExp("\\b" + name + "\\b").test(t)){
+      let q = t.replace(new RegExp("\\b" + name + "\\b", "g"), " ")
+        .replace(/\b(par|pe|per|mein|ma)\b/g, " ")
+        .replace(/\b(search karo|search|dhoondo|kholo|open|chalao|dikhao|lagao)\b/g, " ");
+      q = cleanQuery(q);
+      return {action:"site_search", params:{site, query:q},
+              label:name + (q ? " search: " + q : " kholna")};
+    }
+  }
   // Google search
   m = t.match(/google\s*(?:par|pe|per)?\s+(.+?)\s*(?:search karo|search|dhoondo|dekho)?\s*$/);
   if(m && /google/.test(t) && /search|dhoondo/.test(t))
@@ -1301,7 +1423,7 @@ async function executePcAction(cmd){
       choice_index: savedSong === null ? null : Number(savedSong)}};
   }
   if(["youtube_home","youtube_search","google_search","open_mail",
-      "browser_home"].includes(cmd.action) ||
+      "browser_home","site_search"].includes(cmd.action) ||
      (cmd.action === "open_app" && cmd.params.app === "chrome")){
     const profile = await chooseChromeProfile();
     if(profile) cmd = {...cmd, params:{...cmd.params, profile}};
@@ -1319,7 +1441,10 @@ async function executePcAction(cmd){
       const pf = $("pinField"); if(pf) pf.hidden = false;
       return;
     }
-    if(!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if(!res.ok || !data.ok){
+      for(const step of (data.steps || [])) narrateStep(step);
+      throw new Error(data.error || ("HTTP " + res.status));
+    }
     if(data.needs_choice && data.choices && data.choices.length > 1){
       const rememberKey = data.choice_kind === "song"
         ? "aronic-song-" + (cmd.params.query || "").toLowerCase()
@@ -1342,10 +1467,13 @@ async function executePcAction(cmd){
     if(cmd.action === "whatsapp_call")
       narrateStep(data.auto_call ? "Call laga di hai."
                                  : "Chat khul gayi hai.");
+    rememberTask(cmd.label, true);
+    if(cmd.params.contact) rememberContact(cmd.params.contact);
     reportTaskDone(cmd.label, data.message);
   }catch(e){
-    addMsg("bot", "Ye kaam nahi ho saka: " + e.message +
-      ". ARONIC aronic.py / app se chal raha ho to PC control chalta hai, sirf web page se nahi.");
+    // Fail bhi bol kar batao — khamosh rukna hi asal shikayat thi
+    rememberTask(cmd.label, false);
+    narrateStep("Ye kaam ruk gaya hai Malik: " + e.message);
   }
 }
 function confirmPcAction(cmd){
@@ -4053,6 +4181,7 @@ $("checkInjection").onclick = () => {
 /* ---------- start ---------- */
 renderMemory();
 setMode(mode, false);
+restoreSettingsBackup();
 loadServerStatus();
 renderAutoMode();
 refreshModels();
