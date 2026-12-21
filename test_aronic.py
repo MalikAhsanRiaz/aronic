@@ -539,7 +539,9 @@ class PcControlTests(unittest.TestCase):
                          "main aa raha hoon")
         self.assertIn("khud Send dabao", r["message"])
 
-    def test_whatsapp_call_opens_chat_only(self):
+    def test_whatsapp_call_clicks_without_auto(self):
+        # "Call karo" wazeh hukm hai — Auto OFF par bhi button
+        # click hoga, sirf chat khol kar rukna shikayat thi
         launched, gui = [], FakeGui()
         r = aronic.perform_action(
             "whatsapp_call", {"contact": "Ali"},
@@ -547,8 +549,9 @@ class PcControlTests(unittest.TestCase):
             gui=gui, sleeper=lambda s: None)
         self.assertEqual(launched, ["whatsapp"])
         self.assertIn("Ali", gui.typed)
-        self.assertNotIn((1600 - 190, 62), gui.clicks)  # call nahi lagi
-        self.assertIn("call wala button dabao", r["message"])
+        self.assertIn((1600 - 100, 60), gui.clicks)  # voice call
+        self.assertTrue(r["call_clicked"])
+        self.assertIn("call laga di hai", r["message"])
 
     def test_google_and_apps_and_volume(self):
         opened, ran = [], []
@@ -578,7 +581,7 @@ class PcControlTests(unittest.TestCase):
         html = read_index()
         for marker in ("parsePcCommand", "executePcAction",
                        "confirmPcAction", "needsConfirm",
-                       "Haan, type karo", "/api/action",
+                       "Haan, bhej do", "/api/action",
                        "Awaz barhana"):
             self.assertIn(marker, html)
 
@@ -1574,13 +1577,13 @@ class DailyCompanionTests(unittest.TestCase):
                                return_value="Windows"):
             r = aronic.perform_power("shutdown", confirm=True,
                                      runner=ran.append)
-            self.assertEqual(ran[-1], ["shutdown", "/s", "/t", "5"])
-            self.assertEqual(r["countdown"], 5)
+            self.assertEqual(ran[-1], ["shutdown", "/s", "/f", "/t", "3"])
+            self.assertEqual(r["countdown"], 3)
             r = aronic.perform_power("restart", confirm=True,
                                      runner=ran.append)
-            self.assertEqual(ran[-1], ["shutdown", "/r", "/t", "5"])
-            self.assertEqual(r["countdown"], 5)
-            # Cancel par dobara confirm nahi — 5 second hi hain
+            self.assertEqual(ran[-1], ["shutdown", "/r", "/f", "/t", "3"])
+            self.assertEqual(r["countdown"], 3)
+            # Cancel par dobara confirm nahi — 3 second hi hain
             r = aronic.perform_power("cancel_shutdown", confirm=False,
                                      runner=ran.append)
             self.assertEqual(ran[-1], ["shutdown", "/a"])
@@ -1972,7 +1975,7 @@ class ApiLimitAckNarrationTests(unittest.TestCase):
                        "Browser khol raha hon, saamne dekho.",
                        "Video chal gayi hai, saamne dekho.",
                        "Desktop app khol raha hon, saamne dekho.",
-                       "Message saamne type kar raha hon",
+                       "Message saamne type karke bhej raha hon",
                        "Message bhej diya hai.",
                        "Mausam aur aaj ke reminder dekh raha hon.",
                        "Khabrain la raha hon."):
@@ -2866,6 +2869,11 @@ const cmds = [
   "whatsapp par ali ko likho salaam kaisay ho",
   "ali ko whatsapp karo ke meeting kal hai",
   "ahmed bhai ko message kar do ke file bhej di hai",
+  "ali ko call karo whatsapp par",
+  "whatsapp call ali ko karo",
+  "ali se whatsapp par baat karo",
+  "whatsapp par ali ko salaam bhejo",
+  "ali ko whatsapp par salaam likh do",
   "youtube par atif aslam ka gana chalao",
   "mujhe youtube par rahat fateh ali khan sunao",
 ];
@@ -2890,9 +2898,15 @@ console.log(JSON.stringify(cmds.map(c => parsePcCommand(c))));
         self.assertEqual(out[0]["params"]["message"],
                          "main aa raha hoon")
         self.assertEqual(out[2]["params"]["message"], "kal ghar ana")
-        self.assertIn("atif aslam", out[6]["params"]["query"])
-        self.assertIn("rahat fateh ali khan", out[7]["params"]["query"])
-        self.assertNotIn("mujhe", out[7]["params"]["query"])
+        for cmd in out[6:9]:
+            self.assertEqual(cmd["action"], "whatsapp_call", cmd)
+            self.assertEqual(cmd["params"]["contact"], "ali")
+        for cmd in out[9:11]:
+            self.assertEqual(cmd["action"], "whatsapp_message", cmd)
+            self.assertEqual(cmd["params"]["message"], "salaam")
+        self.assertIn("atif aslam", out[11]["params"]["query"])
+        self.assertIn("rahat fateh ali khan", out[12]["params"]["query"])
+        self.assertNotIn("mujhe", out[12]["params"]["query"])
 
     def test_youtube_best_match_not_first_result(self):
         data = {"contents": [
@@ -3105,6 +3119,15 @@ const cmds = [
   "haan laptop band karne ka tareeqa batao",
   "laptop band karo",
   "shutdown cancel karo",
+  "laptop shutdown kr do",
+  "band kr do laptop",
+  "laptop off karo",
+  "foran shutdown karo",
+  "pakka laptop band kar do",
+  "completely shutdown kar do",
+  "shutdown karo",
+  "لیپ ٹاپ بند کرو",
+  "laptop band hai",
 ];
 console.log(JSON.stringify(cmds.map(c => {
   calls.length = 0;
@@ -3133,6 +3156,60 @@ console.log(JSON.stringify(cmds.map(c => {
         self.assertEqual(out[2]["daily"], [])
         self.assertEqual(out[3]["daily"], ["CONFIRM:shutdown"])
         self.assertEqual(out[4]["daily"], ["CANCEL"])
+        # Har andaaz pakra jaye; foran/pakka/completely par
+        # confirm par atka nahi, seedha EXEC
+        self.assertEqual(out[5]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[6]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[7]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[8]["daily"], ["EXEC:shutdown"])
+        self.assertEqual(out[9]["daily"], ["EXEC:shutdown"])
+        self.assertEqual(out[10]["daily"], ["EXEC:shutdown"])
+        self.assertEqual(out[11]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[12]["daily"], ["CONFIRM:shutdown"])
+        self.assertEqual(out[13]["daily"], [])  # haal hai, hukm nahi
+
+    def test_power_scheduled_retry_cancel_then_shutdown(self):
+        # Pehle se scheduled shutdown par naya hukm fail hota tha
+        # aur laptop band hi nahi hota tha — cancel + dobara
+        class Result:
+            def __init__(self, code):
+                self.returncode = code
+        ran, codes = [], [1191, 0, 0]
+        def runner(cmd):
+            ran.append(cmd)
+            return Result(codes.pop(0))
+        with mock.patch.object(aronic.platform, "system",
+                               return_value="Windows"):
+            r = aronic.perform_power("shutdown", confirm=True,
+                                     runner=runner)
+        self.assertTrue(r["ok"])
+        self.assertEqual(ran, [["shutdown", "/s", "/f", "/t", "3"],
+                               ["shutdown", "/a"],
+                               ["shutdown", "/s", "/f", "/t", "3"]])
+        self.assertEqual(r["countdown"], 3)
+
+    def test_haan_confirm_sends_message_in_page(self):
+        html = read_index()
+        self.assertIn("params:{...cmd.params, auto:true}", html)
+        self.assertIn("Message bhejun?", html)
+        self.assertIn("Haan, bhej do", html)
+
+    def test_whatsapp_header_mismatch_retries_search(self):
+        # Khuli chat kisi aur ki ho to dobara search; phir bhi
+        # confirm na ho to warning ke saath aage, khamosh nahi
+        gui = FakeGui()
+        tree = fake_whatsapp_uia_tree()
+        tree._children[3].Name = "Alina"  # header wala naam
+        gui.uia_root = tree
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(any("dobara search" in step
+                            for step in r["steps"]))
+        self.assertEqual(gui.typed.count("Ali"), 2)
+        self.assertEqual(gui.fields.get("message"), "salaam")
 
     def test_stale_confirm_and_row_cleanup_in_page(self):
         html = read_index()

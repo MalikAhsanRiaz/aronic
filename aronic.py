@@ -2592,7 +2592,64 @@ def _clear_and_type(gui, text, sleeper, steps, what="naam"):
     _type_and_verify(gui, text, sleeper, steps, what="%s search" % what)
 
 
-def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
+def _whatsapp_header_matches(window, gui, contact, rect, sidebar):
+    """Khuli chat ke upar wala naam wahi hai ya nahi.
+
+    True = pakka wahi, False = header mein koi aur naam saaf
+    dikha, None = parh hi nahi saka (UIA/OCR nahi). Ghalat chat
+    mein message/call janay se rokne ke liye hai.
+    """
+    wanted = _norm_uia_text(contact)
+    if not wanted:
+        return None
+    left, top, right, bottom = rect
+    candidates = []
+    root = _uia_root(window, gui)
+    if root is not None:
+        for element in _uia_walk(root):
+            info = _uia_info(element)
+            er = info["rect"]
+            if er is None:
+                continue
+            cx = (er[0] + er[2]) // 2
+            if cx <= left + sidebar or er[1] > top + 110:
+                continue
+            name = _norm_uia_text(
+                re.split(r"[\n\r]", info["name"])[0])
+            if name:
+                candidates.append(name)
+    data = _ocr_data(gui) if getattr(gui, "ocr_data", None) \
+        is not None else None
+    if data:
+        lines = {}
+        for i, word in enumerate(data.get("text", [])):
+            if not str(word).strip():
+                continue
+            key = (data["block_num"][i], data["par_num"][i],
+                   data["line_num"][i])
+            lines.setdefault(key, []).append(i)
+        for idxs in lines.values():
+            x = min(data["left"][i] for i in idxs)
+            y = min(data["top"][i] for i in idxs)
+            if x > left + sidebar and y < top + 110:
+                candidates.append(_norm_uia_text(" ".join(
+                    str(data["text"][i]) for i in idxs)))
+    if not candidates:
+        return None
+    for name in candidates:
+        if name == wanted or name.startswith(wanted + " ") or \
+                name.startswith(wanted + ","):
+            return True
+    ignore = ("online", "last seen", "typing", "search",
+              "whatsapp", "click here", "tap here")
+    plausible = [n for n in candidates
+                 if 1 <= len(n.split()) <= 4
+                 and not any(n.startswith(i) for i in ignore)]
+    return False if plausible else None
+
+
+def _visual_whatsapp_chat(contact, gui, sleeper, steps=None,
+                          _retry=False):
     """Desktop app samne lao, naam search karke chat saamne kholo.
 
     Click window ke rect ke hisaab se hain (screen ke nahi) aur
@@ -2645,6 +2702,25 @@ def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
                                      required=True) or window
         rect = _window_rect(window) or rect
         left, top = rect[0], rect[1]
+        # Khuli chat wahi hai ya nahi, header parh kar confirm karo.
+        # Ghalat chat ho to ek dafa dobara search karke kholo —
+        # pehle baghair confirm message/call ghalat chat par jata tha
+        header = _whatsapp_header_matches(
+            window, gui, contact, rect, layout["sidebar"])
+        if header is False and not _retry:
+            _log_step(steps, "Khuli chat %s ki nahi lagi Malik, "
+                             "dobara search karke khol raha hon."
+                      % contact)
+            try:
+                gui.press("escape")
+            except Exception:
+                pass
+            return _visual_whatsapp_chat(
+                contact, gui, sleeper, steps, _retry=True)
+        if header is False:
+            _log_step(steps, "Chat ka naam screen se confirm nahi "
+                             "ho saka Malik, screen dekh lo — "
+                             "kaam aage barha raha hon.")
         _log_step(steps, "%s ki chat khol di hai." % contact)
     return width, height
 
@@ -2680,6 +2756,12 @@ def _visual_whatsapp_message_box(message, gui, sleeper, steps):
         except VisualActionError as exc:
             last_error = exc
             _visual_log("Message khana koshish fail (%s,%s)." % (x, y))
+    # Aakhri koshish Eyes se: khana dekh kar focus + type + verify
+    if _eyes_focus_and_type(
+            window, gui,
+            ["type a message", "message", "write a message"],
+            message, sleeper, steps, label="message", rect=rect):
+        return
     _screenshot_on_failure(gui, steps)
     raise VisualActionError(
         "Malik, chat khul gayi lekin message wala khana focus nahi "
@@ -2706,7 +2788,15 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
                              ocr, re.I):
             _log_step(steps, "%s call lag gayi hai." % kind.title())
         return "uia"
-    # 2) Tasveer se: template matching (OpenCV / pyautogui)
+    # 2) Eyes se: button ka naam screen par parh kar exact click
+    if _eyes_click(window, gui,
+                   ["voice call", "audio call"] if kind == "voice"
+                   else ["video call"],
+                   steps, label="%s call walay button" % kind,
+                   rect=rect):
+        sleeper(0.8)
+        return "eyes"
+    # 3) Tasveer se: template matching (OpenCV / pyautogui)
     for name in ("whatsapp-%s.png" % kind, "whatsapp-call.png"):
         img = os.path.join(HERE, "docs", name)
         if os.path.isfile(img) and _template_match_click(
@@ -3215,8 +3305,8 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
 
     Har kaam screen par saamne hota hai: desktop app khulti hai, naam
     search hota hai, message type hota dikhta hai. Message default mein
-    kabhi khud send nahi hota — type karke ruk jata hai, Send tum dabao
-    ge. Auto mode on ho tabhi khud send/call hota hai.
+    Haan wali tasdeeq ke baad hi send hota hai; call ka wazeh
+    hukm milay to call button khud click hota hai.
     """
     params = params or {}
     opener = opener or webbrowser.open
@@ -3409,30 +3499,29 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         _log_step(steps, "Desktop app khol di hai.")
         _visual_whatsapp_chat(who, vgui, sleeper, steps)
         kind = "Video" if video else "Voice"
-        if auto:
-            _visual_whatsapp_call_button(vgui, sleeper, steps,
-                                         video=video)
-            spoken = False
-            if script and not video:
-                sleeper(4.0)
-                (speaker or _speak_on_call)(script)
-                spoken = True
-                _log_step(steps, "Tumhari baat bol di hai.")
-            return {"ok": True, "visual": True, "auto_call": True,
-                    "spoken": spoken, "steps": steps,
-                    "message": "Auto mode: %s ko %s call lagane ki "
-                               "koshish kar di hai%s. Doosri taraf "
-                               "awaz saaf janay ke liye virtual cable "
-                               "wala tareeqa README mein hai."
-                               % (who, kind.lower(),
-                                  " aur tumhari baat bol di hai"
-                                  if spoken else "")}
-        return {"ok": True, "visual": True, "steps": steps,
-                "message": "%s ki chat khol di hai Malik. Upar %s "
-                           "call wala button dabao — Auto mode on karo "
-                           "to main khud click karunga."
-                           % (who, kind.lower())}
-
+        # "Call karo" wazeh hukm hai — Auto OFF par sirf chat khol
+        # kar ruk jana hi shikayat thi ("call nahi sambhal raha").
+        # Ab button hamesha click hoga; script bolna sirf Auto par.
+        _visual_whatsapp_call_button(vgui, sleeper, steps,
+                                     video=video)
+        spoken = False
+        if script and auto and not video:
+            sleeper(4.0)
+            (speaker or _speak_on_call)(script)
+            spoken = True
+            _log_step(steps, "Tumhari baat bol di hai.")
+        return {"ok": True, "visual": True, "auto_call": True,
+                "call_clicked": True, "spoken": spoken,
+                "steps": steps,
+                "message": "%s ko %s call laga di hai Malik%s."
+                           % (who, kind.lower(),
+                              " aur tumhari baat bol di hai. "
+                              "Doosri taraf awaz saaf janay ke "
+                              "liye virtual cable wala tareeqa "
+                              "README mein hai."
+                              if spoken else
+                              " — screen par dekh lo, call ja "
+                              "rahi hai")}
     if action == "site_search":
         site = _clean(params.get("site"), 30).lower()
         query = _clean(params.get("query"), 200)
@@ -3801,7 +3890,7 @@ def perform_power(action, confirm=False, runner=None):
     if action not in POWER_ACTIONS:
         raise ValueError("ye power action allowed nahi hai")
     # Cancel khud ek wazeh hukm hai — us par dobara confirm nahi,
-    # warna 5 second guzar jayenge. Baqi sab par confirm lazmi hai.
+    # warna 3 second guzar jayenge. Baqi sab par confirm lazmi hai.
     if not confirm and action != "cancel_shutdown":
         raise ValueError("pehle confirm karo")
     system = platform.system()
@@ -3810,8 +3899,8 @@ def perform_power(action, confirm=False, runner=None):
             "lock": ["rundll32.exe", "user32.dll,LockWorkStation"],
             "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState",
                       "0,1,0"],
-            "restart": ["shutdown", "/r", "/t", "5"],
-            "shutdown": ["shutdown", "/s", "/t", "5"],
+            "restart": ["shutdown", "/r", "/f", "/t", "3"],
+            "shutdown": ["shutdown", "/s", "/f", "/t", "3"],
             "cancel_shutdown": ["shutdown", "/a"],
         }[action]
     else:
@@ -3822,31 +3911,50 @@ def perform_power(action, confirm=False, runner=None):
             "shutdown": ["systemctl", "poweroff"],
             "cancel_shutdown": ["shutdown", "-c"],
         }[action]
-    if runner is not None:
-        result = runner(cmd)
-    elif action in ("shutdown", "restart", "cancel_shutdown"):
-        # shutdown.exe foran jawab deta hai — exit code check karo,
-        # warna pehle se scheduled / kuch scheduled hi na ho to bhi
-        # "ho gaya / cancel ho gaya" jhooti khabar jati thi.
-        result = subprocess.run(cmd, timeout=10,
-                                capture_output=True)
-    else:
-        result = subprocess.Popen(cmd)
+    def _run(command):
+        if runner is not None:
+            return runner(command)
+        if action in ("shutdown", "restart", "cancel_shutdown"):
+            # shutdown.exe foran jawab deta hai — exit code check
+            # karo, warna jhooti "ho gaya" khabar jati thi
+            return subprocess.run(command, timeout=10,
+                                  capture_output=True)
+        return subprocess.Popen(command)
+
+    _visual_log("Power action: %s cmd=%r" % (action, cmd))
+    result = _run(cmd)
+    if getattr(result, "returncode", 0) and \
+            action in ("shutdown", "restart") and \
+            system == "Windows":
+        # Pehle se shutdown scheduled ho to naya hukm fail ho jata
+        # tha aur laptop band hi nahi hota tha — purana cancel
+        # karke foran dobara chalao
+        _visual_log("Power fail (code %s), cancel karke dobara "
+                    "try kar raha hon."
+                    % getattr(result, "returncode", "?"))
+        try:
+            _run(["shutdown", "/a"])
+        except Exception:
+            pass
+        result = _run(cmd)
     if getattr(result, "returncode", 0):
+        _visual_log("Power action fail: %s code=%s"
+                    % (action, result.returncode))
         raise ValueError(
-            "Malik, ye power kaam nahi hua (code %s) — shayad pehle "
-            "se koi shutdown scheduled hai ya cancel karne ko kuch "
-            "tha hi nahi." % result.returncode)
+            "Malik, ye power kaam nahi hua (code %s) — laptop "
+            "band nahi hua. Dobara bolo, main phir koshish "
+            "karunga. Tafseel visual.log mein hai."
+            % result.returncode)
     label = {"lock": "PC lock kar diya hai.",
              "sleep": "PC sleep par ja raha hai.",
-             "restart": "Laptop 5 second mein restart ho raha hai. "
+             "restart": "Laptop 3 second mein restart ho raha hai. "
                         "Rokna ho to bolo: shutdown cancel karo.",
-             "shutdown": "Laptop 5 second mein band ho raha hai. "
+             "shutdown": "Laptop 3 second mein band ho raha hai. "
                          "Rokna ho to bolo: shutdown cancel karo.",
              "cancel_shutdown": "Shutdown cancel kar diya hai Malik, "
                                 "laptop band nahi hoga."}[action]
     return {"ok": True, "message": label,
-            "countdown": 5 if action in ("restart", "shutdown") else 0}
+            "countdown": 3 if action in ("restart", "shutdown") else 0}
 
 # ---------------------------------------------------------- mobile remote
 def lan_ip():

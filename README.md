@@ -49,7 +49,7 @@ bhi baat kar leta hai.
 | **Guardian tools** | Phishing link checker, password strength checker aur prompt-injection demo test |
 | **Whisper sunna** | Awaz local Whisper (faster-whisper) se samajhta hai — Urdu/Roman Urdu browser se behtar, offline. Na ho to browser pehchan fallback |
 | **PC control (visual)** | Har kaam screen par saamne hota hai: desktop app khulti hai, naam search type hota hai, message aankhon ke saamne type hota hai, browser mein search type hoti dikhti hai. Laptop ki koi bhi installed app naam bol kar khul jati hai, har step bol kar batata hai |
-| **Auto mode (hands-free)** | Default OFF. ON karo to message type karke khud send aur call par tumhari baat khud bol dega — warning ke saath. OFF ho to message type karke ruk jata hai, Send tum dabate ho |
+| **Auto mode (hands-free)** | Default OFF. ON karo to message type karke khud send aur call par tumhari baat khud bol dega — warning ke saath. OFF ho to message par pehle haan poochhega, haan bolo to type karke bhej dega; call ka hukm milay to call button khud click karega |
 | **Choice poochhna** | Kai account/profile, kai milti julti apps, kai files ya ganay ke kai natayej hon to pehle awaz + chat mein poochhta hai konsa wala — number ya naam bolo, pasand yaad rehti hai. "Profile badlo" bolo to dobara poochhega |
 | **Mobile remote** | `--lan` se phone (usi WiFi) par ARONIC khulta hai, PIN ke saath. Bahir se Tailscale |
 | **Custom personality** | Naam, andaaz aur khaas hidayat khud likho |
@@ -612,8 +612,8 @@ Awaz ya likh kar hukm do, chat mein har kaam ka log bhi ayega:
 | --- | --- |
 | "YouTube par Atif Aslam ka gana chalao" | Pehli video dhoond kar chala dega |
 | "WhatsApp kholo" | WhatsApp **desktop app** khulegi (web nahi) |
-| "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm, phir desktop app mein Ali search karke chat khulegi aur message **saamne type** hoga — **Send tum dabao ge** |
-| "WhatsApp par Ali ko call karo" / "video call karo" | Desktop app mein Ali search karke chat saamne khulegi, call button tum dabao ge (Auto mode mein khud voice/video call button click karega) |
+| "Ali ko WhatsApp par message karo ke main aa raha hoon" | Pehle confirm, phir desktop app mein Ali search karke chat khulegi aur message **saamne type karke bhej** dega |
+| "WhatsApp par Ali ko call karo" / "video call karo" | Desktop app mein Ali search karke chat saamne khulegi aur voice/video call button dekh kar khud click karega |
 | "Facebook par Ali Raza search karo" | Browser saamne khulega, site aur search type hoti dikhegi, pehla natija khulega. Instagram/X/GitHub bhi isi tarah |
 | "Google par mausam search karo" | Browser saamne khulega, search type hoti dikhegi |
 | "YouTube par Atif Aslam ka gana chalao" | Browser mein search type hogi; kai natayej hon to pehle poochhega konsa wala, phir wahi chalega |
@@ -748,10 +748,11 @@ Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
 - **Clipboard:** "clipboard parho" ya "clipboard ka khulasa karo".
 - **Khabrain:** "khabrain sunao" — BBC Urdu headlines.
 - **System:** "battery kitni hai" — battery/CPU/RAM (`pip install psutil`).
-- **Power:** "laptop shutdown karo", "laptop restart karo", "PC lock karo" —
-  pehle "haan" confirm maangega ("pakka shutdown karo" wazeh hukm ho to
-  dobara nahi poochhega), phir **5 second** ki ginti bol kar band/restart
-  hoga. Ginti ke doran "shutdown cancel karo" bolo to ruk jayega.
+- **Power:** "laptop shutdown karo", "band kr do laptop", "laptop off
+  karo", "PC lock karo" — pehle "haan" confirm maangega ("pakka/foran/
+  completely shutdown karo" wazeh hukm ho to dobara nahi poochhega,
+  foran chalega), phir **3 second** mein mukammal band/restart hoga.
+  Ginti ke doran "shutdown cancel karo" bolo to ruk jayega.
 - **Custom personality:** left side "Apni personality banao" mein naam,
   andaaz aur hidayat likh kar Save karo. Mood se core ka rang badalta hai,
   aur salaam subah/dopahar/shaam/raat ke hisaab se hota hai.
@@ -880,7 +881,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **180 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **183 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -892,7 +893,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 180 tests
+├── test_aronic.py          # 183 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
