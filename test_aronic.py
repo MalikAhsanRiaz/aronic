@@ -631,7 +631,7 @@ class SpeedFixTests(unittest.TestCase):
             self.assertIn(marker, self.html)
 
     def test_gemini_flash_streaming(self):
-        for marker in ("GEMINI_BRAIN_MODEL", "gemini-2.5-flash",
+        for marker in ("GEMINI_BRAIN_MODELS", "gemini-2.5-flash",
                        "streamGenerateContent?alt=sse",
                        "askGeminiStream", "askBrainStream",
                        "systemInstruction", "maxOutputTokens",
@@ -639,6 +639,24 @@ class SpeedFixTests(unittest.TestCase):
             self.assertIn(marker, self.html)
         # Key header mein, URL query mein kabhi nahi
         self.assertNotIn("streamGenerateContent?key=", self.html)
+
+    def test_gemini_model_fallback_chain(self):
+        # 404 par aglay models tartib se, jo chale wo yaad
+        for marker in ("gemini-2.5-flash", "gemini-flash-latest",
+                       "gemini-2.0-flash", "gemini-3-flash-preview",
+                       "GEMINI_TTS_MODELS",
+                       "gemini-2.5-flash-preview-tts",
+                       "gemini-2.5-pro-preview-tts",
+                       "geminiModelOrder", "rememberGeminiModel",
+                       "aronic-gemini-brain-model",
+                       "aronic-gemini-tts-model",
+                       "try kiye models: "):
+            self.assertIn(marker, self.html)
+        brain = self.html.split("GEMINI_BRAIN_MODELS")[1][:220]
+        order = [brain.index(m) for m in (
+            "gemini-2.5-flash", "gemini-flash-latest",
+            "gemini-2.0-flash", "gemini-3-flash-preview")]
+        self.assertEqual(order, sorted(order))
 
     def test_ollama_speed_settings(self):
         for marker in ('keep_alive:"30m"', "num_predict:80",

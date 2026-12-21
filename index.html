@@ -516,8 +516,21 @@ let speakReplies = true;
 let chatBusy = false;
 let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
-const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
-const GEMINI_BRAIN_MODEL = "gemini-2.5-flash"; // cloud dimagh — Stonic wali raftaar
+/* Gemini model har key/region par ek jaisa nahi milta — 404 aye to
+   agla model try karo, jo chal jaye wo yaad rakh lo. */
+const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash", "gemini-flash-latest",
+  "gemini-2.0-flash", "gemini-3-flash-preview"];
+const GEMINI_TTS_MODELS = ["gemini-2.5-flash-preview-tts",
+  "gemini-2.5-pro-preview-tts"];
+function geminiModelOrder(models, storageKey){
+  const remembered = localStorage.getItem(storageKey);
+  return remembered && models.includes(remembered)
+    ? [remembered, ...models.filter(m => m !== remembered)]
+    : [...models];
+}
+function rememberGeminiModel(storageKey, model){
+  try{ localStorage.setItem(storageKey, model); }catch(e){}
+}
 let brainChoice = localStorage.getItem("aronic-brain") || "auto";
 /* Har jawab ka waqt teen hisso mein: sunna (awaz->text), sochna
    (pehla lafz), bolna (pehli awaz sunai dena). */
@@ -949,7 +962,7 @@ async function askOllamaStream(text, onToken){
   if(!res.ok || !res.body) throw new Error("Ollama HTTP " + res.status);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "", full = "";
+  let buffer = "";
   while(true){
     const {done, value} = await reader.read();
     if(done) break;
@@ -993,9 +1006,16 @@ async function askGeminiStream(text, onToken){
   ];
   const started = performance.now();
   let firstTokenMs = null;
-  const res = await fetch(
+  const triedModels = [];
+  let lastError = null;
+  let full = "";
+  for(const model of geminiModelOrder(
+      GEMINI_BRAIN_MODELS, "aronic-gemini-brain-model")){
+   triedModels.push(model);
+   try{
+    const res = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
-      GEMINI_BRAIN_MODEL + ":streamGenerateContent?alt=sse",
+      model + ":streamGenerateContent?alt=sse",
     {method:"POST",
      headers:{"Content-Type":"application/json", "x-goog-api-key": key},
      body: JSON.stringify({
@@ -1009,7 +1029,7 @@ async function askGeminiStream(text, onToken){
   if(!res.ok || !res.body) throw new Error("Gemini HTTP " + res.status);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "", full = "";
+  let buffer = "";
   const handleLine = line => {
     line = line.trim();
     if(!line.startsWith("data:")) return;
@@ -1040,8 +1060,18 @@ async function askGeminiStream(text, onToken){
     }
   }
   if(buffer.trim()) handleLine(buffer);
+  if(!full.trim()) throw new Error("Gemini khaali jawab");
+  rememberGeminiModel("aronic-gemini-brain-model", model);
   setSpeed(firstTokenMs, performance.now() - started);
-  return full.trim() || null;
+  return full.trim();
+   }catch(e){
+    lastError = e;
+    if(full) throw e; // aadha jawab bol chuka, doosra model nahi
+    // 404/model na mile to agla model try karo
+   }
+  }
+  throw new Error((lastError ? lastError.message : "Gemini fail") +
+    " — try kiye models: " + triedModels.join(", "));
 }
 /* Dimagh chuno: Auto mein key ho to Gemini cloud (fori), warna local
    Ollama fast. Cloud fail ho (internet/quota) aur abhi kuch bola na
@@ -1308,12 +1338,19 @@ function pcmToWavBlob(base64, sampleRate = 24000){
   new Uint8Array(buffer,44).set(pcm);
   return new Blob([buffer], {type:"audio/wav"});
 }
+let geminiTtsErrorShown = false;
 async function geminiSpeak(clean, seq){
   const key = localStorage.getItem("aronic-gemini-key") || "";
   if(!key) throw new Error("Gemini key nahi lagi");
-  const res = await fetch(
+  const triedModels = [];
+  let lastError = null;
+  for(const model of geminiModelOrder(
+      GEMINI_TTS_MODELS, "aronic-gemini-tts-model")){
+   triedModels.push(model);
+   try{
+    const res = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
-      GEMINI_TTS_MODEL + ":generateContent",
+      model + ":generateContent",
     {method:"POST",
      headers:{"Content-Type":"application/json", "x-goog-api-key": key},
      body: JSON.stringify({
@@ -1328,7 +1365,13 @@ async function geminiSpeak(clean, seq){
   const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
   if(!part) throw new Error("Gemini audio nahi aya");
   const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
+  rememberGeminiModel("aronic-gemini-tts-model", model);
+  geminiTtsErrorShown = false;
   return playAudioBlob(pcmToWavBlob(part.inlineData.data, rate), seq);
+   }catch(e){ lastError = e; /* agla TTS model try karo */ }
+  }
+  throw new Error((lastError ? lastError.message : "Gemini TTS fail") +
+    " — try kiye models: " + triedModels.join(", "));
 }
 function playAudioBlob(blob, seq){
   return new Promise((resolve, reject) => {
@@ -1366,7 +1409,14 @@ async function speakOne(clean){
   try{
     if(voice === "gemini-charon"){
       try{ await geminiSpeak(clean, seq); return; }
-      catch(e){ if(seq !== speakSeq) return; /* Charon na mile to Asad */ }
+      catch(e){
+        if(seq !== speakSeq) return;
+        if(!geminiTtsErrorShown){
+          geminiTtsErrorShown = true;
+          addMsg("bot","Charon awaz nahi mili (" + e.message +
+            "), Asad awaz se bol raha hoon.");
+        }
+      }
       await neuralSpeak(clean, "ur-PK-AsadNeural", seq); return;
     }
     if(voice !== "browser"){ await neuralSpeak(clean, voice, seq); return; }
