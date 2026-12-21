@@ -140,37 +140,144 @@ khul jayega.
 
 ---
 
-## Desktop App — browser ke baghair, apni window mein
+## Windows App Tareeqa — ARONIC ko asal app banao
 
-Har dafa browser mein khulna pasand nahi? ARONIC ko asal app bana lo.
-Ek dafa build karna hai, phir roz sirf Desktop par double click.
+Har dafa browser mein khulna pasand nahi? ARONIC ko asal Windows app bana
+lo. Ek dafa banana hai, phir roz sirf Desktop par double click — apni
+window mein khulega, browser ka koi chakkar nahi, aur Python ki bhi
+zaroorat nahi rahegi.
 
-1. **`BUILD-APP.bat`** par double click karo. Ye zaroori packages
-   (pywebview, PyInstaller, edge-tts) khud install karke
-   `dist\ARONIC.exe` bana dega. Thora waqt lagega, pehli dafa internet
-   chahiye.
-2. **`INSTALL-APP.bat`** chalao. App Desktop par copy ho jayegi, Start
-   Menu mein bhi lag jayegi, aur poochhega ke laptop on hote hi khud
-   khule ya nahi.
-3. Ab Desktop par **ARONIC** par double click karo — apni window mein
-   khulega, browser ka koi chakkar nahi. Python ki bhi zaroorat nahi
-   rahegi.
+### Pehle ye tayyar rakho
 
-**Offline chalega?** Haan, zyada tar. Dimagh Ollama hai jo tumhare
-laptop ke andar chalta hai, to chat, memory, modes aur Guardian tools
-internet ke baghair chalte hain. Bas do cheezon ko internet chahiye:
-Asad/Uzma ki asal insani neural awaz (na ho to ARONIC khud browser
-voice par chala jata hai), aur mic se sunna (speech recognition).
+- Windows 10 ya 11 wala laptop
+- Python 3.10+ install ho, **Add Python to PATH** tick ke saath
+  (upar [Windows Installation](#windows-installation) wala Step 1)
+- Ollama install ho aur `ollama pull llama3.2` ho chuka ho (Step 2)
+- Pehli dafa internet — app banane wale packages download honge
 
-> Sachi baat: `ARONIC.exe` Windows par hi banta hai, is liye build wala
-> step tumhare laptop par hoga — ek dafa ka kaam hai. App ki window
-> Windows ke Edge WebView2 engine par chalti hai (Windows 11 mein pehle
-> se hota hai). Room mode ka mic app window mein WebView2 ki mic ijazat
-> par munhasir hai; agar wahan mic na chale to room mode ke liye browser
-> wala tareeqa (`START-ARONIC.bat`) istemal karo, baaki sab app mein
-> chalega. Ollama ka chal raha hona zaroori hai asal jawabon ke liye —
-> Ollama ki Windows app aam taur par khud background mein chalti rehti
-> hai.
+### Step 1 — ARONIC download karo
+
+1. GitHub par is repo ke upar **Code** wala hara button dabao.
+2. **Download ZIP** par click karo.
+3. Download hui zip file par right click karke **Extract All** karo.
+4. Nikla hua folder aisi jagah rakho jahan wo hamesha rahe, misal
+   `C:\ARONIC`. Folder ka naam saaf rakho, ajeeb nishan na hon.
+
+> Zip ke andar se seedha chalane ki koshish mat karna — pehle extract
+> karna zaroori hai, warna app nahi banegi.
+
+### Step 2 — App banao (BUILD-APP.bat)
+
+1. ARONIC folder kholo.
+2. **`BUILD-APP.bat`** par double click karo.
+3. Kaali window khulegi aur likha ayega ke app ban rahi hai. Ye khud
+   teen packages install karega — `pywebview` (app ki window),
+   `PyInstaller` (exe banane wala) aur `edge-tts` (Asad/Uzma awaz).
+4. **Intezar karo.** Pehli dafa 2–5 minute lag sakte hain, laptop ki
+   raftaar aur internet par munhasir hai. Window band mat karna, chahe
+   kuch dair khamosh lage.
+5. Jab **"Ho gaya. Tumhari app tayyar hai: dist\ARONIC.exe"** likha aye
+   to samjho app ban gayi. Koi key daba kar window band kar do.
+
+App tumhein folder ke andar **`dist`** naam ke folder mein milegi:
+`dist\ARONIC.exe`. Ye ek hi file hai, sab kuch is ke andar band hai.
+
+### Step 3 — App install karo (INSTALL-APP.bat)
+
+1. Wapis ARONIC folder mein **`INSTALL-APP.bat`** par double click karo.
+2. Ye app ko **Desktop** par copy kar dega aur **Start Menu** mein bhi
+   "ARONIC AI" laga dega.
+3. Phir poochhega: *"Laptop on hote hi ARONIC khud khule? (Y/N)"*
+   - **Y** likh kar Enter dabao to har dafa login hote hi ARONIC khud
+     jaag jayega.
+   - **N** dabao to sirf tab khulega jab tum khud chalao ge.
+4. "Ab Desktop par ARONIC par double click karo" likha aye to tayyar hai.
+
+### Step 4 — App chalao
+
+Desktop par **ARONIC** par double click karo. Apni window khulegi —
+zinda core, chat, modes, Guardian tools, sab kuch. Upar **Ollama
+online** likha aye to dimagh jud gaya hai, baat shuru karo.
+
+> Pehli dafa app khulne mein kuch second zyada lag sakte hain, ye aam
+> baat hai. Us ke baad tez khulti hai.
+
+### App hatana ho to (Uninstall)
+
+ARONIC koi registry mein ghusne wala program nahi hai, hatana asaan hai:
+
+1. Desktop se `ARONIC.exe` delete kar do.
+2. Start Menu wala shortcut hata do: Start Menu mein "ARONIC AI" par
+   right click karke file ki jagah kholo aur shortcut delete kar do.
+3. Autostart lagaya tha to wo bhi hatao — keyboard par
+   **Windows + R** dabao, `shell:startup` likh kar Enter karo, aur
+   wahan se "ARONIC AI" shortcut delete kar do.
+4. Chaho to ARONIC folder bhi delete kar do. Ollama aur model alag
+   hain, wo tumhare laptop par rehte hain — hatane hon to Windows
+   Settings se Ollama uninstall karo.
+
+### App ke baray mein sachi baatein
+
+- `ARONIC.exe` Windows par hi banta hai, is liye build wala step
+  tumhare laptop par hoga — ek dafa ka kaam hai.
+- App ki window Windows ke **Edge WebView2** engine par chalti hai
+  (Windows 11 mein pehle se hota hai, Windows 10 mein aam taur par
+  Edge ke saath ajata hai).
+- Room mode ka mic app window mein WebView2 ki mic ijazat par munhasir
+  hai. Agar wahan mic na chale to room mode ke liye browser wala
+  tareeqa (`START-ARONIC.bat`) istemal karo, baaki sab app mein
+  chalega.
+- Asal jawabon ke liye Ollama ka chal raha hona zaroori hai. Ollama ki
+  Windows app aam taur par khud background mein chalti rehti hai; band
+  ho to Start Menu se Ollama khol lo, ya `ollama serve` chalao.
+
+---
+
+## Offline Tareeqa — internet ke baghair ARONIC
+
+ARONIC is tarah banaya gaya hai ke is ka dimagh tumhare apne laptop mein
+rahe. Is liye internet band ho tab bhi zyada tar cheezein chalti hain.
+Bas pehli dafa ki tayyari internet se hoti hai.
+
+### Pehli dafa — internet se tayyari (ek hi dafa)
+
+Ye sab ek dafa download hota hai, phir laptop mein reh jata hai:
+
+| Cheez | Kahan se | Size / note |
+| --- | --- | --- |
+| Python | python.org | Chhota installer, PATH tick zaroor karna |
+| Ollama | ollama.com | Dimagh chalane wala program |
+| `llama3.2` model | `ollama pull llama3.2` | Takreeban 2 GB — yehi asal dimagh hai |
+| ARONIC khud | GitHub se ZIP | Bohat halka |
+| App packages | `BUILD-APP.bat` khud lata hai | pywebview, PyInstaller, edge-tts |
+
+Ye ho jaye to internet band karke bhi ARONIC hazir hai.
+
+### Offline kya chalega, kya nahi
+
+| Feature | Offline chalega? | Note |
+| --- | --- | --- |
+| Chat / sawal jawab | **Haan** | Ollama model laptop ke andar hai, jawab wahin banta hai |
+| Roman Urdu jawab | **Haan** | Model local hai, zuban bhi wahin se ati hai |
+| Personality modes | **Haan** | Assistant, Mentor, Friend, Guardian — sab local |
+| Memory | **Haan** | Tumhare device par rehti hai, server par jati hi nahi |
+| Guardian tools | **Haan** | Link, password, prompt check — sab device par hota hai |
+| Living core / interface | **Haan** | App aur page dono local hain |
+| Asad / Uzma neural awaz | **Nahi** | Ye awazein Microsoft ki voice service se banti hain. Internet na ho to ARONIC khud **browser voice** par chala jata hai — awaz ayegi, bas robot jaisi lag sakti hai |
+| Mic se sunna / Room mode | **Shayad nahi** | Browser ki speech recognition ko aam taur par internet chahiye. Offline ho to likh kar baat karo, wo pakki chalegi |
+| Quick actions | **Nahi** | YouTube, Gmail waghera websites hain — internet ke baghair nahi khulengi |
+
+Short mein: **dimagh, memory aur hifazat offline; insani awaz aur mic
+online.** Internet jaye to ARONIC chup nahi hota, bas awaz badal jati
+hai.
+
+### Offline istemal ki achi aadat
+
+- Model ek dafa pull karke rakh lo, bar bar download nahi karna parta.
+- Laptop on karte hi Ollama background mein chal raha ho to ARONIC
+  foran tayyar milta hai.
+- Safar ya load-shedding se pehle ek dafa app khol kar check kar lo ke
+  "Ollama online" araha hai.
 
 ---
 
@@ -369,6 +476,12 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 | Awaz robot jaisi lagti hai | Neural awaz nahi mili, ARONIC browser voice par gir gaya hai. Internet check karo, aur `pip install edge-tts` chalao (Windows par `START-ARONIC.bat` ye khud karta hai). Awaz wali list mein Asad ya Uzma chuna ho, Browser voice nahi |
 | Port busy wala error | `python aronic.py --port 9000` chala lo |
 | Autostart kaam nahi karta | ARONIC folder move to nahi ho gaya? Folder wapis rakho ya `INSTALL-AUTOSTART.bat` dobara chalao. Python aur Ollama install hona bhi zaroori hai |
+| Windows "Windows protected your PC" (SmartScreen) warning deta hai | Ye nayi, bina signature wali exe par aam hai. **More info** par click karo, phir **Run anyway** dabao. App tum ne khud apne laptop par banayi hai, is liye ye qadam mehfooz hai |
+| `ARONIC.exe` pehli dafa sust khulti hai | Ek-file wali app pehli dafa khud ko kholti hai, kuch second lagte hain. Doosri dafa se tez hogi. Antivirus pehli dafa scan kare to aur dair lag sakti hai |
+| App khulti hai lekin "Ollama offline" likha ata hai | Ollama chal nahi raha. Start Menu se **Ollama** kholo, ya Command Prompt mein `ollama serve` chalao, phir app band karke dobara kholo. Model pull hai ya nahi, `ollama list` se check karo |
+| `BUILD-APP.bat` fail ho jata hai | Internet aur Python check karo — `python --version` chalana chahiye. Folder zip ke andar se to nahi chala rahe? Pehle extract karo, phir chalao |
+| `INSTALL-APP.bat` kehta hai app bani nahi | Pehle `BUILD-APP.bat` chalao aur "Ho gaya" wala message dekho, us ke baad install wala chalao |
+| App mein mic / room mode nahi chalta | App window mein mic WebView2 ki ijazat par hai. Na chale to room mode ke liye `START-ARONIC.bat` se browser wala tareeqa istemal karo |
 | Jawab English mein ajata hai | Chhota model kabhi phisal jata hai. Bara model pull karo, ya ARONIC ko yaad dilao: "Roman Urdu mein jawab do" |
 
 ---
