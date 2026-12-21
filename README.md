@@ -881,7 +881,14 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **183 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+**Sunna aur search accurate:** bigra suna naam/gana khud theek hota hai
+(Ahmad → Ahmed, Jainab → Zainab, "Atif Islam" → Atif Aslam, "Arjit Sing"
+→ Arijit Singh). Yaad walay contacts se pehle milaya jata hai, browser
+Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
+jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
+confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
+
+Abhi **186 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -893,7 +900,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 183 tests
+├── test_aronic.py          # 186 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

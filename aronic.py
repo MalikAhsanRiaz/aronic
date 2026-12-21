@@ -2395,6 +2395,52 @@ def _yt_tokens(text):
             if w not in _YT_STOP and len(w) > 1]
 
 
+
+def _phonetic_key(word):
+    """Awaz ki shakal: ahmed/ahmad, zainab/jainab ek hi key."""
+    w = str(word or "").lower()
+    for a, b in (("ph", "f"), ("q", "k"), ("c", "k"), ("x", "ks"),
+                 ("v", "w"), ("z", "j")):
+        w = w.replace(a, b)
+    w = re.sub(r"[aeiou]+", "a", w)
+    w = re.sub(r"(.)\1+", r"\1", w)
+    return re.sub(r"h(?=[bcdfgjklmnpqrstw])", "", w)
+
+
+def _edit_distance(a, b):
+    dp = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, dp[0] = dp[0], i
+        for j, cb in enumerate(b, 1):
+            cur = dp[j]
+            dp[j] = min(dp[j] + 1, dp[j - 1] + 1,
+                        prev + (0 if ca == cb else 1))
+            prev = cur
+    return dp[-1]
+
+
+_MISHEARD_QUERY = {
+    "atif islam": "atif aslam", "atif aslm": "atif aslam",
+    "arjit sing": "arijit singh", "arijit sing": "arijit singh",
+    "rahat fate ali": "rahat fateh ali khan",
+    "nusrat fate ali": "nusrat fateh ali khan",
+    "kok studio": "coke studio", "coke studo": "coke studio",
+    "sidhu musa wala": "sidhu moose wala",
+    "karan ojla": "karan aujla", "diljit dosanj": "diljit dosanjh",
+    "shreya ghosal": "shreya ghoshal", "sonu negam": "sonu nigam",
+    "jubin notiyal": "jubin nautiyal", "neha kakar": "neha kakkar",
+}
+
+
+def _correct_search_query(query):
+    """Suni hui query ke mashhoor bigray naam theek karo."""
+    q = " " + str(query or "").lower().strip() + " "
+    for bad, good in _MISHEARD_QUERY.items():
+        q = q.replace(" " + bad + " ", " " + good + " ")
+        q = q.replace(" " + bad + " ", " " + good + " ")
+    return re.sub(r"\s+", " ", q).strip()
+
+
 def _youtube_rank(query, results):
     """Query se sab se milta julta gana pehle — pehla natija nahi.
 
@@ -2402,6 +2448,7 @@ def _youtube_rank(query, results):
     query se mila kar score banta hai, na-manga version (cover/live/
     slowed waghera) peeche jata hai.
     """
+    query = _correct_search_query(query)
     qtokens = _yt_tokens(query)
     qphrase = " ".join(qtokens)
     qwords = set(re.findall(r"[a-z0-9]+", str(query).lower()))
@@ -2419,12 +2466,21 @@ def _youtube_rank(query, results):
         if qphrase and (" " + qphrase + " ") in \
                 (" " + " ".join(hay_words) + " "):
             score += 10
+        matched = 0.0
         for tok in qtokens:
             if tok in hay_set:
                 score += 3
+                matched += 1
+            elif len(tok) >= 4 and any(
+                    _phonetic_key(tok) == _phonetic_key(w) or
+                    _edit_distance(tok, w) <= (2 if len(tok) >= 7 else 1)
+                    for w in hay_set if len(w) >= 4):
+                # Bigra suna lafz bhi sahi title se mil jaye:
+                # "aslm" -> Aslam, "jainab" -> Zainab
+                score += 2
+                matched += 0.7
         if qtokens:
-            score += 4.0 * sum(1 for t in qtokens if t in hay_set) / \
-                len(qtokens)
+            score += 4.0 * matched / len(qtokens)
         for bad in _YT_PENALTY:
             bad_word = bad.lstrip("#")
             if bad_word in title_set and bad_word not in qwords:

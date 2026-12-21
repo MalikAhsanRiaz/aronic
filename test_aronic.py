@@ -3221,5 +3221,75 @@ console.log(JSON.stringify(cmds.map(c => {
             self.assertIn(marker, html)
 
 
+class HearingSearchAccuracyTests(unittest.TestCase):
+    """Chizain theek se sunay, search accurate karay."""
+
+    def test_misheard_names_and_songs_corrected_in_node(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node nahi hai")
+        html = read_index()
+        seg = html.split("function cleanQuery")[1]
+        seg = "function cleanQuery" + seg.split("let autoMode")[0]
+        cases = r"""
+const cmds = [
+  "ahmad ko whatsapp par message karo ke main aa raha hoon",
+  "jainab ko call karo whatsapp par",
+  "youtube par atif islam ka gana chalao",
+  "youtube par arjit sing sunao",
+  "facebook par ahmad raza search karo",
+  "xyzabc ko whatsapp par message karo ke salaam",
+  "ali ko whatsapp par message karo ke main aa raha hoon"
+];
+console.log(JSON.stringify(cmds.map(c => parsePcCommand(c))));
+"""
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", encoding="utf-8", delete=False) as f:
+            f.write(seg + cases)
+            path = f.name
+        try:
+            res = subprocess.run([node, path], capture_output=True,
+                                 text=True, timeout=30)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertEqual(out[0]["params"]["contact"], "ahmed")
+        self.assertEqual(out[0]["label"], "Message ahmed ko")
+        self.assertNotIn("uncertainName", out[0])
+        self.assertEqual(out[1]["params"]["contact"], "zainab")
+        self.assertIn("atif aslam", out[2]["params"]["query"])
+        self.assertEqual(out[3]["params"]["query"], "arijit singh")
+        self.assertEqual(out[4]["params"]["query"], "ahmed raza")
+        # Bilkul ajnabi naam: shak ka nishan, search se pehle confirm
+        self.assertEqual(out[5]["uncertainName"], "xyzabc")
+        self.assertNotIn("uncertainName", out[6])
+
+    def test_uncertain_name_confirmed_before_search_in_page(self):
+        html = read_index()
+        for marker in ("naam theek suna hai",
+                       "cmd.uncertainName || cmd.uncertainQuery",
+                       "race.heldTimer",
+                       "Whisper wala saaf transcript jeet sakta hai",
+                       "knownContacts().slice(0, 20)"):
+            self.assertIn(marker, html)
+
+    def test_youtube_fuzzy_query_and_rank(self):
+        self.assertEqual(
+            aronic._correct_search_query("atif islam tajdar"),
+            "atif aslam tajdar")
+        ranked = aronic._youtube_rank("atif aslm tajdar e haram", [
+            {"id": "aaaaaaaaaaa", "title": "Random Song",
+             "channel": "X"},
+            {"id": "bbbbbbbbbbb",
+             "title": "Atif Aslam - Tajdar-e-Haram Official",
+             "channel": "Atif Aslam"}])
+        self.assertEqual(ranked[0][1]["id"], "bbbbbbbbbbb")
+        self.assertEqual(aronic._phonetic_key("ahmed"),
+                         aronic._phonetic_key("ahmad"))
+        self.assertEqual(aronic._phonetic_key("zainab"),
+                         aronic._phonetic_key("jainab"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
