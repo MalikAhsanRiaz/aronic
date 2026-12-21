@@ -813,7 +813,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/ollama/tags":
             self._proxy_ollama("/api/tags", None)
             return
-        super().do_GET()
+        # Sirf interface files serve karo — LAN par poora folder
+        # (code/bat files) download nahi hona chahiye.
+        clean = urllib.parse.unquote(path)
+        if clean in ("/", "/index.html", "/aronic.ico") or \
+                (clean.startswith("/docs/") and ".." not in clean):
+            super().do_GET()
+            return
+        self._send_json(404, {"error": "not found"})
 
     # -- POST ---------------------------------------------------------
     def do_POST(self):

@@ -62,7 +62,7 @@ bhi baat kar leta hai.
 | **Quick actions** | YouTube, GitHub, portfolio, Gmail waghera ek tap par |
 | **Desktop app** | Browser ke baghair apni window mein khulta hai — `ARONIC.exe` bana kar Desktop par lagao, double click aur hazir |
 | **Windows autostart** | Laptop on hote hi ARONIC khud jaag jata hai (optional) |
-| **Privacy first** | Chat local Ollama ko jati hai, Guardian checks device par hote hain, memory browser mein rehti hai. Sirf neural awaz ke liye jawab ka text Microsoft ki voice service ko jata hai — Browser voice chuno to ye bhi nahi jata |
+| **Privacy first** | Local mode mein chat sirf tumhare PC par rehti hai, Guardian checks device par hote hain, memory browser mein rehti hai. Asad/Uzma awaz ke liye jawab ka text Microsoft ko, aur Gemini dimagh/Charon chuno to baat Google ko jati hai — ye tumhari marzi se on hota hai |
 
 ---
 
@@ -124,7 +124,7 @@ bhi baat kar leta hai.
 3. Browser khud khul jayega. Upar **Ollama online** likha aye to samjho
    ARONIC ka dimagh jud gaya hai.
 
-Bas. Ab **Talk to ARONIC** dabao aur bolo, ya neeche likh kar bhejo.
+Bas. Ab **Bolo** dabao aur bolo, ya neeche likh kar bhejo.
 
 ### Ek click se chalana
 
@@ -326,7 +326,7 @@ wali command kaafi hai. Voice ke liye Chrome ya Chromium behtar rahega.
    **Demo mode** matlab Ollama band hai aur jawab limited honge.
 3. Model wali list se apna model chuno. Jo model tum ne pull kiya hoga,
    wahi nazar ayega.
-4. **Talk to ARONIC** daba kar bolo, ya neeche box mein likh kar bhejo.
+4. **Bolo** daba kar bolo, ya neeche box mein likh kar bhejo.
 5. Jawab awaz mein sunna ho to voice on rakho, band karna ho to wahi se
    off kar do.
 
@@ -341,7 +341,7 @@ awazein** hain, Microsoft Edge ki Urdu voices:
 | **Uzma** | Zanana, narm Urdu lehja |
 | **Browser voice** | Tumhare browser ki apni awaz, bilkul offline |
 
-Awaz badalna ho to **"ARONIC ki awaz"** wali list se chuno — ARONIC usi awaz
+Awaz badalna ho to **Settings** khol kar **Awaz** wali list se chuno — ARONIC usi awaz
 mein salaam karke suna dega, aur tumhari pasand yaad bhi rakh lega.
 
 **Sachi baat:** Asad/Uzma awazein internet se banti hain (jawab ka text
@@ -397,16 +397,16 @@ hai. Jo chahiye, Brain list se chun lo.
 
 ### Gemini Charon awaz — Stonic jaisi awaz
 
-Awaz wali list mein ab **Gemini Charon** bhi hai — Google ki wahi awaz
+Awaz wali list mein ab **Charon** bhi hai — Google ki wahi awaz
 jo baray AI characters istemal karte hain. Is ke liye tumhari apni muft
 Gemini API key chahiye:
 
 1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) kholo
    aur Google account se sign in karo.
 2. **Create API key** dabao, key copy karo.
-3. ARONIC mein left side **Gemini API key** wale khane mein key lagao aur
+3. ARONIC mein **Settings** khol kar **Gemini key** wale khane mein key lagao aur
    **Save** dabao.
-4. Awaz wali list mein **Gemini Charon** chuno — ARONIC usi awaz mein
+4. Awaz wali list mein **Charon** chuno — ARONIC usi awaz mein
    salaam karega.
 
 **Sachi baatein:**
@@ -543,7 +543,7 @@ python aronic.py --lan
 ```
 
 Console par mobile URL aur 6 hindsay wala **PIN** ayega. Wahi URL aur PIN
-PC wali ARONIC screen ke **Mobile Remote** khane mein QR code ke saath bhi
+PC wali ARONIC screen par QR code ke saath bhi
 dikhega. Phone ko **usi WiFi** par rakho, QR scan karo ya URL likho, PIN
 lagao — ab phone se chat, awaz aur PC control sab chalega. Chat PC ke
 Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
@@ -702,7 +702,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **69 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **71 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -714,7 +714,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 69 tests
+├── test_aronic.py          # 71 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

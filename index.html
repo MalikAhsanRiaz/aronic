@@ -713,23 +713,23 @@ async function loadServerStatus(){
   }catch(e){ serverStatus = null; }
   const hs = $("hearingStatus");
   if(hs) hs.textContent = !serverStatus
-    ? "Sunna: browser wali awaz-pehchan (Whisper ke liye ARONIC ko aronic.py se chalao)."
+    ? "Sunna: Browser"
     : serverStatus.whisper_available
-      ? "Sunna: Whisper (" + serverStatus.whisper_model + ") tayyar hai — Urdu/Roman Urdu local PC par samjhta hai, internet nahi chahiye."
-      : "Sunna: browser wali pehchan. Behtar sunne ke liye PC par chalao: pip install faster-whisper (pehli dafa model download hoga).";
+      ? "Sunna: Whisper ✓"
+      : "Sunna: Browser";
   const info = $("mobileInfo"), details = $("mobileDetails"), pinField = $("pinField");
   if(!info) return;
   if(serverStatus && serverStatus.mobile_url){
-    info.textContent = "Mobile remote ON hai.";
+    info.textContent = "Mobile: ON";
     details.hidden = false;
     $("mobileUrl").textContent = serverStatus.mobile_url;
     $("mobilePin").textContent = serverStatus.pin || "";
   } else if(serverStatus && serverStatus.pin_required){
-    info.textContent = "Tum mobile se aye ho. Chat aur PC control ke liye PIN lagao.";
+    info.textContent = "PIN lagao";
     pinField.hidden = false;
     if(aronicPin()) $("pinStatus").textContent = "PIN ✓";
   } else if(serverStatus && serverStatus.lan){
-    info.textContent = "Mobile remote ON hai — URL aur PIN PC wali screen par dekho.";
+    info.textContent = "Mobile: ON";
   } else {
     info.textContent = "Mobile: OFF (--lan)";
   }
@@ -1395,7 +1395,7 @@ function playAudioBlob(blob, seq){
 async function neuralSpeak(clean, voice, seq){
   const res = await fetch("/api/speak", {
     method:"POST",
-    headers:{"Content-Type":"application/json"},
+    headers:apiHeaders({"Content-Type":"application/json"}),
     body:JSON.stringify({text:clean, voice})
   });
   if(!res.ok) throw new Error("speak " + res.status);

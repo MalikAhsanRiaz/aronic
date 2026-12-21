@@ -799,5 +799,37 @@ class WhisperMetadataErrorsRegressionTests(unittest.TestCase):
             self.assertIn("av>=12", f.read())
 
 
+class FinalAuditRegressionTests(unittest.TestCase):
+    def test_speak_sends_pin_header_for_mobile(self):
+        with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        speak = html.split('fetch("/api/speak"')[1][:300]
+        self.assertIn("apiHeaders", speak)
+
+    def test_static_files_whitelist_no_code_leak(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        server = aronic.make_server(0, lan=True, pin="123456")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for path, want in [("/index.html", 200), ("/aronic.py", 404),
+                               ("/docs/../aronic.py", 404),
+                               ("/BUILD-APP.bat", 404)]:
+                try:
+                    with urllib.request.urlopen(
+                            "http://127.0.0.1:%d%s" % (port, path),
+                            timeout=5) as res:
+                        res.read()
+                        got = res.status
+                except urllib.error.HTTPError as exc:
+                    got = exc.code
+                self.assertEqual(got, want, path)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
