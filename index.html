@@ -159,6 +159,10 @@ textarea{resize:vertical;min-height:78px}
   70%{box-shadow:0 0 0 9px rgba(46,230,168,0)}
   100%{box-shadow:0 0 0 0 rgba(46,230,168,0)}
 }
+.fast-box{margin-top:14px;padding:13px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.03)}
+.fast-box.on{border-color:rgba(46,230,168,.5)}
+.key-row{display:flex;gap:8px}.key-row input{flex:1}.key-row .btn{flex:none}
+#speedPill b{color:var(--ok)}
 #roomPill{display:none}
 #roomPill.show{display:inline-flex}
 #roomPill .dot{background:var(--ok);box-shadow:0 0 12px var(--ok);animation:roomPulse 1.6s infinite}
@@ -272,6 +276,7 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
   </div>
   <div class="topbar-meta">
     <span class="pill" id="roomPill"><span class="dot"></span><b>Room mode sun raha hai</b></span>
+    <span class="pill" id="speedPill"><span class="pill-label">Speed</span><b id="speedValue">—</b></span>
     <span class="pill"><span class="pill-label">Mode</span><b id="headerMode">Friend</b></span>
     <span class="pill"><span id="ollamaDot" class="dot"></span><span id="ollamaStatus">Checking local Ollama…</span></span>
   </div>
@@ -300,12 +305,33 @@ footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5
         <select id="voicePicker">
           <option value="ur-PK-AsadNeural" selected>Asad — mardana asal insani awaz</option>
           <option value="ur-PK-UzmaNeural">Uzma — zanana asal insani awaz</option>
+          <option value="gemini-charon">Gemini Charon — Stonic jaisi awaz (API key chahiye)</option>
           <option value="browser">Browser voice (offline)</option>
         </select>
       </div>
       <div class="field">
         <label for="modelSelect">Ollama model</label>
         <select id="modelSelect"><option value="">Demo mode (no model yet)</option></select>
+      </div>
+      <div class="fast-box on" id="fastBox">
+        <div class="room-head"><h3>Fast mode — fori jawab</h3>
+        <button class="btn active" id="fastToggle" type="button" aria-pressed="true">Fast: ON</button></div>
+        <p class="small">Chhota tez model (<b>llama3.2:1b</b> ya <b>qwen2.5:1.5b</b>) ho to khud chun
+        liya jata hai, jawab chhota hota hai aur pehla jumla bantay hi bolna shuru ho jata hai.
+        Model na ho to Command Prompt mein chalao: <b>ollama pull llama3.2:1b</b></p>
+      </div>
+      <div class="field">
+        <label for="geminiKey">Gemini API key (sirf Charon awaz ke liye)</label>
+        <div class="key-row">
+          <input id="geminiKey" type="password" autocomplete="off" placeholder="Apni muft key yahan lagao">
+          <button class="btn" id="saveGeminiKey" type="button">Save</button>
+        </div>
+        <p class="small">Muft key yahan se milegi:
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+        — Google account se sign in karo, <b>Create API key</b> dabao, key copy karke upar lagao aur Save karo.
+        Phir awaz wali list mein <b>Gemini Charon</b> chuno. Key sirf is browser mein rehti hai
+        (localStorage), ARONIC use sirf Google ko bhejta hai, kahin aur nahi.
+        <button class="btn" id="clearGeminiKey" type="button" style="margin-top:8px">Key hatao</button></p>
       </div>
       <div class="field">
         <label for="voiceLang">Voice language</label>
@@ -442,6 +468,9 @@ let coreState = "idle"; // idle | listening | thinking | speaking
 let mode = localStorage.getItem("aronic-mode") || "Friend";
 let speakReplies = true;
 let chatBusy = false;
+let fastMode = localStorage.getItem("aronic-fast") !== "0";
+const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
+const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
 let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
 let memory = loadMemory();
 let history = [];
@@ -594,21 +623,73 @@ function demoReply(text){
   if(mode === "Guardian") return "Demo mode hai, lekin Guardian tools asal hain. Koi link mashkook lage to pehle yahan check karo, click baad mein.";
   return `Samajh gaya${name}. Abhi Ollama nahi mil raha, is liye ye demo jawab hai. Ollama chalte hi main tumhare local model se asal baat karunga.`;
 }
-async function askOllama(text){
+function extractSentences(buffer, flush=false){
+  const out = [];
+  let rest = buffer;
+  const re = /^([\s\S]*?[.!?؟۔]+["'”)]?)(\s+|$)/;
+  let m;
+  while((m = rest.match(re)) && m[1].trim().length >= 12){
+    out.push(m[1].trim());
+    rest = rest.slice(m[0].length);
+  }
+  if(flush && rest.trim()){ out.push(rest.trim()); rest = ""; }
+  return {sentences: out, rest};
+}
+function setSpeed(firstMs, totalMs){
+  const el = $("speedValue");
+  if(!el) return;
+  el.textContent = firstMs == null ? "—" :
+    (firstMs/1000).toFixed(1) + "s pehla lafz" +
+    (totalMs ? " · kul " + (totalMs/1000).toFixed(1) + "s" : "");
+}
+async function askOllamaStream(text, onToken){
   const model = $("modelSelect").value;
   if(!model) return null;
+  const fastRule = fastMode ?
+    " FAST MODE: jawab bohat chhota rakho, zyada se zyada 2-3 jumlay, seedha matlab ki baat." : "";
   const messages = [
-    {role:"system", content: PERSONALITIES[mode] + memoryLine()},
+    {role:"system", content: PERSONALITIES[mode] + fastRule + memoryLine()},
     ...history.slice(-8),
     {role:"user", content:text}
   ];
+  const started = performance.now();
+  let firstTokenMs = null;
   const res = await fetch(OLLAMA + "/api/chat", {
     method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({model, messages, stream:false})
+    body: JSON.stringify({model, messages, stream:true,
+      options: fastMode
+        ? {num_predict:120, temperature:0.6, num_ctx:2048}
+        : {num_predict:400, temperature:0.7, num_ctx:4096}})
   });
-  if(!res.ok) throw new Error("Ollama HTTP " + res.status);
-  const data = await res.json();
-  return data?.message?.content?.trim() || null;
+  if(!res.ok || !res.body) throw new Error("Ollama HTTP " + res.status);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", full = "";
+  while(true){
+    const {done, value} = await reader.read();
+    if(done) break;
+    buffer += decoder.decode(value, {stream:true});
+    let nl;
+    while((nl = buffer.indexOf("\n")) >= 0){
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if(!line) continue;
+      try{
+        const data = JSON.parse(line);
+        const piece = data?.message?.content || "";
+        if(piece){
+          if(firstTokenMs === null){
+            firstTokenMs = performance.now() - started;
+            setSpeed(firstTokenMs, null);
+          }
+          full += piece;
+          onToken(piece, full);
+        }
+      }catch(e){ /* adhoori line, agli dafa */ }
+    }
+  }
+  setSpeed(firstTokenMs, performance.now() - started);
+  return full.trim() || null;
 }
 async function sendChat(text){
   text = text.trim(); if(!text || chatBusy) return;
@@ -616,17 +697,37 @@ async function sendChat(text){
   try{
     addMsg("user", text);
     setCoreState("thinking","Thinking…");
+    const learned = learnFrom(text);
+    const botDiv = addMsg("bot", learned ? learned + "\n\n" : "");
+    const botText = botDiv.childNodes[1];
+    let spokenBuffer = "";
     let reply = null;
-    try { reply = await askOllama(text); } catch { reply = null; }
+    const feedSpeech = (piece, flush=false) => {
+      spokenBuffer += piece;
+      const {sentences, rest} = extractSentences(spokenBuffer, flush);
+      spokenBuffer = rest;
+      for(const sentence of sentences) enqueueSpeech(sentence);
+    };
+    if(learned) feedSpeech(learned + " ");
+    try{
+      reply = await askOllamaStream(text, (piece, full) => {
+        botText.textContent = (learned ? learned + "\n\n" : "") + full;
+        $("chat").scrollTop = $("chat").scrollHeight;
+        feedSpeech(piece); // pehla mukammal jumla foran bolna shuru
+      });
+    }catch(e){ reply = null; }
     if(reply){
-      const learned = learnFrom(text);
-      if(learned) reply = learned + "\n\n" + reply;
+      feedSpeech("", true);
+      botText.textContent = (learned ? learned + "\n\n" : "") + reply;
     } else {
       reply = demoReply(text);
+      stopSpeaking(); // demo jawab mein yaad wali baat pehle se hai
+      botText.textContent = reply;
+      setSpeed(null, null);
+      enqueueSpeech(reply);
     }
     history.push({role:"user",content:text},{role:"assistant",content:reply});
-    addMsg("bot", reply);
-    await speak(reply); // room mode jawab khatam honay par khud resume hota hai
+    await waitSpeechQueue(); // room mode jawab khatam honay par resume hota hai
     if(!speakReplies){
       setCoreState(roomMode ? "listening" : "idle",
         roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
@@ -656,9 +757,17 @@ async function refreshModels(){
       $("ollamaStatus").textContent = "Ollama online — no model pulled yet";
     } else {
       for(const name of models){
-        const o = document.createElement("option"); o.value=name; o.textContent=name; sel.appendChild(o);
+        const o = document.createElement("option"); o.value=name;
+        o.textContent = name + (FAST_MODELS.includes(name) ? " ⚡ fast" : "");
+        sel.appendChild(o);
       }
       $("ollamaStatus").textContent = `Ollama online — ${models.length} model${models.length>1?"s":""}`;
+      if(fastMode){
+        const fast = FAST_MODELS.find(m => models.includes(m));
+        if(fast) sel.value = fast;
+        else $("ollamaStatus").textContent =
+          "Ollama online — tez jawab ke liye: ollama pull llama3.2:1b";
+      }
     }
     $("ollamaDot").classList.add("on");
   }catch{
@@ -695,7 +804,37 @@ function finishSpeaking(seq){
   if(seq !== undefined && seq !== speakSeq) return;
   if(speechResolve){ const done = speechResolve; speechResolve = null; done(); }
 }
+let speechQueue = [];
+let speechPlaying = false;
+let speechQueueWaiters = [];
+function waitSpeechQueue(){
+  if(!speechPlaying && !speechQueue.length) return Promise.resolve();
+  return new Promise(r => speechQueueWaiters.push(r));
+}
+function enqueueSpeech(text){
+  if(!speakReplies) return;
+  const clean = String(text).replace(/[*_#`>]/g,"").trim().slice(0, 600);
+  if(clean) speechQueue.push(clean);
+  processSpeechQueue();
+}
+async function processSpeechQueue(){
+  if(speechPlaying) return;
+  speechPlaying = true;
+  pauseRoomListening(); // apni awaz sun kar khud na jaag jaye (echo rokna)
+  try{
+    while(speechQueue.length && speakReplies){
+      const sentence = speechQueue.shift();
+      await speakOne(sentence);
+    }
+  } finally {
+    speechPlaying = false;
+    const waiters = speechQueueWaiters; speechQueueWaiters = [];
+    waiters.forEach(r => r());
+    if(roomMode && !chatBusy) resumeRoomListening();
+  }
+}
 function stopSpeaking(resumeRoom = false){
+  speechQueue = [];
   speakSeq++;
   if(currentAudio){ currentAudio.pause(); currentAudio = null; }
   if("speechSynthesis" in window) speechSynthesis.cancel();
@@ -727,51 +866,132 @@ function browserSpeak(clean, seq){
     speechSynthesis.speak(u);
   });
 }
-async function speak(text){
-  if(!speakReplies) return;
-  const clean = text.replace(/[*_#`>]/g,"").slice(0, 600);
-  if(!clean.trim()) return;
-  stopSpeaking();
-  const seq = speakSeq;
-  pauseRoomListening(); // apni awaz sun kar khud na jaag jaye (echo rokna)
-  const voice = $("voicePicker").value;
-  if(voice !== "browser"){
-    setCoreState("thinking","Awaz tayyar ho rahi hai…");
-    try{
-      const res = await fetch("/api/speak", {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({text:clean, voice})
-      });
-      if(!res.ok) throw new Error("speak " + res.status);
-      const blob = await res.blob();
-      if(seq !== speakSeq) return; // purani awaz, chor do
-      const audio = new Audio(URL.createObjectURL(blob));
-      currentAudio = audio;
-      audio.onplay = () => setCoreState("speaking","Speaking…");
-      const played = new Promise(resolve => { speechResolve = resolve; });
-      audio.onended = audio.onerror = () => {
-        if(currentAudio === audio) currentAudio = null;
-        if(seq !== speakSeq) return;
+function pcmToWavBlob(base64, sampleRate = 24000){
+  const raw = atob(base64);
+  const pcm = new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++) pcm[i] = raw.charCodeAt(i);
+  const buffer = new ArrayBuffer(44 + pcm.length);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => { for(let i=0;i<str.length;i++) view.setUint8(off+i, str.charCodeAt(i)); };
+  writeStr(0,"RIFF"); view.setUint32(4, 36 + pcm.length, true); writeStr(8,"WAVE");
+  writeStr(12,"fmt "); view.setUint32(16,16,true); view.setUint16(20,1,true);
+  view.setUint16(22,1,true); view.setUint32(24,sampleRate,true);
+  view.setUint32(28,sampleRate*2,true); view.setUint16(32,2,true); view.setUint16(34,16,true);
+  writeStr(36,"data"); view.setUint32(40,pcm.length,true);
+  new Uint8Array(buffer,44).set(pcm);
+  return new Blob([buffer], {type:"audio/wav"});
+}
+async function geminiSpeak(clean, seq){
+  const key = localStorage.getItem("aronic-gemini-key") || "";
+  if(!key) throw new Error("Gemini key nahi lagi");
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      GEMINI_TTS_MODEL + ":generateContent",
+    {method:"POST",
+     headers:{"Content-Type":"application/json", "x-goog-api-key": key},
+     body: JSON.stringify({
+       contents:[{parts:[{text:
+         "Say this in a natural, warm Pakistani Roman Urdu voice: " + clean}]}],
+       generationConfig:{
+         responseModalities:["AUDIO"],
+         speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Charon"}}}
+       }})});
+  if(!res.ok) throw new Error("Gemini TTS " + res.status);
+  const data = await res.json();
+  const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+  if(!part) throw new Error("Gemini audio nahi aya");
+  const rate = parseInt((part.inlineData.mimeType.match(/rate=(\d+)/) || [])[1] || "24000", 10);
+  return playAudioBlob(pcmToWavBlob(part.inlineData.data, rate), seq);
+}
+function playAudioBlob(blob, seq){
+  return new Promise((resolve, reject) => {
+    if(seq !== speakSeq){ resolve(); return; }
+    const audio = new Audio(URL.createObjectURL(blob));
+    currentAudio = audio;
+    speechResolve = resolve;
+    audio.onplay = () => setCoreState("speaking","Speaking…");
+    audio.onended = () => {
+      if(currentAudio === audio) currentAudio = null;
+      if(seq === speakSeq){
         setCoreState(roomMode ? "listening" : "idle",
           roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
-        finishSpeaking(seq);
-        resumeRoomListening();
-      };
-      await audio.play();
-      await played; // jawab pura honay tak room mode ruka rahe
-      return;
-    }catch(e){
-      if(seq !== speakSeq) return;
-      /* neural awaz nahi mili — browser voice par gir jao */
+      }
+      finishSpeaking(seq);
+    };
+    audio.onerror = () => { finishSpeaking(seq); reject(new Error("audio play fail")); };
+    audio.play().catch(err => { finishSpeaking(seq); reject(err); });
+  });
+}
+async function neuralSpeak(clean, voice, seq){
+  const res = await fetch("/api/speak", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({text:clean, voice})
+  });
+  if(!res.ok) throw new Error("speak " + res.status);
+  return playAudioBlob(await res.blob(), seq);
+}
+async function speakOne(clean){
+  if(!speakReplies || !clean.trim()) return;
+  const seq = speakSeq;
+  const voice = $("voicePicker").value;
+  setCoreState("thinking","Awaz tayyar ho rahi hai…");
+  try{
+    if(voice === "gemini-charon"){
+      try{ await geminiSpeak(clean, seq); return; }
+      catch(e){ if(seq !== speakSeq) return; /* Charon na mile to Asad */ }
+      await neuralSpeak(clean, "ur-PK-AsadNeural", seq); return;
     }
+    if(voice !== "browser"){ await neuralSpeak(clean, voice, seq); return; }
+    throw new Error("browser voice");
+  }catch(e){
+    if(seq !== speakSeq) return;
+    await browserSpeak(clean, seq); // kabhi khamosh nahi
   }
-  await browserSpeak(clean, seq);
+}
+async function speak(text){
+  enqueueSpeech(text);
+  await waitSpeechQueue();
 }
 $("voicePicker").value = localStorage.getItem("aronic-voice") || "ur-PK-AsadNeural";
 $("voicePicker").onchange = () => {
   localStorage.setItem("aronic-voice", $("voicePicker").value);
+  if($("voicePicker").value === "gemini-charon" &&
+     !localStorage.getItem("aronic-gemini-key")){
+    addMsg("bot","Charon awaz ke liye pehle Gemini API key lagao. " +
+      "aistudio.google.com/apikey se muft key banao, upar wale khane mein lagao aur Save dabao. " +
+      "Tab tak Asad awaz chalegi.");
+    return;
+  }
   speak("Assalam o alaikum Malik, main ARONIC hoon. Ye meri awaz hai.");
+};
+function renderFast(){
+  $("fastToggle").textContent = "Fast: " + (fastMode ? "ON" : "OFF");
+  $("fastToggle").classList.toggle("active", fastMode);
+  $("fastToggle").setAttribute("aria-pressed", fastMode ? "true" : "false");
+  $("fastBox").classList.toggle("on", fastMode);
+}
+$("fastToggle").onclick = () => {
+  fastMode = !fastMode;
+  localStorage.setItem("aronic-fast", fastMode ? "1" : "0");
+  renderFast();
+  if(fastMode) refreshModels(); // tez model ho to khud chun lo
+  addMsg("bot", fastMode
+    ? "Fast mode on. Jawab chhota aur fori hoga, pehla jumla bantay hi bolna shuru kar dunga."
+    : "Fast mode band. Ab jawab tafseeli hoga, lekin waqt zyada lagega.");
+};
+renderFast();
+$("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
+$("saveGeminiKey").onclick = () => {
+  const key = $("geminiKey").value.trim();
+  if(!key){ addMsg("bot","Pehle key likho, phir Save dabao."); return; }
+  localStorage.setItem("aronic-gemini-key", key);
+  addMsg("bot","Gemini key save ho gayi, sirf is browser mein. Ab awaz wali list mein Gemini Charon chuno.");
+};
+$("clearGeminiKey").onclick = () => {
+  localStorage.removeItem("aronic-gemini-key");
+  $("geminiKey").value = "";
+  addMsg("bot","Gemini key hata di. Ab Asad awaz chalegi.");
 };
 $("speakToggle").onclick = () => {
   speakReplies = !speakReplies;

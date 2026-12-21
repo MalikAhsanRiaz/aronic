@@ -337,6 +337,71 @@ khamosh kabhi nahi rehta. Windows par `START-ARONIC.bat` pehli dafa
 `edge-tts` khud install kar deta hai; Kali par `pip install -r requirements.txt`
 chala lo.
 
+### Fast mode — fori jawab, intezar khatam
+
+Pehle ARONIC poora jawab banne ka intezar karta tha, phir bolta tha — is
+liye sust lagta tha. Ab teen cheezein mil kar jawab fori karti hain:
+
+1. **Streaming jawab** — model ke alfaaz bantay hi screen par nazar ate
+   hain, poora jawab mukammal honay ka intezar nahi hota.
+2. **Pehla jumla foran bolna** — pehla mukammal jumla bantay hi ARONIC
+   bolna shuru kar deta hai, baaki jawab peeche banta rehta hai aur
+   jumla-ba-jumla awaz ki line mein lag jata hai.
+3. **Fast mode** (left side, default ON) — chhota tez model ho to khud
+   chun liya jata hai aur jawab 2-3 jumlon tak mehdood rehta hai.
+
+Tez model ke liye ek dafa ye chalao (lagbhag 1.3 GB):
+
+```bash
+ollama pull llama3.2:1b
+```
+
+Ya `ollama pull qwen2.5:1.5b` bhi chalega. Model jitna chhota, jawab
+utna tez — lekin bohat mushkil sawalon par bara model behtar hota hai,
+is liye Fast band karke bara model bhi chun sakte ho.
+
+Upar header mein **Speed** wala nishan har jawab par batata hai ke pehla
+lafz kitni dair mein aya aur kul kitna waqt laga — apni aankh se farq
+dekh sakte ho.
+
+**Sachi baat:** raftaar tumhare laptop aur model par hai. Chhota model
+aam laptop par pehla lafz aam taur par 1-2 second mein de deta hai, lekin
+pehli dafa model load honay par zyada waqt lag sakta hai. Ye cloud wali
+raftaar ka dawa nahi hai — dimagh tumhare PC par hai, yahi is ki khoobi
+bhi hai aur had bhi.
+
+### Gemini Charon awaz — Stonic jaisi awaz
+
+Awaz wali list mein ab **Gemini Charon** bhi hai — Google ki wahi awaz
+jo baray AI characters istemal karte hain. Is ke liye tumhari apni muft
+Gemini API key chahiye:
+
+1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) kholo
+   aur Google account se sign in karo.
+2. **Create API key** dabao, key copy karo.
+3. ARONIC mein left side **Gemini API key** wale khane mein key lagao aur
+   **Save** dabao.
+4. Awaz wali list mein **Gemini Charon** chuno — ARONIC usi awaz mein
+   salaam karega.
+
+**Sachi baatein:**
+
+- Key sirf tumhare browser mein rehti hai (localStorage). ARONIC use
+  sirf Google ki voice service ko bhejta hai, kahin aur nahi, aur key
+  kisi file ya GitHub par nahi jati. Key hatani ho to **Key hatao** dabao.
+- Charon awaz ke liye internet lazmi hai, aur jawab ka text Google ko
+  jata hai. Internet band ho, key na ho ya Google jawab na de to ARONIC
+  khud **Asad** awaz par, phir browser voice par gir jata hai — khamosh
+  kabhi nahi rehta.
+- Muft key ki had hoti hai (roz ke istemal ki limit). Had khatam ho to
+  aglay din tak Asad awaz chalegi.
+- Ye Gemini ka **preview** voice model hai (`gemini-2.5-flash-preview-tts`),
+  Google isay badal ya band kar sakta hai. Aisa ho to Asad awaz hamesha
+  mojood hai.
+- Charon awaz Urdu/Roman Urdu bol leti hai, lekin lehja Asad jitna
+  Pakistani nahi hota. Dono sun kar jo pasand aye wahi rakho.
+
+
 ### Room mode — door se bulao
 
 Haath lagaye baghair baat karni ho to **Room mode** on karo:
@@ -492,7 +557,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **26 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **33 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -504,7 +569,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 26 tests
+├── test_aronic.py          # 33 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao

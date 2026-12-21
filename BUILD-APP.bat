@@ -10,7 +10,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." desktop.py
+python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --icon aronic.ico desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

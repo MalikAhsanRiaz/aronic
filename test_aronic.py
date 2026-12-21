@@ -246,6 +246,55 @@ class DesktopAppTests(unittest.TestCase):
     def test_requirements_has_pywebview(self):
         self.assertIn("pywebview", self.read_file("requirements.txt"))
 
+class FastStreamingTests(unittest.TestCase):
+    """Streaming, fast mode, Gemini Charon aur speed indicator."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_index()
+
+    def test_streaming_chat(self):
+        for marker in ("stream:true", "getReader()", "askOllamaStream",
+                       "TextDecoder"):
+            self.assertIn(marker, self.html)
+
+    def test_sentence_queue_tts(self):
+        for marker in ("extractSentences", "enqueueSpeech",
+                       "processSpeechQueue", "waitSpeechQueue",
+                       "pehla mukammal jumla foran"):
+            self.assertIn(marker, self.html)
+
+    def test_fast_mode_toggle_and_models(self):
+        for marker in ('id="fastToggle"', "llama3.2:1b", "qwen2.5:1.5b",
+                       "ollama pull llama3.2:1b", "num_predict:120",
+                       "aronic-fast", "FAST MODE"):
+            self.assertIn(marker, self.html)
+
+    def test_gemini_charon_voice(self):
+        for marker in ("gemini-charon", "Charon",
+                       "gemini-2.5-flash-preview-tts",
+                       "generativelanguage.googleapis.com",
+                       "responseModalities", "prebuiltVoiceConfig",
+                       "pcmToWavBlob"):
+            self.assertIn(marker, self.html)
+
+    def test_gemini_key_local_only(self):
+        for marker in ('id="geminiKey"', 'id="saveGeminiKey"',
+                       "aronic-gemini-key", "aistudio.google.com/apikey",
+                       "x-goog-api-key"):
+            self.assertIn(marker, self.html)
+        # Key URL query mein kabhi nahi jani chahiye (log ho sakti hai)
+        self.assertNotIn("generateContent?key=", self.html)
+
+    def test_gemini_fallback_to_asad(self):
+        self.assertIn('neuralSpeak(clean, "ur-PK-AsadNeural", seq)',
+                      self.html)
+
+    def test_speed_indicator(self):
+        for marker in ('id="speedPill"', 'id="speedValue"',
+                       "firstTokenMs", "pehla lafz"):
+            self.assertIn(marker, self.html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
