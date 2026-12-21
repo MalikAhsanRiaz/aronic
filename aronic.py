@@ -619,6 +619,17 @@ def _volume_command(direction):
 
 
 def _pyautogui():
+    # DPI scaling (125%/150%) par coordinates screen se na milen to
+    # click galat jagah lagta hai — pehle process ko DPI-aware karo
+    if platform.system() == "Windows":
+        try:
+            import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
     import pyautogui  # ImportError -> 501, hint ke saath
     pyautogui.FAILSAFE = True  # mouse corner mein le jao to ruk jayega
     pyautogui.PAUSE = 0.12
@@ -814,15 +825,68 @@ def _ocr_screen_text(gui):
 
 
 # ------------------------------------------------- window saamne lana
+def _window_rect(window):
+    """Window ki asal jagah (left, top, right, bottom) ya None.
+
+    Click screen ke hisaab se nahi, WINDOW ke hisaab se honay chahiye:
+    window bari na ho, doosri jagah ho ya DPI scaling ho to puranay
+    screen-coordinate click khaali jagah par lagte thay aur WhatsApp
+    mein search/message kuch nahi hota tha.
+    """
+    if window is None:
+        return None
+    left = getattr(window, "left", None)
+    top = getattr(window, "top", None)
+    width = getattr(window, "width", None)
+    height = getattr(window, "height", None)
+    if None not in (left, top, width, height) and width > 200:
+        return (int(left), int(top), int(left + width),
+                int(top + height))
+    hwnd = getattr(window, "hwnd", None) or getattr(window, "_hWnd", None)
+    if hwnd and platform.system() == "Windows":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            rect = wintypes.RECT()
+            if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                return (rect.left, rect.top, rect.right, rect.bottom)
+        except Exception:
+            pass
+    return None
+
+
+def _minimize_aronic(gui, sleeper):
+    """ARONIC ki apni window peeche karo taake click asal app par lage."""
+    try:
+        windows = gui.getAllWindows() if hasattr(gui, "getAllWindows") \
+            else []
+        for window in windows or []:
+            if "aronic" in str(getattr(window, "title", "")).lower():
+                if hasattr(window, "minimize"):
+                    window.minimize()
+                elif platform.system() == "Windows":
+                    import ctypes
+                    hwnd = getattr(window, "hwnd", None) or \
+                        getattr(window, "_hWnd", None)
+                    if hwnd:
+                        ctypes.windll.user32.ShowWindow(hwnd, 6)
+                sleeper(0.4)
+                _visual_log("ARONIC window peeche kar di.")
+                return True
+    except Exception as exc:
+        _visual_log("ARONIC minimize fail: %s" % exc)
+    return False
+
+
 def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12):
     """App ki window dhoondo, saamne lao, bari (maximize) karo.
 
-    Asal bug yehi tha: app khul jati thi lekin ARONIC ki apni window
-    samne rehti thi, is liye click/type ARONIC par hi lagta tha aur
-    WhatsApp mein kuch nahi hota tha. Ab pehle window samne, phir kaam.
+    Window wapis milti hai (rect ke liye) ya False. Title se na mile
+    to process naam se bhi dhoondta hai (WhatsApp ki window ka title
+    kabhi chat wala naam ho jata hai).
     """
     parts = [p.lower() for p in title_parts if p]
-    # Koshishon ki had — sleeper nakli ho (test) tab bhi na atkay
+    _minimize_aronic(gui, sleeper)
     for _attempt in range(max(1, int(wait_s / 0.7))):
         window = _find_window(parts, gui)
         if window is not None:
@@ -836,13 +900,29 @@ def _bring_window_front(title_parts, gui, sleeper, steps, wait_s=12):
                 except Exception:
                     pass
                 sleeper(0.5)
-                if getattr(window, "isActive", True):
-                    _log_step(steps, "Window saamne la kar bari kar di.")
-                    return True
+                # pygetwindow ka isActive kabhi purana jawab deta hai —
+                # asal foreground check ctypes se, na ho to bhi window
+                # mili hai is liye rect walay click aagay barhao
+                rect = _window_rect(window)
+                _log_step(steps, "Window saamne la kar bari kar di.")
+                _visual_log("Window: %r rect=%s" % (
+                    getattr(window, "title", ""), rect))
+                return window
             except Exception as exc:
                 _visual_log("Window activate fail: %s" % exc)
+                # ctypes wala rasta try karo
+                if platform.system() == "Windows":
+                    win = _find_window_ctypes(parts)
+                    if win is not None:
+                        try:
+                            win.restore(); win.activate(); win.maximize()
+                            sleeper(0.5)
+                            _log_step(steps,
+                                      "Window saamne la kar bari kar di.")
+                            return win
+                        except Exception:
+                            pass
         sleeper(0.7)
-    # Aakhri koshish: Alt+Tab se pichli app samne lao
     try:
         gui.hotkey("alt", "tab")
         sleeper(0.8)
@@ -891,15 +971,50 @@ class _CtypesWindow:
         import ctypes
         return ctypes.windll.user32.GetForegroundWindow() == self.hwnd
 
+    @property
+    def left(self):
+        rect = _window_rect(self)
+        return rect[0] if rect else 0
+
+    @property
+    def top(self):
+        rect = _window_rect(self)
+        return rect[1] if rect else 0
+
+    @property
+    def width(self):
+        rect = _window_rect(self)
+        return rect[2] - rect[0] if rect else 0
+
+    @property
+    def height(self):
+        rect = _window_rect(self)
+        return rect[3] - rect[1] if rect else 0
+
     def restore(self):
         import ctypes
         ctypes.windll.user32.ShowWindow(self.hwnd, 9)  # SW_RESTORE
 
+    def minimize(self):
+        import ctypes
+        ctypes.windll.user32.ShowWindow(self.hwnd, 6)  # SW_MINIMIZE
+
     def activate(self):
         import ctypes
         user32 = ctypes.windll.user32
-        # Windows kabhi SetForegroundWindow rokta hai — Alt dabaa kar
-        # chhorne se ijazat mil jati hai (mashhoor tareeqa)
+        # Windows foreground rokta hai — Alt trick + thread attach
+        try:
+            fg = user32.GetForegroundWindow()
+            cur = user32.GetWindowThreadProcessId(fg, None)
+            mine = ctypes.windll.kernel32.GetCurrentThreadId()
+            if cur and cur != mine:
+                user32.AttachThreadInput(mine, cur, True)
+                try:
+                    user32.SetForegroundWindow(self.hwnd)
+                finally:
+                    user32.AttachThreadInput(mine, cur, False)
+        except Exception:
+            pass
         user32.keybd_event(0x12, 0, 0, 0)       # Alt down
         user32.SetForegroundWindow(self.hwnd)
         user32.BringWindowToTop(self.hwnd)
@@ -910,7 +1025,35 @@ class _CtypesWindow:
         ctypes.windll.user32.ShowWindow(self.hwnd, 3)  # SW_MAXIMIZE
 
 
+def _process_name_for_hwnd(hwnd):
+    """Window kis program ki hai (masalan WhatsApp.exe) ya ''."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        pid = wintypes.DWORD(0)
+        ctypes.windll.user32.GetWindowThreadProcessId(
+            hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        handle = ctypes.windll.kernel32.OpenProcess(
+            0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            if ctypes.windll.kernel32.QueryFullProcessImageNameW(
+                    handle, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value)
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    except Exception:
+        pass
+    return ""
+
+
 def _find_window_ctypes(parts):
+    """Title YA process naam se window — WhatsApp title badal jata hai."""
     try:
         import ctypes
         from ctypes import wintypes
@@ -922,15 +1065,18 @@ def _find_window_ctypes(parts):
             if not user32.IsWindowVisible(hwnd):
                 return True
             length = user32.GetWindowTextLengthW(hwnd)
-            if length <= 0:
-                return True
-            buf = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, buf, length + 1)
-            title = buf.value or ""
+            title = ""
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value or ""
             low = title.lower()
-            if "aronic" not in low and any(p in low for p in parts):
+            if "aronic" in low:
+                return True
+            proc = _process_name_for_hwnd(hwnd).lower()
+            if any(p in low or p in proc for p in parts):
                 win = _CtypesWindow(hwnd)
-                win.title = title
+                win.title = title or proc
                 win.isMinimized = bool(user32.IsIconic(hwnd))
                 found.append(win)
                 return False
@@ -1230,16 +1376,17 @@ def _visual_open_whatsapp(launcher=None, apps=None, opener=None,
 
 
 def _focus_search_and_type(gui, text, sleeper, steps, positions,
-                           shortcuts=(), what="naam"):
+                           shortcuts=(), what="naam",
+                           shortcuts_first=False):
     """Search khana kai tareeqon se focus karke naam type + verify.
 
     Har koshish: jagah click / shortcut, purana saaf, type, parh kar
     confirm. Jo tareeqa kaam kar jaye wahi ruk jata hai. Koi bhi na
     chale to saaf error — galat jagah type karke chup nahi rehta.
     """
-    attempts = [("click %s" % (pos,), pos) for pos in positions]
-    attempts += [("shortcut %s" % "+".join(keys), keys)
-                 for keys in shortcuts]
+    clicks = [("click %s" % (pos,), pos) for pos in positions]
+    keys = [("shortcut %s" % "+".join(k), k) for k in shortcuts]
+    attempts = keys + clicks if shortcuts_first else clicks + keys
     for label, target in attempts:
         try:
             gui.press("escape")
@@ -1276,41 +1423,57 @@ def _focus_search_and_type(gui, text, sleeper, steps, positions,
 
 
 def _visual_whatsapp_chat(contact, gui, sleeper, steps=None):
-    """Desktop app samne lao, naam search karke chat saamne kholo."""
+    """Desktop app samne lao, naam search karke chat saamne kholo.
+
+    Click window ke rect ke hisaab se hain (screen ke nahi) aur
+    search pehle Ctrl+F se focus hota hai — layout/DPI badle tab bhi
+    naam search khane mein hi jata hai, parh kar verify ke saath.
+    """
     steps = steps if steps is not None else []
-    width, height = gui.size()
-    _bring_window_front(["whatsapp"], gui, sleeper, steps)
-    width, height = gui.size()
+    window = _bring_window_front(["whatsapp"], gui, sleeper, steps)
+    sleeper(1.5)  # app load / chat list anay do
+    rect = _window_rect(window) or (0, 0) + gui.size()
+    left, top, right, bottom = rect
+    width, height = right - left, bottom - top
+    _visual_log("WhatsApp rect=%s contact=%r" % (rect, contact))
     if contact:
-        # Left wala hissa ~360px: search khana upar hota hai, layout
-        # ke hisaab se kai jagah try karo, phir keyboard shortcuts
-        positions = [(190, 78), (190, 108), (250, 92),
-                     (int(width * 0.13), 78), (150, 130)]
+        positions = [(left + 190, top + 78), (left + 190, top + 108),
+                     (left + 250, top + 92),
+                     (left + int(width * 0.13), top + 78),
+                     (left + 150, top + 130)]
         _focus_search_and_type(
             gui, contact, sleeper, steps, positions,
-            shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam")
-        sleeper(1.6)  # natayej anay do
+            shortcuts=[("ctrl", "f"), ("ctrl", "n")], what="naam",
+            shortcuts_first=True)
+        sleeper(1.8)  # natayej anay do
         ocr = _ocr_screen_text(gui)
         if ocr:
             _visual_log("Screen par parha: " + ocr.replace("\n", " ")[:200])
-        # Pehli chat: keyboard se (Down+Enter) zyada pakka hai,
-        # saath mein pehle natayej par click bhi (jo lag jaye)
+        # Pehli chat: keyboard Down+Enter, phir pehle natayej par
+        # click bhi (jo lag jaye) — dono window rect ke hisaab se
         gui.press("down")
         sleeper(0.4)
         gui.press("enter")
         sleeper(1.2)
-        _bring_window_front(["whatsapp"], gui, sleeper, steps, wait_s=3)
+        window = _bring_window_front(["whatsapp"], gui, sleeper,
+                                     steps, wait_s=3) or window
+        rect = _window_rect(window) or rect
+        left, top = rect[0], rect[1]
         _log_step(steps, "%s ki chat khol di hai." % contact)
     return width, height
 
 
 def _visual_whatsapp_message_box(message, gui, sleeper, steps):
     """Message wala khana focus karke message type + verify karo."""
-    width, height = gui.size()
-    positions = [(int(width * 0.58), height - 52),
-                 (int(width * 0.50), height - 60),
-                 (int(width * 0.65), height - 45),
-                 (int(width * 0.45), height - 70)]
+    window = _bring_window_front(["whatsapp"], gui, sleeper, steps,
+                                 wait_s=4)
+    rect = _window_rect(window) or (0, 0) + gui.size()
+    left, top, right, bottom = rect
+    width = right - left
+    positions = [(left + int(width * 0.58), bottom - 52),
+                 (left + int(width * 0.50), bottom - 60),
+                 (left + int(width * 0.65), bottom - 45),
+                 (left + int(width * 0.45), bottom - 70)]
     last_error = None
     for x, y in positions:
         try:
@@ -1341,7 +1504,10 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
     Pehle tasveer (docs/whatsapp-call.png / -video.png) se, na mile
     to upar-dayein hisse ki kai jagah. Voice aur video dono.
     """
-    width, _height = gui.size()
+    window = _bring_window_front(["whatsapp"], gui, sleeper, steps,
+                                 wait_s=4)
+    rect = _window_rect(window) or (0, 0) + gui.size()
+    width = rect[2]
     kind = "video" if video else "voice"
     for name in ("whatsapp-%s.png" % kind, "whatsapp-call.png"):
         img = os.path.join(HERE, "docs", name)
@@ -1359,9 +1525,9 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
     # Sirf EK click — kai jagah click karne se search/menu khul
     # sakta hai ya call lag kar kat sakti hai.
     offset = 150 if video else 110
-    _click_visible(gui, width - offset, 62)
+    _click_visible(gui, width - offset, rect[1] + 62)
     sleeper(0.8)
-    _visual_log("%s call click: x=%s y=62" % (kind, width - offset))
+    _visual_log("%s call click: x=%s y=%s" % (kind, width - offset, rect[1] + 62))
     ocr = _ocr_screen_text(gui)
     if ocr and re.search(r"calling|ringing|video call|voice call",
                          ocr, re.I):
@@ -1432,30 +1598,41 @@ def _chrome_user_data_dir():
 def scan_chrome_profiles(user_data_dir=None):
     """Browser profiles ke sirf NAAM parho — password kabhi nahi.
 
-    Local State file mein profile.info_cache hota hai: har profile
-    folder (Default / Profile 1 ...) ke saath us ka dikhai dene wala
-    naam. Wohi naam Malik ko bol kar poochha jata hai konsa account
-    istemal karun.
+    Local State ke info_cache se naam, aur User Data ke profile
+    folders se pakki list — dono mila kar. Pehle sirf info_cache
+    parha jata tha; naam khaali ho ya file lock ho to profile
+    ghayab lagta tha, ARONIC poochhta hi nahi tha aur Chrome apna
+    profile picker khol deta tha.
     """
     base = user_data_dir or _chrome_user_data_dir()
-    profiles = []
+    found = {}
     try:
         with open(os.path.join(base, "Local State"),
                   encoding="utf-8") as f:
             state = json.load(f)
         cache = (state.get("profile") or {}).get("info_cache") or {}
         for folder, info in cache.items():
-            name = _clean((info or {}).get("name"), 60)
-            if name and re.fullmatch(r"Default|Profile \d+|Guest Profile",
-                                     str(folder)):
-                profiles.append({"id": str(folder), "name": name})
+            if re.fullmatch(r"Default|Profile \d+", str(folder)):
+                name = _clean((info or {}).get("name"), 60)
+                found[str(folder)] = name or str(folder)
+    except Exception as exc:
+        _visual_log("Local State parhna fail: %s" % exc)
+    try:
+        if os.path.isdir(base):
+            for folder in os.listdir(base):
+                if re.fullmatch(r"Default|Profile \d+", folder) and \
+                        os.path.isdir(os.path.join(base, folder)):
+                    found.setdefault(folder, folder)
     except Exception:
         pass
-    if not profiles and os.path.isdir(base):
-        for folder in sorted(os.listdir(base)):
-            if re.fullmatch(r"Default|Profile \d+", folder):
-                profiles.append({"id": folder, "name": folder})
-    profiles.sort(key=lambda p: (p["id"] != "Default", p["id"]))
+    def sort_key(item):
+        folder = item[0]
+        return (0, 0) if folder == "Default" else \
+            (1, int(folder.split()[1]))
+    profiles = [{"id": folder, "name": name}
+                for folder, name in sorted(found.items(), key=sort_key)]
+    _visual_log("Profiles mile: %s" %
+                [(x["id"], x["name"]) for x in profiles])
     return profiles
 
 
@@ -1475,15 +1652,47 @@ def _chrome_exe():
     return "chrome"
 
 
-def _launch_browser_profile(profile_id, profiles=None, runner=None):
-    """Chuna hua profile kholo — ID scanned list se match lazmi hai."""
+def _launch_browser_profile(profile_id, profiles=None, runner=None,
+                            url=None):
+    """Chuna hua profile seedha URL ke saath kholo.
+
+    --profile-directory + --no-first-run se Chrome ka profile
+    picker bypass ho jata hai; URL saath denay se site seedhi
+    khulti hai, picker par Ctrl+L type nahi hota. ID scanned list
+    se match lazmi hai.
+    """
     known = profiles if profiles is not None else scan_chrome_profiles()
-    match = next((p for p in known if p["id"] == profile_id), None)
+    match = next((x for x in known if x["id"] == profile_id), None)
     if match is None:
         raise ValueError("ye profile laptop par nahi mila")
-    (runner or (lambda cmd: subprocess.Popen(cmd)))(
-        [_chrome_exe(), "--profile-directory=" + match["id"]])
+    cmd = [_chrome_exe(), "--profile-directory=" + match["id"],
+           "--no-first-run", "--no-default-browser-check"]
+    if url:
+        cmd.append(url)
+    _visual_log("Browser launch: %s" % " ".join(cmd[1:]))
+    (runner or (lambda c: subprocess.Popen(c)))(cmd)
     return match
+
+
+def _browser_profile_choice(params, profiles):
+    """Kai profiles hon aur chuna hua na ho/ghalat ho to pehle poochho.
+
+    Ye server wala pakka check hai: page kisi wajah se na poochh
+    sakay tab bhi Chrome picker nahi khulega — pehle Malik chunay ga.
+    Ek hi profile ho to sawal nahi, wahi khulega.
+    """
+    known = profiles if profiles is not None else scan_chrome_profiles()
+    if len(known) < 2:
+        return None
+    chosen = str((params or {}).get("profile") or "")
+    if any(x["id"] == chosen for x in known):
+        return None
+    return {"ok": True, "needs_choice": True,
+            "choice_kind": "profile",
+            "choices": [x["name"] for x in known],
+            "choice_ids": [x["id"] for x in known],
+            "message": "Malik, laptop par %d account/profile mile "
+                       "hain. Konsa istemal karun?" % len(known)}
 
 
 # Site search: sirf yehi sites, har ek ka search khana kahan hota hai
@@ -1519,17 +1728,27 @@ VISUAL_SITES = {
 
 
 def _visual_browser(gui, sleeper, runner=None, opener=None,
-                    profile=None, profiles=None, steps=None):
-    """Browser saamne kholo, window samne lao, bari karo."""
+                    profile=None, profiles=None, steps=None, url=None):
+    """Browser saamne kholo — profile seedha, picker kabhi nahi."""
     steps = steps if steps is not None else []
-    if profile:
-        _launch_browser_profile(profile, profiles=profiles,
-                                runner=runner)
+    known = profiles if profiles is not None else scan_chrome_profiles()
+    chosen = profile
+    if not any(x["id"] == chosen for x in known):
+        chosen = known[0]["id"] if len(known) == 1 else None
+    if chosen:
+        _launch_browser_profile(chosen, profiles=known,
+                                runner=runner, url=url)
+    elif url:
+        # Profile maloom nahi — phir bhi chrome.exe seedha URL ke
+        # saath, shortcut se khaali browser nahi
+        (runner or (lambda c: subprocess.Popen(c)))(
+            [_chrome_exe(), "--no-first-run",
+             "--no-default-browser-check", url])
     else:
         try:
             launch_installed_app("chrome", opener=opener, runner=runner)
         except Exception:
-            (runner or (lambda cmd: subprocess.Popen(cmd)))(
+            (runner or (lambda c: subprocess.Popen(c)))(
                 _app_command("chrome"))
     _bring_window_front(["chrome", "google chrome"], gui, sleeper, steps)
     return steps
@@ -1563,8 +1782,9 @@ def _visual_site_search(site, query, gui, sleeper, runner=None,
         raise ValueError("ye site allowed nahi hai: %s" % site)
     steps = []
     _visual_browser(gui, sleeper, runner, opener, profile, profiles,
-                    steps)
-    _visual_goto(gui, sleeper, steps, info["domain"])
+                    steps, url="https://" + info["domain"])
+    sleeper(2.5)  # site load honay do
+    _log_step(steps, "%s khol di hai." % info["domain"])
     if not query:
         return steps
     width, height = gui.size()
@@ -1649,6 +1869,14 @@ def perform_action(action, params=None, opener=None, runner=None,
             except Exception:
                 return None
         return None
+
+    if action in ("youtube_home", "youtube_search", "site_search",
+                  "google_search", "open_mail", "browser_home") or \
+            (action == "open_app" and
+             _norm_app_name(params.get("app")) == "chrome"):
+        choice = _browser_profile_choice(params, profiles)
+        if choice is not None:
+            return choice
 
     if action in ("youtube_home", "youtube_search"):
         query = _clean(params.get("query"), 200)
@@ -1789,11 +2017,12 @@ def perform_action(action, params=None, opener=None, runner=None,
         vgui = visual_gui()
         if vgui is not None:
             steps = []
-            _visual_browser(vgui, sleeper, runner, opener,
-                            params.get("profile"), profiles, steps)
-            _visual_goto(vgui, sleeper, steps,
-                         "mail.google.com" if action == "open_mail"
-                         else "google.com")
+            _visual_browser(
+                vgui, sleeper, runner, opener,
+                params.get("profile"), profiles, steps,
+                url="https://mail.google.com"
+                if action == "open_mail" else "https://www.google.com")
+            sleeper(2.0)
             label = "Mail" if action == "open_mail" else "Search"
             _log_step(steps, label + " saamne khol diya hai.")
             return {"ok": True, "visual": True, "steps": steps,
@@ -1838,6 +2067,13 @@ def perform_action(action, params=None, opener=None, runner=None,
                         "choices": [c["name"] for c in candidates],
                         "message": "Malik, “%s” naam ki kai apps mili "
                                    "hain. Konsi kholun?" % app_name}
+        if _norm_app_name(app_name) == "chrome" and params.get("profile"):
+            steps = []
+            _launch_browser_profile(params["profile"],
+                                    profiles=profiles, runner=runner)
+            return {"ok": True, "visual": True, "app": "Chrome",
+                    "steps": steps,
+                    "message": "Browser khol diya hai, saamne dekho."}
         app, steps = _visual_generic_app(
             params.get("app_id") or app_name,
             search=search, text=text, gui=gui,

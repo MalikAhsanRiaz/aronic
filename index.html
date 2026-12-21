@@ -1379,9 +1379,13 @@ function askChoice(title, options, rememberKey = ""){
     });
     div.appendChild(row);
     $("chat").scrollTop = $("chat").scrollHeight;
-    enqueueSpeech(title + " " +
+    const question = title + " " +
       options.map((o, i) => (i + 1) + " number " + o.label).join(", ") +
-      ". Number ya naam bolo.");
+      ". Number ya naam bolo.";
+    if(geminiLiveActive)
+      geminiLiveSendText("[System note: Malik se ye sawal Roman Urdu " +
+        "mein bol kar poochho aur jawab ka intezar karo: " + question + "]");
+    else enqueueSpeech(question);
   });
 }
 function answerChoice(text){
@@ -1404,7 +1408,8 @@ function answerChoice(text){
   const resolve = pendingChoice.resolve;
   pendingChoice = null;
   addMsg("bot", "Theek hai Malik, " + pick.label + " wala chun liya.");
-  enqueueSpeech("Theek hai Malik, " + pick.label + " wala.");
+  if(!geminiLiveActive)
+    enqueueSpeech("Theek hai Malik, " + pick.label + " wala.");
   resolve(pick);
   return true;
 }
@@ -1418,6 +1423,11 @@ async function chooseChromeProfile(force = false){
   }catch(e){ profiles = []; }
   if(profiles.length < 2) return profiles[0] ? profiles[0].id : "";
   if(force) localStorage.removeItem("aronic-chrome-profile");
+  const saved = localStorage.getItem("aronic-chrome-profile") || "";
+  if(saved && !profiles.some(p => p.id === saved)){
+    localStorage.removeItem("aronic-chrome-profile");
+    localStorage.removeItem("aronic-chrome-profile-name");
+  }
   const pick = await askChoice(
     "Malik, laptop par " + profiles.length +
     " account/profile mile hain. Konsa istemal karun?",
@@ -1464,13 +1474,21 @@ async function executePcAction(cmd){
       throw new Error(data.error || ("HTTP " + res.status));
     }
     if(data.needs_choice && data.choices && data.choices.length > 1){
-      const rememberKey = data.choice_kind === "song"
+      const rememberKey = data.choice_kind === "profile"
+        ? "aronic-chrome-profile"
+        : data.choice_kind === "song"
         ? "aronic-song-" + (cmd.params.query || "").toLowerCase()
         : "aronic-app-" + (cmd.params.app || "").toLowerCase();
       const pick = await askChoice(data.message,
-        data.choices.map((label, i) => ({id:i, label})), rememberKey);
+        data.choices.map((label, i) => ({
+          id: data.choice_ids ? data.choice_ids[i] : i, label})),
+        rememberKey);
       if(!pick) return;
-      const next = data.choice_kind === "song"
+      if(data.choice_kind === "profile")
+        localStorage.setItem("aronic-chrome-profile-name", pick.label);
+      const next = data.choice_kind === "profile"
+        ? {...cmd, params:{...cmd.params, profile:String(pick.id)}}
+        : data.choice_kind === "song"
         ? {...cmd, params:{...cmd.params, ask_choice:false,
                            choice_index:Number(pick.id)}}
         : {...cmd, params:{...cmd.params, app_id:pick.label}};
@@ -1495,7 +1513,26 @@ async function executePcAction(cmd){
     narrateStep("Ye kaam ruk gaya hai Malik: " + e.message);
   }
 }
+let pendingConfirm = null;
+function answerConfirm(text){
+  if(!pendingConfirm) return false;
+  const t = " " + String(text || "").toLowerCase().trim() + " ";
+  const cmd = pendingConfirm;
+  if(/\b(haan|han|yes|type karo|kar do|karo|bhej do)\b/.test(t)){
+    pendingConfirm = null;
+    addMsg("bot", "Theek hai Malik, abhi type karta hon — saamne dekho.");
+    executePcAction(cmd);
+    return true;
+  }
+  if(/\b(nahi|na|no|rehne do|mat karo)\b/.test(t)){
+    pendingConfirm = null;
+    addMsg("bot", "Theek hai, message nahi bheja.");
+    return true;
+  }
+  return false;
+}
 function confirmPcAction(cmd){
+  pendingConfirm = cmd;
   const div = addMsg("bot", "Message type karun?\n" +
     cmd.params.contact + " ko: “" + cmd.params.message + "”\n" +
     "Main desktop app mein saamne type karunga — Send tum khud dabao ge.");
@@ -1506,8 +1543,14 @@ function confirmPcAction(cmd){
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
   // Tasdeeq (echo) pehle ho chuki hai — seedha kaam karo
-  yes.onclick = () => { row.remove(); executePcAction(cmd); };
-  no.onclick = () => { row.remove(); addMsg("bot", "Theek hai, message nahi bheja."); };
+  yes.onclick = () => { pendingConfirm = null; row.remove();
+                        executePcAction(cmd); };
+  no.onclick = () => { pendingConfirm = null; row.remove();
+                       addMsg("bot", "Theek hai, message nahi bheja."); };
+  if(geminiLiveActive)
+    geminiLiveSendText("[System note: Malik se Roman Urdu mein poochho: " +
+      cmd.params.contact + " ko ye message type karun? " +
+      cmd.params.message + " — haan ya nahi bolo.]");
   row.append(yes, no); div.appendChild(row);
   $("chat").scrollTop = $("chat").scrollHeight;
 }
@@ -1728,6 +1771,10 @@ function geminiLiveMaybeCommand(transcript){
   const heard = String(transcript || "").trim();
   if(!heard) return;
   const command = fuzzyNormalizeCommand(heard) || heard;
+  if(typeof pendingChoice !== "undefined" && pendingChoice &&
+     answerChoice(command)) return;
+  if(typeof pendingConfirm !== "undefined" && pendingConfirm &&
+     answerConfirm(command)) return;
   const now = Date.now();
   if(command === geminiLiveLastCommand &&
      now - geminiLiveLastCommandAt < 8000) return; // dobara nahi
@@ -2374,6 +2421,10 @@ async function sendChat(text){
   text = text.trim(); if(!text) return;
   // Profile wala sawal khula ho to number/naam wala jawab pehle lo
   if(pendingChoice && answerChoice(text)){
+    addMsg("user", text);
+    return;
+  }
+  if(pendingConfirm && answerConfirm(text)){
     addMsg("user", text);
     return;
   }

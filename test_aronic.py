@@ -399,17 +399,21 @@ class WhisperHearingTests(unittest.TestCase):
 
 
 class FakeWindow:
-    def __init__(self, title):
+    def __init__(self, title, left=0, top=0, width=1600, height=900):
         self.title = title
         self.isMinimized = True
         self.isActive = False
         self.maximized = False
+        self.left, self.top = left, top
+        self.width, self.height = width, height
     def restore(self):
         self.isMinimized = False
     def activate(self):
         self.isActive = True
     def maximize(self):
         self.maximized = True
+    def minimize(self):
+        self.isMinimized = True
 
 
 class FakeGui:
@@ -448,7 +452,7 @@ class FakeGui:
         self.clicks.append((x, y))
         if y < 150:
             self.focus = "search"
-        elif y > 800:
+        elif y > 700:
             self.focus = "message"
         else:
             self.focus = "main"
@@ -769,7 +773,8 @@ class VisualDesktopTests(unittest.TestCase):
             apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
             opener=lambda u: None)
         self.assertTrue(r["visual"])
-        self.assertIn("youtube.com", gui.typed)
+        # Site seedhi URL se khulti hai (picker bypass), search type hota hai
+        self.assertTrue(any("https://youtube.com" in str(c) for c in ran))
         self.assertIn("atif aslam gana", gui.typed)
         self.assertIn("enter", gui.pressed)
         gui2 = FakeGui()
@@ -778,7 +783,6 @@ class VisualDesktopTests(unittest.TestCase):
             gui=gui2, runner=lambda c: None, sleeper=lambda s: None,
             apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
             opener=lambda u: None)
-        self.assertIn("google.com", gui2.typed)
         self.assertIn("mausam", gui2.typed)
 
     def test_song_choices_ask_first(self):
@@ -806,6 +810,7 @@ class VisualDesktopTests(unittest.TestCase):
             aronic._launch_browser_profile(
                 "Profile 1", profiles=profiles, runner=ran.append)
             self.assertIn("--profile-directory=Profile 1", ran[0])
+            self.assertIn("--no-first-run", ran[0])
             with self.assertRaises(ValueError):
                 aronic._launch_browser_profile(
                     "Profile 99", profiles=profiles, runner=ran.append)
@@ -818,7 +823,6 @@ class VisualDesktopTests(unittest.TestCase):
             apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
             opener=lambda u: None)
         self.assertTrue(r["visual"])
-        self.assertIn("mail.google.com", gui.typed)
         gui2, opened = FakeGui(), []
         r2 = aronic.perform_action(
             "open_app", {"app": "settings", "search": "wifi"},
@@ -883,7 +887,6 @@ class VisualDesktopTests(unittest.TestCase):
             apps=[{"name": "Chrome", "kind": "lnk", "path": "c.lnk"}],
             opener=lambda u: None)
         self.assertTrue(r["visual"])
-        self.assertEqual(gui.fields.get("address"), "facebook.com")
         self.assertEqual(gui.fields.get("search"), "Ali Raza")
         self.assertIn("enter", gui.pressed)
         with self.assertRaises(ValueError):
@@ -985,6 +988,78 @@ class VisualDesktopTests(unittest.TestCase):
                        "profile|account", "needs_choice",
                        "aronic-song-", "aronic-file-",
                        "saamne dekho", "type kar raha hon"):
+            self.assertIn(marker, html)
+
+    def test_profile_choice_before_launch_no_picker(self):
+        # Kai profiles, chuna hua nahi: pehle poochho, browser na kholo
+        profiles = [{"id": "Default", "name": "Malik Personal"},
+                    {"id": "Profile 1", "name": "Malik Kaam"}]
+        ran = []
+        r = aronic.perform_action(
+            "youtube_home", {}, gui=FakeGui(), runner=ran.append,
+            sleeper=lambda s: None, profiles=profiles)
+        self.assertTrue(r["needs_choice"])
+        self.assertEqual(r["choice_kind"], "profile")
+        self.assertEqual(r["choice_ids"], ["Default", "Profile 1"])
+        self.assertEqual(ran, [])  # picker/Chrome abhi nahi khula
+        # Ghalat saved profile par bhi poochho
+        r2 = aronic.perform_action(
+            "site_search", {"site": "youtube", "query": "gana",
+                            "profile": "Profile 99"},
+            gui=FakeGui(), runner=ran.append,
+            sleeper=lambda s: None, profiles=profiles)
+        self.assertTrue(r2["needs_choice"])
+        self.assertEqual(ran, [])
+        # Chuna hua profile: seedha URL ke saath, picker bypass
+        gui = FakeGui()
+        r3 = aronic.perform_action(
+            "youtube_home", {"profile": "Profile 1"}, gui=gui,
+            runner=ran.append, sleeper=lambda s: None,
+            profiles=profiles)
+        self.assertTrue(r3["visual"])
+        self.assertIn("--profile-directory=Profile 1", ran[0])
+        self.assertIn("--no-first-run", ran[0])
+        self.assertIn("https://youtube.com", ran[0])
+        # Ek hi profile: sawal nahi, wahi khule
+        ran2 = []
+        r4 = aronic.perform_action(
+            "youtube_home", {}, gui=FakeGui(), runner=ran2.append,
+            sleeper=lambda s: None, profiles=profiles[:1])
+        self.assertTrue(r4["visual"])
+        self.assertIn("--profile-directory=Default", ran2[0])
+
+    def test_scan_profiles_folders_without_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder in ("Default", "Profile 2", "Profile 10"):
+                os.makedirs(os.path.join(tmp, folder))
+            profiles = aronic.scan_chrome_profiles(tmp)
+            self.assertEqual([x["id"] for x in profiles],
+                             ["Default", "Profile 2", "Profile 10"])
+
+    def test_whatsapp_clicks_relative_to_window_rect(self):
+        # Window screen ke beech mein hai (bari nahi) — click window
+        # ke hisaab se hon, screen ke puranay coordinate par nahi
+        wa = FakeWindow("WhatsApp", left=200, top=100,
+                        width=1200, height=700)
+        gui = FakeGui(windows=[FakeWindow("ARONIC AI"), wa])
+        r = aronic.perform_action(
+            "whatsapp_message",
+            {"contact": "Ali", "message": "salaam"},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        self.assertTrue(r["needs_confirm"])
+        self.assertEqual(gui.fields.get("search"), "Ali")
+        self.assertEqual(gui.fields.get("message"), "salaam")
+        # Message click window ke neeche walay hisse mein (top+height-52)
+        self.assertTrue(any(y == 100 + 700 - 52 for _x, y in gui.clicks))
+        # Search Ctrl+F se focus hua (shortcut pehle)
+        self.assertIn(("ctrl", "f"), gui.hotkeys)
+
+    def test_choice_voice_answer_in_live_ui(self):
+        html = read_index()
+        for marker in ("pendingConfirm", "answerConfirm",
+                       "choice_ids", "choice_kind === \"profile\"",
+                       "Malik se ye sawal Roman Urdu"):
             self.assertIn(marker, html)
 
 
