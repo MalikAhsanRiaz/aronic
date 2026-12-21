@@ -1355,24 +1355,21 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
                 _log_step(steps, "%s call wala button tasveer se mil "
                                  "gaya, click kar diya." % kind.title())
                 return "image"
-    # Upar-dayein: video icon voice se pehle (left) hota hai
-    offsets = [150, 190, 230, 110] if video else [190, 150, 230, 110]
-    for offset in offsets:
-        _click_visible(gui, width - offset, 62)
-        sleeper(0.8)
-        _visual_log("%s call click try: x=%s y=62" % (kind, width - offset))
-        # Call lag jaye to window title / screen badal jata hai —
-        # OCR mile to confirm, warna pehli pakki jagah par ruk jao
-        ocr = _ocr_screen_text(gui)
-        if ocr and re.search(r"calling|ringing|video call|voice call",
-                             ocr, re.I):
-            _log_step(steps, "%s call lag gayi hai." % kind.title())
-            return "coordinate"
-        if not ocr:
-            break  # confirm ka tareeqa nahi — baar baar click na karo
-    _log_step(steps, "%s call wala button click kar diya hai — "
-                     "screen par dekh lo call lagi ya nahi."
-              % kind.title())
+    # Upar-dayein iconon ki tarteeb: video, voice, search, menu.
+    # Sirf EK click — kai jagah click karne se search/menu khul
+    # sakta hai ya call lag kar kat sakti hai.
+    offset = 150 if video else 110
+    _click_visible(gui, width - offset, 62)
+    sleeper(0.8)
+    _visual_log("%s call click: x=%s y=62" % (kind, width - offset))
+    ocr = _ocr_screen_text(gui)
+    if ocr and re.search(r"calling|ringing|video call|voice call",
+                         ocr, re.I):
+        _log_step(steps, "%s call lag gayi hai." % kind.title())
+    else:
+        _log_step(steps, "%s call wala button click kar diya hai — "
+                         "screen par dekh lo call lagi ya nahi."
+                  % kind.title())
     return "coordinate"
 
 
@@ -1382,6 +1379,10 @@ def _visual_generic_app(app_name, search="", text="", gui=None,
     """Koi bhi installed app kholo, phir search/likhna saamne karo."""
     import time
     sleeper = sleeper or time.sleep
+    if search or text:
+        # Pehle mouse/keyboard check — app khol kar khamosh rukna
+        # hi asal shikayat thi
+        gui = _require_gui(gui)
     if launcher is not None:
         app = launcher(app_name)
     elif _norm_app_name(app_name) in ALLOWED_APPS:
@@ -1394,7 +1395,6 @@ def _visual_generic_app(app_name, search="", text="", gui=None,
     steps = []
     _log_step(steps, "%s khol diya hai." % app["name"])
     if search or text:
-        gui = _require_gui(gui)
         _bring_window_front([app["name"], app_name], gui, sleeper, steps)
         width, height = gui.size()
         if search:
@@ -1893,11 +1893,21 @@ def load_settings_backup(path=None):
     return {}
 
 
-def save_settings_backup(items, path=None):
-    """Sirf aronic- wali settings, atomic likhai, purani file mehfooz."""
-    clean = {str(k): str(v)[:200000] for k, v in (items or {}).items()
-             if str(k).startswith(SETTINGS_BACKUP_KEYS_PREFIX)
-             and str(k) not in SETTINGS_BACKUP_SKIP}
+def save_settings_backup(items, path=None, deleted=None):
+    """Sirf aronic- wali settings, atomic likhai, purani file mehfooz.
+
+    Purani backup se MERGE hota hai, replace nahi — nayi build/port
+    par khaali localStorage se ek save purani keys mita sakta tha.
+    Jo cheez Malik ne khud delete ki ho wo deleted list se hatti hai,
+    warna delete ki hui key/memory wapis aa jati thi.
+    """
+    clean = load_settings_backup(path)
+    clean.update({str(k): str(v)[:200000]
+                  for k, v in (items or {}).items()
+                  if str(k).startswith(SETTINGS_BACKUP_KEYS_PREFIX)
+                  and str(k) not in SETTINGS_BACKUP_SKIP})
+    for key in (deleted or []):
+        clean.pop(str(key), None)
     target = path or settings_backup_path()
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target) or ".",
@@ -2254,7 +2264,9 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             try:
                 data = json.loads(body.decode("utf-8"))
-                saved = save_settings_backup(data.get("items") or {})
+                saved = save_settings_backup(
+                    data.get("items") or {},
+                    deleted=data.get("deleted") or [])
             except Exception as exc:
                 self._send_json(502, {"ok": False,
                                       "error": "settings save nahi "

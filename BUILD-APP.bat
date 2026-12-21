@@ -24,7 +24,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --hidden-import qrcode --hidden-import pyautogui --hidden-import pygetwindow desktop.py
+python -m PyInstaller --onefile --windowed --name ARONIC --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --hidden-import qrcode --hidden-import pyautogui --hidden-import pygetwindow desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

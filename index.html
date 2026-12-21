@@ -826,11 +826,11 @@ function showStepOverlay(text){
   clearTimeout(_stepOverlayTimer);
   _stepOverlayTimer = setTimeout(() => el.classList.remove("show"), 4200);
 }
-function narrateStep(text){
+function narrateStep(text, speak = true){
   addMsg("bot", "• " + text);
   showStepOverlay(text);
   // Gemini Live mein steps chat mein, awaz sirf model ki (Charon)
-  if(!geminiLiveActive)
+  if(speak && !geminiLiveActive)
     enqueueSpeech(text, {voice:"ur-PK-AsadNeural", cache:true});
 }
 function pcActionSteps(cmd){
@@ -1088,13 +1088,16 @@ function collectSettings(){
   return items;
 }
 let _backupTimer = null;
+let _backupDeleted = new Set();
 function scheduleSettingsBackup(){
   clearTimeout(_backupTimer);
   _backupTimer = setTimeout(async () => {
+    const deleted = [..._backupDeleted];
     try{
-      await fetch("/api/settings-backup", {method:"POST",
+      const res = await fetch("/api/settings-backup", {method:"POST",
         headers: apiHeaders({"Content-Type":"application/json"}),
-        body: JSON.stringify({items: collectSettings()})});
+        body: JSON.stringify({items: collectSettings(), deleted})});
+      if(res.ok) deleted.forEach(k => _backupDeleted.delete(k));
     }catch(e){ /* server na ho to localStorage hi sahara hai */ }
   }, 800);
 }
@@ -1129,8 +1132,20 @@ async function restoreSettingsBackup(){
 const _origSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = (k, v) => {
   _origSetItem(k, v);
-  if(String(k).startsWith("aronic-") && !BACKUP_SKIP.has(k))
+  if(String(k).startsWith("aronic-") && !BACKUP_SKIP.has(k)){
+    _backupDeleted.delete(String(k));
     scheduleSettingsBackup();
+  }
+};
+/* Delete bhi backup tak jaye — warna delete ki hui key/memory
+   agli dafa restore se wapis aa jati thi */
+const _origRemoveItem = localStorage.removeItem.bind(localStorage);
+localStorage.removeItem = k => {
+  _origRemoveItem(k);
+  if(String(k).startsWith("aronic-") && !BACKUP_SKIP.has(k)){
+    _backupDeleted.add(String(k));
+    scheduleSettingsBackup();
+  }
 };
 /* Kaam ki tareekh + contacts yaad rakho */
 function rememberTask(label, ok){
@@ -1428,7 +1443,10 @@ async function executePcAction(cmd){
     const profile = await chooseChromeProfile();
     if(profile) cmd = {...cmd, params:{...cmd.params, profile}};
   }
-  for(const step of pcActionSteps(cmd)) narrateStep(step);
+  // Sirf pehla step pehle bolo — baaki asal steps server se aane
+  // par dikhenge, pehle se saaray bolna jhooti report thi
+  const _firstSteps = pcActionSteps(cmd);
+  if(_firstSteps.length) narrateStep(_firstSteps[0]);
   try{
     const res = await fetch("/api/action", {
       method:"POST",
@@ -1459,6 +1477,7 @@ async function executePcAction(cmd){
       await executePcAction(next);
       return;
     }
+    for(const step of (data.steps || [])) narrateStep(step, false);
     if(cmd.action === "youtube_search")
       narrateStep("Video chal gayi hai, saamne dekho.");
     if(cmd.action === "whatsapp_message")
@@ -4179,9 +4198,27 @@ $("checkInjection").onclick = () => {
 };
 
 /* ---------- start ---------- */
+/* Pehle backup se settings wapis lao, PHIR Live/greeting ka faisla
+   karo — warna nayi build/port par key wapis aane se pehle hi
+   "key nahi hai" samajh kar Live band rehta tha aur refresh
+   karna parta tha. */
+(async () => {
+await restoreSettingsBackup();
+mode = localStorage.getItem("aronic-mode") || mode;
+liveMode = localStorage.getItem("aronic-live-mode") === "1";
+autoMode = localStorage.getItem("aronic-auto-mode") === "1";
+brainChoice = localStorage.getItem("aronic-brain") || brainChoice;
+memory = loadMemory();
+$("voicePicker").value =
+  localStorage.getItem("aronic-voice") || $("voicePicker").value;
+$("brainPicker").value = brainChoice;
+$("whisperModel").value =
+  localStorage.getItem("aronic-whisper-model") || $("whisperModel").value;
+$("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
 renderMemory();
 setMode(mode, false);
-restoreSettingsBackup();
+renderBrain();
+renderGeminiLiveToggle();
 loadServerStatus();
 renderAutoMode();
 refreshModels();
@@ -4199,6 +4236,7 @@ const _greeting = (memory.name
      " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
 addMsg("bot", _greeting);
 if(liveMode && !geminiLiveWanted()) enqueueSpeech(_greeting);
+})();
 </script>
 </body>
 </html>

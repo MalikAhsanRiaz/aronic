@@ -678,7 +678,7 @@ class AutoModeTests(unittest.TestCase):
              "auto": True},
             launcher=lambda name: {"name": "WA"},
             gui=gui, sleeper=lambda s: None, speaker=spoken.append)
-        self.assertIn((1600 - 190, 62), gui.clicks)  # call button
+        self.assertIn((1600 - 110, 62), gui.clicks)  # voice call button
         self.assertEqual(spoken, ["main late ho jaunga"])
         self.assertTrue(r["spoken"])
         self.assertIn("virtual cable", r["message"])
@@ -937,6 +937,45 @@ class VisualDesktopTests(unittest.TestCase):
                        "rememberContact", "aronic-task-history",
                        "site_search", "facebook"):
             self.assertIn(marker, html)
+
+    def test_settings_backup_merge_and_deleted(self):
+        # Khaali save purani keys na mitaye; delete ki hui wapis na aye
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            aronic.save_settings_backup(
+                {"aronic-gemini-key": "k1",
+                 "aronic-memory-v1": "{}"}, path=path)
+            aronic.save_settings_backup({}, path=path)
+            loaded = aronic.load_settings_backup(path)
+            self.assertEqual(loaded["aronic-gemini-key"], "k1")
+            aronic.save_settings_backup(
+                {}, path=path, deleted=["aronic-gemini-key"])
+            loaded = aronic.load_settings_backup(path)
+            self.assertNotIn("aronic-gemini-key", loaded)
+            self.assertIn("aronic-memory-v1", loaded)
+
+    def test_whatsapp_call_button_single_click(self):
+        # Kai jagah click se search/menu khul sakta hai — sirf ek
+        gui = FakeGui()
+        aronic.perform_action(
+            "whatsapp_call",
+            {"contact": "Ali", "auto": True},
+            launcher=lambda name: {"name": "WA"},
+            gui=gui, sleeper=lambda s: None)
+        call_clicks = [c for c in gui.clicks if c[1] == 62]
+        self.assertEqual(call_clicks, [(1600 - 110, 62)])
+
+    def test_restore_before_start_and_remove_backup(self):
+        html = read_index()
+        self.assertIn("await restoreSettingsBackup();", html)
+        self.assertIn("localStorage.removeItem = k =>", html)
+        self.assertIn("_backupDeleted", html)
+        build = self.read_file("BUILD-APP.bat") \
+            if hasattr(self, "read_file") else \
+            open(os.path.join(HERE, "BUILD-APP.bat"),
+                 encoding="utf-8").read()
+        self.assertIn('--add-data "docs;docs"', build)
 
     def test_choice_and_profile_ui_in_page(self):
         html = read_index()
