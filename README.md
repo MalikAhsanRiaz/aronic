@@ -37,7 +37,8 @@ kar sako.
 | Feature | Kya karta hai |
 | --- | --- |
 | **Living core** | Black/red sci-fi core jo idle, sunte, sochte aur bolte waqt alag andaaz mein harkat karta hai |
-| **Voice chat** | Mic se bolo, ARONIC sunega; jawab awaz mein bhi dega. Urdu aur English dono |
+| **Voice chat** | Mic se bolo, ARONIC sunega; jawab **asal insani neural awaz** mein dega — Asad (mardana) ya Uzma (zanana), jo pasand ho chuno |
+| **Room mode** | Door se **“Aronic”** bol kar bulao — mic musalsal sunta hai, lekin sirf naam sun kar jaagta hai, baaki baat ignore |
 | **Roman Urdu replies** | Jawab pehle Roman Urdu mein ata hai, chahe tum English mein likho. Technical alfaaz English mein reh sakte hain |
 | **Local AI brain** | Ollama se judta hai aur tumhare pull kiye hue models khud list mein ajate hain |
 | **Demo mode** | Ollama band ho tab bhi salaam, memory, mode aur Guardian wali baat chalti hai |
@@ -46,7 +47,7 @@ kar sako.
 | **Guardian tools** | Phishing link checker, password strength checker aur prompt-injection demo test |
 | **Quick actions** | YouTube, GitHub, portfolio, Gmail waghera ek tap par |
 | **Windows autostart** | Laptop on hote hi ARONIC khud jaag jata hai (optional) |
-| **Privacy first** | Chat local Ollama ko jati hai, Guardian checks device par hote hain, memory browser mein rehti hai |
+| **Privacy first** | Chat local Ollama ko jati hai, Guardian checks device par hote hain, memory browser mein rehti hai. Sirf neural awaz ke liye jawab ka text Microsoft ki voice service ko jata hai — Browser voice chuno to ye bhi nahi jata |
 
 ---
 
@@ -61,7 +62,7 @@ kar sako.
 | **RAM** | 8 GB recommended. Zyada RAM ho to bara model bhi aaram se chalega |
 | **Disk space** | Model ke liye takreeban 2 GB, ARONIC khud bohat halka hai |
 | **Microphone** | Optional — sirf voice chat ke liye. Likh kar bhi baat ho sakti hai |
-| **Internet** | Sirf pehli dafa Python, Ollama aur model download karne ke liye. Us ke baad local model offline bhi chalta hai |
+| **Internet** | Pehli dafa Python, Ollama aur model download ke liye — aur asal insani neural awaz (Asad/Uzma) ke liye har jawab par. Internet na ho to ARONIC khud browser voice par chala jata hai, baaki sab offline chalta hai |
 
 > Ollama na bhi ho to ARONIC khul jayega aur demo mode chalega. Asal samajhdar
 > jawabon ke liye Ollama + model zaroor lagao.
@@ -173,6 +174,59 @@ wali command kaafi hai. Voice ke liye Chrome ya Chromium behtar rahega.
 5. Jawab awaz mein sunna ho to voice on rakho, band karna ho to wahi se
    off kar do.
 
+### ARONIC ki awaz — Asad ya Uzma
+
+ARONIC robot wali awaz mein nahi bolta. Is ke paas do **asal insani neural
+awazein** hain, Microsoft Edge ki Urdu voices:
+
+| Awaz | Kaisi hai |
+| --- | --- |
+| **Asad** (default) | Mardana, saaf Urdu lehja — character wali feeling |
+| **Uzma** | Zanana, narm Urdu lehja |
+| **Browser voice** | Tumhare browser ki apni awaz, bilkul offline |
+
+Awaz badalna ho to **"ARONIC ki awaz"** wali list se chuno — ARONIC usi awaz
+mein salaam karke suna dega, aur tumhari pasand yaad bhi rakh lega.
+
+**Sachi baat:** Asad/Uzma awazein internet se banti hain (jawab ka text
+Microsoft ki voice service ko jata hai, awaz wapis ati hai). Internet band ho
+ya `edge-tts` install na ho to ARONIC khud browser voice par chala jata hai —
+khamosh kabhi nahi rehta. Windows par `START-ARONIC.bat` pehli dafa
+`edge-tts` khud install kar deta hai; Kali par `pip install -r requirements.txt`
+chala lo.
+
+### Room mode — door se bulao
+
+Haath lagaye baghair baat karni ho to **Room mode** on karo:
+
+1. Left side par **Room mode: OFF** wala button dabao.
+2. Browser mic ki ijazat maangay to **Allow** karo. Ek dafa ijazat mil jaye
+   to `localhost` par yaad rehti hai, aur agli dafa page khulte hi room mode
+   khud on ho jata hai.
+3. Ab room mein kahin se bhi bolo: **“Aronic, kaisay ho?”** — naam ke baad
+   jo bolo ge, wahi hukm hai.
+4. Sirf **“Aronic”** bolo to core jaag jayega aur 9 second hukm ka intezar
+   karega. Naam ke baghair boli gayi baat ignore ho jati hai, taake room ki
+   aam baat cheet par ARONIC beech mein na bol pare.
+5. “Hey Aronic” aur “Aronic suno” bhi chalta hai. Naam thora alag sunai de
+   (Aronik waghera) to bhi pehchanne ki koshish hoti hai.
+
+Upar hari batti aur “Room mode sun raha hai” wala nishan batata hai ke mic
+on hai. ARONIC jab khud bol raha ho to sunna band kar deta hai, taake apni
+awaz sun kar khud jaag na jaye — jawab khatam hote hi khud dobara sunne
+lagta hai.
+
+**Door se saaf sunne ke liye:** laptop ka dhakkan khula aur screen apni
+taraf rakho, room jitna khamosh ho utna behtar. Pankha, TV aur doosri
+awazein sensitivity kam kar deti hain. Mic ki sensitivity browser khud set
+karta hai, is liye alag slider nahi hai — saaf aur thora uncha bolo.
+
+**Sachi baat:** ye koi khaas wake-word chip nahi hai, browser ki speech
+recognition hai jo musalsal chalti hai. Aam laptop mic par ek hi room ke
+andar, khamoshi mein, ye acha chalta hai; band darwazay ke peechay ya shor
+mein naam miss ho sakta hai. Chrome/Edge mein sab se behtar hai, aur
+recognition ke liye browser ko internet bhi chahiye ho sakta hai.
+
 ### Personality modes
 
 | Mode | Kab istemal karo | Misal |
@@ -275,7 +329,9 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 | Ollama online hai lekin model list khaali hai | Model pull nahi hua. `ollama pull llama3.2` chalao, phir page refresh karo |
 | Jawab bohat sust hai | Model RAM ke hisaab se bara hai. Chhota model try karo, ya doosri bhaari apps band kar do. 8 GB RAM recommended hai |
 | Mic kaam nahi karta | Browser ko microphone ki ijazat do. Chrome/Edge istemal karo, aur page `localhost` se khula ho |
-| Awaz ati hai lekin Urdu lehja ajeeb hai | Urdu voice tumhare system ki voices par munhasir hai. Windows Settings mein Urdu voice add karke dobara try karo |
+| Room mode door se naam nahi pakarta | Room khamosh karo, laptop ka dhakkan khula aur screen apni taraf rakho, saaf aur thora uncha bolo. Pankha/TV band karke try karo — shor mein browser naam miss kar sakta hai |
+| Room mode khud band ho jata hai | Chrome khamoshi par recognition band kar deta hai, ARONIC khud dobara chala deta hai. Bar bar band ho to mic ijazat aur internet check karo |
+| Awaz robot jaisi lagti hai | Neural awaz nahi mili, ARONIC browser voice par gir gaya hai. Internet check karo, aur `pip install edge-tts` chalao (Windows par `START-ARONIC.bat` ye khud karta hai). Awaz wali list mein Asad ya Uzma chuna ho, Browser voice nahi |
 | Port busy wala error | `python aronic.py --port 9000` chala lo |
 | Autostart kaam nahi karta | ARONIC folder move to nahi ho gaya? Folder wapis rakho ya `INSTALL-AUTOSTART.bat` dobara chalao. Python aur Ollama install hona bhi zaroori hai |
 | Jawab English mein ajata hai | Chhota model kabhi phisal jata hai. Bara model pull karo, ya ARONIC ko yaad dilao: "Roman Urdu mein jawab do" |
@@ -288,8 +344,8 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 python test_aronic.py
 ```
 
-Abhi **12 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
-living core, voice, Ollama model picker, memory, chaaro modes, Guardian tools,
+Abhi **22 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
 ---
@@ -300,7 +356,8 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 12 tests
+├── test_aronic.py          # 22 tests
+├── requirements.txt        # edge-tts — asal insani neural awaz ke liye
 ├── START-ARONIC.bat        # Windows: ek click mein Ollama + ARONIC
 ├── INSTALL-AUTOSTART.bat   # Windows: login par khud jaagne ki setting
 ├── REMOVE-AUTOSTART.bat    # Windows: autostart band karna
@@ -310,8 +367,9 @@ aronic/
 └── README.md
 ```
 
-Koi extra Python package install nahi karna parta — launcher sirf Python ki
-standard library istemal karta hai.
+Launcher khud sirf Python ki standard library istemal karta hai. Sirf ek
+optional package hai: `edge-tts`, asal insani neural awaz ke liye. Wo na ho
+to bhi ARONIC chalta hai, bas awaz browser wali ho jati hai.
 
 ---
 
@@ -321,11 +379,17 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 
 - **Screen awareness abhi nahi hai.** ARONIC tumhari screen nahi dekhta.
   Ye roadmap mein hai.
-- **Wake word abhi nahi hai.** Baat shuru karne ke liye button dabana parta hai.
+- **Room mode browser ke mic par hai.** “Aronic” bol kar door se bula sakte
+  ho, lekin ye khaas wake-word chip nahi — browser ki speech recognition
+  musalsal chalti hai. Shor, band darwaza ya bohat door se naam miss ho
+  sakta hai, aur recognition ke liye internet chahiye ho sakta hai.
 - **Desktop apps nahi khulta.** Browser page sirf websites khol sakta hai.
   Native version mein apps bhi khulenge.
-- **Voice browser par hai.** Chrome/Edge mein sab se acha chalta hai.
-  Urdu awaz tumhare system ki voices par munhasir hai.
+- **Neural awaz ko internet chahiye.** Asad/Uzma awazein Microsoft ki voice
+  service se banti hain, is liye jawab ka text wahan jata hai. Offline ho to
+  browser voice chalti hai — wo robot jaisi lag sakti hai, ye system ki
+  voices par munhasir hai. Mic se sunna bhi browser par hai, Chrome/Edge
+  mein sab se acha chalta hai.
 - **Model tumhara, jawab usi ke.** Chhota model chhoti baat karega.
   Bara model lagao ge to ARONIC zyada samajhdar hoga.
 - **Guardian tools madad hain, guarantee nahi.** 0 score ka matlab ye nahi ke
@@ -337,7 +401,7 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 ## Roadmap
 
 - [ ] Screen awareness — tumhari ijazat se screen dekh kar madad
-- [ ] Wake word — haath free baat, ek lafz bolo aur ARONIC jaag jaye
+- [x] Wake word — Room mode: “Aronic” bolo aur ARONIC jaag jaye
 - [ ] Punjabi awaz
 - [ ] Desktop apps kholna
 - [ ] Subah ki briefing — ARONIC khud salaam kare aur din ka plan bataye

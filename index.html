@@ -7,105 +7,283 @@
 <meta name="description" content="ARONIC AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
 <style>
 :root{
-  --bg:#050507; --panel:rgba(18,18,24,.88); --panel2:rgba(28,20,24,.92);
-  --red:#ff2e4d; --red2:#c1121f; --text:#f5f5f7; --muted:#a9a9b3;
-  --line:rgba(255,46,77,.35); --ok:#2ee6a8; --warn:#ffb020; --bad:#ff2e4d;
+  --bg:#050507; --glass:rgba(17,17,23,.72); --glass-2:rgba(24,20,27,.78);
+  --red:#ff2e4d; --red-2:#c1121f; --red-soft:rgba(255,46,77,.13);
+  --text:#f6f6f8; --muted:#a7a7b2; --faint:#747482;
+  --line:rgba(255,255,255,.09); --line-red:rgba(255,46,77,.38);
+  --ok:#2ee6a8; --warn:#ffb020;
+  --radius:20px; --shadow:0 24px 70px rgba(0,0,0,.5);
 }
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-body{background:
-  radial-gradient(900px 520px at 50% -10%,rgba(193,18,31,.35),transparent 65%),
-  radial-gradient(700px 500px at 90% 110%,rgba(255,46,77,.14),transparent 60%),
-  var(--bg)}
+html,body{margin:0;min-height:100%}
+body{
+  color:var(--text);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  background:
+    radial-gradient(1000px 560px at 50% -12%,rgba(193,18,31,.34),transparent 66%),
+    radial-gradient(760px 520px at 96% 108%,rgba(255,46,77,.13),transparent 62%),
+    radial-gradient(620px 460px at -8% 96%,rgba(120,10,28,.16),transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;
+}
 a{color:#ff8fa3}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:18px clamp(16px,4vw,44px);border-bottom:1px solid rgba(255,255,255,.07)}
-.logo{font-size:clamp(24px,4vw,38px);font-weight:900;letter-spacing:.14em}
-.logo span{color:var(--red);text-shadow:0 0 18px rgba(255,46,77,.8)}
-.tag{color:var(--muted);font-size:13px;letter-spacing:.18em;text-transform:uppercase;margin-top:2px}
-.status{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;text-align:right}
-.dot{width:11px;height:11px;border-radius:50%;background:var(--warn);box-shadow:0 0 14px var(--warn);flex:none}
-.dot.on{background:var(--ok);box-shadow:0 0 14px var(--ok)}
-main{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(340px,.95fr);
-  gap:20px;padding:20px clamp(14px,3vw,36px) 34px;max-width:1500px;margin:auto}
-@media(max-width:900px){main{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid rgba(255,255,255,.09);border-radius:22px;
-  padding:20px;box-shadow:0 18px 60px rgba(0,0,0,.45)}
-.core-wrap{position:relative;min-height:430px;display:grid;place-items:center;overflow:hidden;
-  background:radial-gradient(circle at 50% 45%,rgba(255,46,77,.13),transparent 55%)}
-#core{width:min(92vw,560px);height:min(92vw,560px);max-height:560px;display:block}
-.core-state{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
-  padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.55);
-  letter-spacing:.16em;text-transform:uppercase;font-size:12px;white-space:nowrap}
-.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.btn{border:1px solid var(--line);background:#17171f;color:var(--text);border-radius:999px;
-  padding:11px 17px;font-weight:700;transition:.2s}
-.btn:hover{border-color:var(--red);transform:translateY(-1px)}
-.btn.primary{background:linear-gradient(135deg,var(--red),var(--red2));border-color:transparent;
-  box-shadow:0 8px 28px rgba(255,46,77,.35)}
-.btn.active{background:var(--red);border-color:var(--red)}
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:560px){.grid2{grid-template-columns:1fr}}
-label{display:block;color:var(--muted);font-size:13px;margin:0 0 7px}
+::selection{background:rgba(255,46,77,.45)}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,46,77,.45) transparent}
+*::-webkit-scrollbar{width:6px;height:6px}
+*::-webkit-scrollbar-thumb{background:rgba(255,46,77,.4);border-radius:99px}
+
+/* ---------- top header bar ---------- */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  padding:13px clamp(16px,2.6vw,34px);
+  background:rgba(8,8,11,.72);
+  backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.brand-mark{
+  width:42px;height:42px;flex:none;border-radius:13px;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 42%,#fff 0 12%,#ff5c74 26%,var(--red-2) 62%,#3d050d 100%);
+  box-shadow:0 0 26px rgba(255,46,77,.55),inset 0 0 0 1px rgba(255,255,255,.18);
+  font-weight:900;font-size:18px;color:#fff;
+}
+.logo{font-size:clamp(20px,2.6vw,27px);font-weight:900;letter-spacing:.16em;line-height:1;white-space:nowrap}
+.logo span{color:var(--red);text-shadow:0 0 18px rgba(255,46,77,.85)}
+.tag{color:var(--muted);font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;margin-top:5px;white-space:nowrap}
+.topbar-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.pill{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+  background:var(--glass);border:1px solid var(--line);
+  font-size:12.5px;color:var(--muted);white-space:nowrap;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.pill b{color:var(--text);font-weight:800;letter-spacing:.04em}
+.pill .pill-label{letter-spacing:.16em;text-transform:uppercase;font-size:10px;color:var(--faint)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--warn);box-shadow:0 0 12px var(--warn);flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
+
+/* ---------- app shell: sidebar | stage | right panel ---------- */
+.app-shell{
+  display:grid;gap:18px;align-items:start;
+  grid-template-columns:302px minmax(0,1fr) 348px;
+  grid-template-areas:"sidebar stage right";
+  max-width:1620px;margin:0 auto;
+  padding:18px clamp(14px,2vw,28px) 22px;
+}
+.sidebar{grid-area:sidebar}
+.stage{grid-area:stage;min-width:0;display:flex;flex-direction:column;gap:18px}
+.right-panel{grid-area:right}
+.sidebar,.right-panel{
+  display:flex;flex-direction:column;gap:18px;min-width:0;
+  position:sticky;top:86px;
+  max-height:calc(100vh - 104px);overflow-y:auto;padding-right:2px;
+}
+.card{
+  background:linear-gradient(160deg,var(--glass-2),var(--glass));
+  border:1px solid var(--line);border-radius:var(--radius);
+  padding:20px;box-shadow:var(--shadow);
+  backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);
+}
+.eyebrow{
+  font-size:10px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;
+  color:var(--red);margin:0 0 7px;
+}
+h2{margin:0 0 14px;font-size:17px;font-weight:800;letter-spacing:.02em}
+h3{margin:0 0 10px;font-size:14.5px;font-weight:800}
+.small{color:var(--muted);font-size:12.5px;line-height:1.6;margin:12px 0 0}
+.divider{height:1px;background:linear-gradient(90deg,transparent,var(--line-red),transparent);margin:20px 0;border:0}
+
+/* ---------- left sidebar ---------- */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.mode{
+  padding:13px 10px;border-radius:15px;text-align:left;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--text);
+  font-weight:800;font-size:14px;transition:.2s;
+}
+.mode small{display:block;color:var(--muted);font-weight:500;font-size:11.5px;margin-top:4px;line-height:1.4}
+.mode:hover{border-color:var(--line-red);transform:translateY(-1px)}
+.mode.active{
+  border-color:var(--red);background:var(--red-soft);
+  box-shadow:inset 0 0 0 1px var(--red),0 8px 24px rgba(255,46,77,.18);
+}
+.field{margin-top:13px}
+.field:first-of-type{margin-top:0}
+label{display:block;color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.03em;margin:0 0 7px}
 select,input[type=text],input[type=password],input[type=url],textarea{
-  width:100%;background:#0d0d13;color:var(--text);border:1px solid rgba(255,255,255,.14);
-  border-radius:13px;padding:12px 13px;outline:none}
+  width:100%;background:rgba(9,9,14,.78);color:var(--text);
+  border:1px solid rgba(255,255,255,.13);border-radius:13px;
+  padding:11px 13px;outline:none;transition:border-color .2s,box-shadow .2s;
+}
 select:focus,input:focus,textarea:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(255,46,77,.16)}
-textarea{resize:vertical;min-height:82px}
-h2{margin:0 0 14px;font-size:20px;letter-spacing:.02em}
-h3{margin:22px 0 10px;font-size:16px}
-.small{color:var(--muted);font-size:13px;line-height:1.55}
-#chat{height:330px;overflow:auto;display:flex;flex-direction:column;gap:11px;padding:4px 2px 10px}
-.msg{max-width:88%;padding:12px 14px;border-radius:17px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
-.msg.user{align-self:flex-end;background:linear-gradient(135deg,#3a0d16,#64101e);border:1px solid var(--line);
-  border-bottom-right-radius:5px}
-.msg.bot{align-self:flex-start;background:#191922;border:1px solid rgba(255,255,255,.09);border-bottom-left-radius:5px}
-.msg b{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#ff8fa3;margin-bottom:4px}
-.composer{display:flex;gap:9px}
-.composer input{flex:1}
-.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
-@media(max-width:560px){.modes{grid-template-columns:repeat(2,1fr)}}
-.mode{padding:13px 8px;border-radius:15px;border:1px solid rgba(255,255,255,.12);background:#12121a;color:var(--text);font-weight:800}
-.mode small{display:block;color:var(--muted);font-weight:500;margin-top:4px;line-height:1.35}
-.mode.active{border-color:var(--red);background:rgba(255,46,77,.14);box-shadow:inset 0 0 0 1px var(--red)}
-.memory-list{display:flex;flex-wrap:wrap;gap:8px;min-height:34px}
-.chip{padding:7px 11px;border-radius:999px;background:rgba(255,46,77,.12);border:1px solid var(--line);font-size:13px}
+textarea{resize:vertical;min-height:78px}
+.controls{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+.controls.grid{display:grid;grid-template-columns:1fr 1fr}
+.controls.grid .primary{grid-column:1/-1}
+.btn{
+  border:1px solid var(--line-red);background:rgba(255,255,255,.04);color:var(--text);
+  border-radius:999px;padding:10px 15px;font-weight:750;font-size:13.5px;transition:.2s;
+}
+.btn:hover{border-color:var(--red);transform:translateY(-1px)}
+.btn.primary{
+  background:linear-gradient(135deg,var(--red),var(--red-2));border-color:transparent;color:#fff;
+  box-shadow:0 10px 30px rgba(255,46,77,.34);
+}
+.btn.active{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+/* ---------- room mode: door se wake word ---------- */
+.room-box{
+  margin-top:16px;padding:15px;border-radius:16px;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);
+  transition:border-color .25s,background .25s;
+}
+.room-box.on{border-color:rgba(46,230,168,.55);background:rgba(46,230,168,.06)}
+.room-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.room-head h3{margin:0}
+.room-status{
+  display:flex;align-items:flex-start;gap:9px;margin-top:11px;
+  color:var(--muted);font-size:12.5px;line-height:1.55;
+}
+.room-dot{
+  width:10px;height:10px;border-radius:50%;flex:none;margin-top:3px;
+  background:#55555f;box-shadow:none;
+}
+.room-box.on .room-dot{background:var(--ok);box-shadow:0 0 0 0 rgba(46,230,168,.55);animation:roomPulse 1.6s infinite}
+.room-box.awake{border-color:var(--red);background:var(--red-soft)}
+.room-box.awake .room-dot{background:var(--red);box-shadow:0 0 14px var(--red);animation:roomPulse .7s infinite}
+@keyframes roomPulse{
+  0%{box-shadow:0 0 0 0 rgba(46,230,168,.5)}
+  70%{box-shadow:0 0 0 9px rgba(46,230,168,0)}
+  100%{box-shadow:0 0 0 0 rgba(46,230,168,0)}
+}
+#roomPill{display:none}
+#roomPill.show{display:inline-flex}
+#roomPill .dot{background:var(--ok);box-shadow:0 0 12px var(--ok);animation:roomPulse 1.6s infinite}
+.memory-list{display:flex;flex-wrap:wrap;gap:8px;min-height:32px}
+.chip{padding:7px 11px;border-radius:999px;background:var(--red-soft);border:1px solid var(--line-red);font-size:12.5px}
+
+/* ---------- center stage ---------- */
+.core-wrap{
+  position:relative;display:grid;place-items:center;overflow:hidden;
+  padding:10px 16px 58px;
+  background:
+    radial-gradient(circle at 50% 44%,rgba(255,46,77,.16),transparent 56%),
+    linear-gradient(160deg,var(--glass-2),var(--glass));
+}
+.core-wrap::before{
+  content:"";position:absolute;inset:14px;border:1px solid rgba(255,255,255,.05);
+  border-radius:16px;pointer-events:none;
+}
+#core{width:min(100%,540px);aspect-ratio:1/1;height:auto;display:block}
+.core-state{
+  position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+  padding:8px 18px;border:1px solid var(--line-red);border-radius:999px;
+  background:rgba(0,0,0,.6);backdrop-filter:blur(10px);
+  letter-spacing:.22em;text-transform:uppercase;font-size:11px;font-weight:750;white-space:nowrap;
+}
+.chat-card{display:flex;flex-direction:column}
+.chat-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.chat-head .hint{color:var(--faint);font-size:12px;white-space:nowrap}
+#chat{
+  height:min(38vh,380px);min-height:230px;overflow-y:auto;
+  display:flex;flex-direction:column;gap:11px;padding:6px 2px 12px;
+}
+.msg{max-width:86%;padding:12px 15px;border-radius:17px;line-height:1.6;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.msg.user{
+  align-self:flex-end;border-bottom-right-radius:5px;
+  background:linear-gradient(135deg,rgba(90,16,30,.9),rgba(55,8,18,.9));
+  border:1px solid var(--line-red);
+}
+.msg.bot{
+  align-self:flex-start;border-bottom-left-radius:5px;
+  background:rgba(255,255,255,.045);border:1px solid var(--line);
+}
+.msg b{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#ff8fa3;margin-bottom:5px}
+.composer{display:flex;gap:9px;padding-top:14px;border-top:1px solid var(--line)}
+.composer input{flex:1;border-radius:999px;padding-left:18px}
+.composer .btn{padding-left:24px;padding-right:24px}
+
+/* ---------- right panel ---------- */
 .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-@media(max-width:560px){.quick{grid-template-columns:repeat(2,1fr)}}
-.quick a{text-align:center;text-decoration:none;color:var(--text);background:#14141d;border:1px solid rgba(255,255,255,.1);
-  border-radius:14px;padding:13px 8px;font-weight:750}
-.quick a:hover{border-color:var(--red)}
-.tool{border-top:1px solid rgba(255,255,255,.09);padding-top:18px;margin-top:18px}
-.result{margin-top:11px;padding:13px 14px;border-radius:14px;background:#0d0d13;border:1px solid rgba(255,255,255,.1);
-  line-height:1.6;white-space:pre-wrap;word-break:break-word}
-.score{font-size:26px;font-weight:900}
-.meter{height:10px;background:#262631;border-radius:999px;overflow:hidden;margin:9px 0}
+.quick a{
+  text-align:center;text-decoration:none;color:var(--text);font-weight:750;font-size:13px;
+  background:rgba(255,255,255,.035);border:1px solid var(--line);
+  border-radius:14px;padding:13px 6px;transition:.2s;
+}
+.quick a:hover{border-color:var(--red);background:var(--red-soft);transform:translateY(-1px)}
+.tool{padding-top:18px;margin-top:18px;border-top:1px solid var(--line)}
+.tool:first-of-type{padding-top:4px;margin-top:6px;border-top:0}
+.result{
+  margin-top:11px;padding:13px 14px;border-radius:14px;font-size:13.5px;
+  background:rgba(9,9,14,.78);border:1px solid var(--line);
+  line-height:1.65;white-space:pre-wrap;word-break:break-word;
+}
+.score{font-size:24px;font-weight:900;letter-spacing:.01em}
+.meter{height:9px;background:rgba(255,255,255,.09);border-radius:999px;overflow:hidden;margin:10px 0}
 .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--warn),var(--ok));transition:width .35s}
-footer{text-align:center;color:var(--muted);padding:0 20px 30px;font-size:13px;line-height:1.6}
+
+footer{text-align:center;color:var(--faint);padding:2px 20px 28px;font-size:12.5px;line-height:1.7}
+
+/* ---------- responsive collapse ---------- */
+@media(max-width:1240px){
+  .app-shell{grid-template-columns:272px minmax(0,1fr) 312px}
+}
+@media(max-width:1080px){
+  .app-shell{
+    grid-template-columns:minmax(0,1fr) 330px;
+    grid-template-areas:"stage right" "sidebar right";
+  }
+  .sidebar{position:static;max-height:none;overflow:visible}
+}
+@media(max-width:820px){
+  .app-shell{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"stage" "sidebar" "right";
+    padding-top:14px;
+  }
+  .sidebar,.right-panel{position:static;max-height:none;overflow:visible}
+  .topbar{flex-wrap:wrap}
+  .tag{display:none}
+  #chat{height:320px}
+  .chat-head .hint{display:none}
+}
+@media(max-width:480px){
+  .card{padding:16px}
+  .modes{grid-template-columns:1fr 1fr}
+  .controls.grid{grid-template-columns:1fr}
+  .quick{grid-template-columns:repeat(2,1fr)}
+  .pill{padding:7px 11px}
+  .msg{max-width:94%}
+}
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <div class="logo">ARONIC <span>AI</span></div>
-    <div class="tag">AI dost + bodyguard</div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">A</div>
+    <div>
+      <div class="logo">ARONIC <span>AI</span></div>
+      <div class="tag">AI dost + bodyguard</div>
+    </div>
   </div>
-  <div class="status"><span id="ollamaDot" class="dot"></span><span id="ollamaStatus">Checking local Ollama…</span></div>
+  <div class="topbar-meta">
+    <span class="pill" id="roomPill"><span class="dot"></span><b>Room mode sun raha hai</b></span>
+    <span class="pill"><span class="pill-label">Mode</span><b id="headerMode">Friend</b></span>
+    <span class="pill"><span id="ollamaDot" class="dot"></span><span id="ollamaStatus">Checking local Ollama…</span></span>
+  </div>
 </header>
 
-<main>
-  <section>
-    <div class="card core-wrap" aria-label="ARONIC living core">
-      <canvas id="core" width="560" height="560"></canvas>
-      <div id="coreState" class="core-state">Idle — ready</div>
-    </div>
+<main class="app-shell">
 
-    <div class="card" style="margin-top:20px">
-      <h2>Personality mode</h2>
+  <!-- ===== left sidebar: personality, voice, model, memory ===== -->
+  <aside class="sidebar">
+    <section class="card">
+      <p class="eyebrow">Personality</p>
+      <h2>Mode chuno</h2>
       <div class="modes" id="modes">
         <button class="mode" data-mode="Assistant">Assistant<small>Clear, practical help</small></button>
         <button class="mode" data-mode="Mentor">Mentor<small>Teaches step by step</small></button>
@@ -113,42 +291,83 @@ footer{text-align:center;color:var(--muted);padding:0 20px 30px;font-size:13px;l
         <button class="mode" data-mode="Guardian">Guardian<small>Security-first warnings</small></button>
       </div>
 
-      <h3>Voice &amp; local model</h3>
-      <div class="grid2">
-        <div>
-          <label for="modelSelect">Ollama model</label>
-          <select id="modelSelect"><option value="">Demo mode (no model yet)</option></select>
-        </div>
-        <div>
-          <label for="voiceLang">Voice language</label>
-          <select id="voiceLang">
-            <option value="ur-PK" selected>Urdu / Roman Urdu</option>
-            <option value="en-US">English</option>
-          </select>
-        </div>
-      </div>
-      <div class="controls">
-        <button class="btn primary" id="micBtn" type="button">🎙 Talk to ARONIC</button>
-        <button class="btn active" id="speakToggle" type="button">Voice reply: ON</button>
-        <button class="btn" id="refreshModels" type="button">Refresh models</button>
-        <button class="btn" id="stopVoice" type="button">Stop voice</button>
-      </div>
-      <p class="small">Voice input works best in Chrome or Edge. ARONIC talks through your browser voice.
-      If Ollama is not running, demo replies still work so you can try the character first.</p>
-    </div>
+      <hr class="divider">
 
-    <div class="card" style="margin-top:20px">
-      <h2>Memory</h2>
-      <p class="small">Tell ARONIC things like “my name is Malik”, “mera naam Malik hai”,
+      <p class="eyebrow">Voice &amp; Brain</p>
+      <h2>Awaz aur model</h2>
+      <div class="field">
+        <label for="voicePicker">ARONIC ki awaz (human voice)</label>
+        <select id="voicePicker">
+          <option value="ur-PK-AsadNeural" selected>Asad — mardana asal insani awaz</option>
+          <option value="ur-PK-UzmaNeural">Uzma — zanana asal insani awaz</option>
+          <option value="browser">Browser voice (offline)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="modelSelect">Ollama model</label>
+        <select id="modelSelect"><option value="">Demo mode (no model yet)</option></select>
+      </div>
+      <div class="field">
+        <label for="voiceLang">Voice language</label>
+        <select id="voiceLang">
+          <option value="ur-PK" selected>Urdu / Roman Urdu</option>
+          <option value="en-US">English</option>
+        </select>
+      </div>
+      <div class="controls grid">
+        <button class="btn primary" id="micBtn" type="button">Talk to ARONIC</button>
+        <button class="btn active" id="speakToggle" type="button">Voice reply: ON</button>
+        <button class="btn" id="stopVoice" type="button">Stop voice</button>
+        <button class="btn" id="refreshModels" type="button">Refresh models</button>
+      </div>
+      <p class="small">Voice input works best in Chrome or Edge. Asad/Uzma asal insani neural
+      awazein hain — in ke liye internet chahiye. Internet na ho to ARONIC khud browser
+      voice par chala jata hai. If Ollama is not running, demo replies still work.</p>
+
+      <div class="room-box" id="roomBox">
+        <div class="room-head">
+          <h3>Room mode — door se bulao</h3>
+          <button class="btn" id="roomModeToggle" type="button" aria-pressed="false">Room mode: OFF</button>
+        </div>
+        <div class="room-status" aria-live="polite">
+          <span class="room-dot" aria-hidden="true"></span>
+          <span id="roomStatus">Band hai. On karo, phir room mein kahin se bhi bolo:
+          <b>“Aronic, kaisay ho?”</b> Wake word ke baghair baat ignore ho jayegi.</span>
+        </div>
+        <p class="small">Door se saaf sunne ke liye: browser ko mic ki ijazat do, laptop ka
+        dhakkan khula aur screen tumhari taraf rakho, room jitna khamosh ho utna behtar —
+        pankha, TV aur doosri awazein sensitivity kam kar deti hain. Browser mic ki
+        sensitivity khud set karta hai, is liye alag slider nahi hai; saaf aur thora
+        uncha bolo. ARONIC bolte waqt sunna band kar deta hai taake apni awaz par
+        khud jaag na jaye, jawab ke baad khud dobara sunne lagta hai.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow">Memory</p>
+      <h2>Yaad-dasht</h2>
+      <p class="small" style="margin:0 0 13px">Tell ARONIC things like “my name is Malik”, “mera naam Malik hai”,
       “I like cyber security” or “remember that I use Kali”. It saves them only in this browser.</p>
       <div id="memoryList" class="memory-list"></div>
       <div class="controls"><button class="btn" id="clearMemory" type="button">Forget everything</button></div>
-    </div>
-  </section>
+    </section>
+  </aside>
 
-  <section>
-    <div class="card">
-      <h2>Talk with ARONIC</h2>
+  <!-- ===== center stage: living core + chat ===== -->
+  <section class="stage">
+    <div class="card core-wrap" aria-label="ARONIC living core">
+      <canvas id="core" width="560" height="560"></canvas>
+      <div id="coreState" class="core-state">Idle — ready</div>
+    </div>
+
+    <div class="card chat-card">
+      <div class="chat-head">
+        <div>
+          <p class="eyebrow">Conversation</p>
+          <h2 style="margin-bottom:8px">Talk with ARONIC</h2>
+        </div>
+        <span class="hint">Roman Urdu mein bolo ya likho</span>
+      </div>
       <div id="chat" aria-live="polite"></div>
       <form class="composer" id="chatForm">
         <input id="chatInput" type="text" autocomplete="off"
@@ -156,11 +375,15 @@ footer{text-align:center;color:var(--muted);padding:0 20px 30px;font-size:13px;l
         <button class="btn primary" type="submit">Send</button>
       </form>
     </div>
+  </section>
 
-    <div class="card" style="margin-top:20px">
-      <h2>Quick actions</h2>
+  <!-- ===== right panel: quick actions + Guardian tools ===== -->
+  <aside class="right-panel">
+    <section class="card">
+      <p class="eyebrow">Quick Actions</p>
+      <h2>Ek click mein kholo</h2>
       <div class="quick">
-        <a href="https://www.youtube.com" target="_blank" rel="noopener">▶ YouTube</a>
+        <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>
         <a href="https://github.com/MalikAhsanRiaz" target="_blank" rel="noopener">GitHub</a>
         <a href="https://malikahsanriaz.github.io" target="_blank" rel="noopener">Portfolio</a>
         <a href="https://www.google.com" target="_blank" rel="noopener">Google</a>
@@ -169,11 +392,12 @@ footer{text-align:center;color:var(--muted);padding:0 20px 30px;font-size:13px;l
       </div>
       <p class="small">A browser page can open websites. Opening desktop apps directly is on the roadmap
       for a native version — ARONIC will not pretend otherwise.</p>
-    </div>
+    </section>
 
-    <div class="card" style="margin-top:20px">
-      <h2>🛡 Guardian tools</h2>
-      <p class="small">These checks run on your device. Nothing you paste here is uploaded by ARONIC.</p>
+    <section class="card">
+      <p class="eyebrow">Guardian</p>
+      <h2>Security tools</h2>
+      <p class="small" style="margin:0">These checks run on your device. Nothing you paste here is uploaded by ARONIC.</p>
 
       <div class="tool">
         <h3>Phishing link checker</h3>
@@ -201,13 +425,13 @@ footer{text-align:center;color:var(--muted);padding:0 20px 30px;font-size:13px;l
         </div>
         <div id="injectionResult" class="result" hidden></div>
       </div>
-    </div>
-  </section>
+    </section>
+  </aside>
 </main>
 
 <footer>
   ARONIC AI v1 — local-first. Chat goes to Ollama on your own PC when it is running.<br>
-  Screen awareness and wake-word listening are roadmap items, not hidden switches in v1.
+  Room mode mein “Aronic” bol kar door se bula sakte ho. Screen awareness abhi roadmap hai.
 </footer>
 
 <script>
@@ -217,6 +441,8 @@ const OLLAMA = "http://localhost:11434";
 let coreState = "idle"; // idle | listening | thinking | speaking
 let mode = localStorage.getItem("aronic-mode") || "Friend";
 let speakReplies = true;
+let chatBusy = false;
+let roomMode = false; // room mode ki tafseel neeche voice-in section mein hai
 let memory = loadMemory();
 let history = [];
 
@@ -385,21 +611,30 @@ async function askOllama(text){
   return data?.message?.content?.trim() || null;
 }
 async function sendChat(text){
-  text = text.trim(); if(!text) return;
-  addMsg("user", text);
-  setCoreState("thinking","Thinking…");
-  let reply = null;
-  try { reply = await askOllama(text); } catch { reply = null; }
-  if(reply){
-    const learned = learnFrom(text);
-    if(learned) reply = learned + "\n\n" + reply;
-  } else {
-    reply = demoReply(text);
+  text = text.trim(); if(!text || chatBusy) return;
+  chatBusy = true;
+  try{
+    addMsg("user", text);
+    setCoreState("thinking","Thinking…");
+    let reply = null;
+    try { reply = await askOllama(text); } catch { reply = null; }
+    if(reply){
+      const learned = learnFrom(text);
+      if(learned) reply = learned + "\n\n" + reply;
+    } else {
+      reply = demoReply(text);
+    }
+    history.push({role:"user",content:text},{role:"assistant",content:reply});
+    addMsg("bot", reply);
+    await speak(reply); // room mode jawab khatam honay par khud resume hota hai
+    if(!speakReplies){
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      resumeRoomListening();
+    }
+  } finally {
+    chatBusy = false;
   }
-  history.push({role:"user",content:text},{role:"assistant",content:reply});
-  addMsg("bot", reply);
-  speak(reply);
-  if(!speakReplies) setCoreState("idle","Idle — ready");
 }
 $("chatForm").onsubmit = e => {
   e.preventDefault();
@@ -439,6 +674,7 @@ function setMode(next, announce=true){
   mode = PERSONALITIES[next] ? next : "Friend";
   localStorage.setItem("aronic-mode", mode);
   document.querySelectorAll(".mode").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  $("headerMode").textContent = mode;
   if(announce) addMsg("bot", `${mode} mode on. ` + {
     Assistant:"Batao, kya kaam hai?",
     Mentor:"Aaj kya seekhna hai? Step by step chalte hain.",
@@ -449,38 +685,322 @@ function setMode(next, announce=true){
 document.querySelectorAll(".mode").forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
 /* ---------- voice out ---------- */
-function speak(text){
-  if(!speakReplies || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const clean = text.replace(/[*_#`>]/g,"").slice(0, 600);
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = $("voiceLang").value;
-  const voices = speechSynthesis.getVoices();
-  const wanted = u.lang.slice(0,2);
-  u.voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted)) || voices[0] || null;
-  u.rate = 1; u.pitch = mode === "Guardian" ? .82 : .95;
-  u.onstart = () => setCoreState("speaking","Speaking…");
-  u.onend = u.onerror = () => setCoreState("idle","Idle — ready");
-  speechSynthesis.speak(u);
+/* Asad/Uzma neural awaz pehle try hoti hai (/api/speak, internet
+   chahiye). Na mile to browser ki apni awaz chalti hai — ARONIC
+   kabhi khamosh nahi rehta. */
+let currentAudio = null;
+let speakSeq = 0;
+let speechResolve = null; // bolna khatam honay ka intezar (room mode resume ke liye)
+function finishSpeaking(seq){
+  if(seq !== undefined && seq !== speakSeq) return;
+  if(speechResolve){ const done = speechResolve; speechResolve = null; done(); }
 }
+function stopSpeaking(resumeRoom = false){
+  speakSeq++;
+  if(currentAudio){ currentAudio.pause(); currentAudio = null; }
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  finishSpeaking();
+  if(resumeRoom) resumeRoomListening();
+}
+function browserSpeak(clean, seq){
+  return new Promise(resolve => {
+    speechResolve = resolve;
+    if(!("speechSynthesis" in window)){
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      finishSpeaking(seq); resumeRoomListening(); return;
+    }
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = $("voiceLang").value;
+    const voices = speechSynthesis.getVoices();
+    const wanted = u.lang.slice(0,2);
+    u.voice = voices.find(v => v.lang.toLowerCase().startsWith(wanted)) || voices[0] || null;
+    u.rate = 1; u.pitch = mode === "Guardian" ? .82 : .95;
+    u.onstart = () => setCoreState("speaking","Speaking…");
+    u.onend = u.onerror = () => {
+      if(seq !== speakSeq) return;
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      finishSpeaking(seq);
+      resumeRoomListening();
+    };
+    speechSynthesis.speak(u);
+  });
+}
+async function speak(text){
+  if(!speakReplies) return;
+  const clean = text.replace(/[*_#`>]/g,"").slice(0, 600);
+  if(!clean.trim()) return;
+  stopSpeaking();
+  const seq = speakSeq;
+  pauseRoomListening(); // apni awaz sun kar khud na jaag jaye (echo rokna)
+  const voice = $("voicePicker").value;
+  if(voice !== "browser"){
+    setCoreState("thinking","Awaz tayyar ho rahi hai…");
+    try{
+      const res = await fetch("/api/speak", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({text:clean, voice})
+      });
+      if(!res.ok) throw new Error("speak " + res.status);
+      const blob = await res.blob();
+      if(seq !== speakSeq) return; // purani awaz, chor do
+      const audio = new Audio(URL.createObjectURL(blob));
+      currentAudio = audio;
+      audio.onplay = () => setCoreState("speaking","Speaking…");
+      const played = new Promise(resolve => { speechResolve = resolve; });
+      audio.onended = audio.onerror = () => {
+        if(currentAudio === audio) currentAudio = null;
+        if(seq !== speakSeq) return;
+        setCoreState(roomMode ? "listening" : "idle",
+          roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        finishSpeaking(seq);
+        resumeRoomListening();
+      };
+      await audio.play();
+      await played; // jawab pura honay tak room mode ruka rahe
+      return;
+    }catch(e){
+      if(seq !== speakSeq) return;
+      /* neural awaz nahi mili — browser voice par gir jao */
+    }
+  }
+  await browserSpeak(clean, seq);
+}
+$("voicePicker").value = localStorage.getItem("aronic-voice") || "ur-PK-AsadNeural";
+$("voicePicker").onchange = () => {
+  localStorage.setItem("aronic-voice", $("voicePicker").value);
+  speak("Assalam o alaikum Malik, main ARONIC hoon. Ye meri awaz hai.");
+};
 $("speakToggle").onclick = () => {
   speakReplies = !speakReplies;
   $("speakToggle").textContent = "Voice reply: " + (speakReplies ? "ON" : "OFF");
   $("speakToggle").classList.toggle("active", speakReplies);
-  if(!speakReplies && "speechSynthesis" in window) speechSynthesis.cancel();
+  if(!speakReplies){
+    stopSpeaking(true);
+    setCoreState(roomMode ? "listening" : "idle",
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+  }
 };
 $("stopVoice").onclick = () => {
-  if("speechSynthesis" in window) speechSynthesis.cancel();
-  setCoreState("idle","Idle — ready");
+  stopSpeaking(true);
+  setCoreState(roomMode ? "listening" : "idle",
+    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
 };
 
-/* ---------- voice in ---------- */
+/* ---------- voice in + room mode (door se wake word) ---------- */
+/* Room mode: mic musalsal sunta rehta hai, lekin sirf "Aronic" sun kar
+   jaagta hai. Wake word ke baghair boli gayi baat ignore ho jati hai.
+   ARONIC bolte waqt sunna band ho jata hai (echo rokna) aur jawab ke
+   baad khud dobara shuru ho jata hai. */
+let roomRec = null;          // chalta hua recognition object
+let roomPaused = false;      // bolne / sochne ke doran ruka hua
+let roomRestartTimer = null;
+let roomErrorStreak = 0;
+let awaitingCommandUntil = 0; // sirf "Aronic" bola ho to hukm ka intezar
+
+const WAKE_WORDS = [
+  "aronic", "aronik", "aronek", "aronick", "aaronic", "aroniq",
+  "ارونک", "ارونیک", "ایرونک"
+];
+function normalizeSpeech(text){
+  return (text || "").toLowerCase()
+    .replace(/[.,!?;:"'’‘“”()\-–—،؟؛]/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+/* Wake word dhoondo. Mila to {command} wapis — command wake word ke
+   baad wali baat hai, khaali ho sakti hai (sirf naam pukara gaya). */
+function parseWakeCommand(text){
+  const clean = normalizeSpeech(text);
+  if(!clean) return null;
+  const words = clean.split(" ");
+  // Sirf jumlay ke shuru mein pukarna jaagta hai — baat cheet mein naam
+  // beech mein aye to ARONIC galti se nahi jaagega. Naam se pehle sirf
+  // "hey / suno" jaisay pukarne walay alfaaz chalenge.
+  const callers = ["hey", "hi", "hello", "suno", "sun", "oye", "acha"];
+  for(let i = 0; i < Math.min(words.length, 3); i++){
+    if(WAKE_WORDS.includes(words[i]) &&
+       words.slice(0, i).every(w => callers.includes(w))){
+      let rest = words.slice(i + 1);
+      // "Aronic suno, ..." / "suno Aronic ..." mein suno hukm nahi hai
+      if(rest[0] === "suno" || rest[0] === "sun") rest = rest.slice(1);
+      return {command: rest.join(" ").trim()};
+    }
+  }
+  return null;
+}
+function setRoomStatus(text, awake = false){
+  $("roomStatus").textContent = text;
+  $("roomBox").classList.toggle("on", roomMode);
+  $("roomBox").classList.toggle("awake", awake);
+  $("roomPill").classList.toggle("show", roomMode);
+  const btn = $("roomModeToggle");
+  btn.textContent = "Room mode: " + (roomMode ? "ON" : "OFF");
+  btn.classList.toggle("active", roomMode);
+  btn.setAttribute("aria-pressed", roomMode ? "true" : "false");
+}
+function scheduleRoomRestart(delay = 400){
+  clearTimeout(roomRestartTimer);
+  if(!roomMode || roomPaused) return;
+  roomRestartTimer = setTimeout(startRoomListening, delay);
+}
+function pauseRoomListening(){
+  roomPaused = true;
+  clearTimeout(roomRestartTimer);
+  if(roomRec){
+    const rec = roomRec; roomRec = null;
+    rec.onend = null; rec.onerror = null; rec.onresult = null;
+    try { rec.abort(); } catch(e) {}
+  }
+}
+function resumeRoomListening(){
+  if(!roomMode) return;
+  roomPaused = false;
+  scheduleRoomRestart(450); // jawab ki goonj khatam honay do
+}
+function handleRoomTranscript(text, isFinal){
+  if(chatBusy) return;
+  const wake = parseWakeCommand(text);
+  if(wake){
+    awaitingCommandUntil = Date.now() + 9000;
+    if(wake.command && isFinal){
+      awaitingCommandUntil = 0;
+      pauseRoomListening();
+      setRoomStatus("Jaag gaya — hukm mil gaya: “" + wake.command + "”", true);
+      sendChat(wake.command);
+    } else {
+      setCoreState("listening", "Jaag gaya — hukm bolo");
+      setRoomStatus("Jaag gaya hoon Malik — ab hukm bolo, 9 second ke andar.", true);
+    }
+    return;
+  }
+  // Wake word nahi mila: sirf tab suno jab abhi naam pukara gaya ho
+  if(isFinal && Date.now() < awaitingCommandUntil){
+    const command = normalizeSpeech(text);
+    if(command){
+      awaitingCommandUntil = 0;
+      pauseRoomListening();
+      setRoomStatus("Hukm mil gaya: “" + command + "”", true);
+      sendChat(command);
+    }
+    return;
+  }
+  if(isFinal && roomMode && !roomPaused){
+    setRoomStatus("Sun raha hoon… “Aronic” bol kar bulao, baaki baat ignore hai.");
+  }
+}
+function startRoomListening(){
+  if(!roomMode || roomPaused || roomRec) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ setRoomMode(false); return; }
+  const rec = new SR();
+  roomRec = rec;
+  rec.lang = $("voiceLang").value;
+  rec.continuous = true;       // musalsal sunna
+  rec.interimResults = true;   // wake word foran pakarna
+  rec.maxAlternatives = 3;     // door ki awaz ke liye zyada mauqay
+  rec.onstart = () => {
+    roomErrorStreak = 0;
+    if(!chatBusy) setCoreState("listening", "Room mode — “Aronic” bolo");
+    setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+  };
+  rec.onresult = e => {
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const result = e.results[i];
+      // Har alternative check karo — door se naam kisi ek mein saaf aa sakta hai
+      let handled = false;
+      for(let a = 0; a < result.length; a++){
+        const text = result[a].transcript;
+        if(parseWakeCommand(text) || (result.isFinal && Date.now() < awaitingCommandUntil)){
+          handleRoomTranscript(text, result.isFinal);
+          handled = true;
+          break;
+        }
+      }
+      if(!handled && result.isFinal) handleRoomTranscript(result[0].transcript, true);
+    }
+  };
+  rec.onerror = e => {
+    if(e.error === "not-allowed" || e.error === "service-not-allowed"){
+      setRoomMode(false, "Mic ki ijazat nahi mili. Address bar ke paas mic wala nishan daba kar " +
+        "Allow karo, phir Room mode dobara on karo. Page localhost par khula ho to ijazat yaad rehti hai.");
+      return;
+    }
+    if(e.error === "audio-capture"){
+      setRoomMode(false, "Mic nahi mila. Laptop ka mic on hai ya nahi check karo, " +
+        "dhakkan khula rakho, phir Room mode dobara on karo.");
+      return;
+    }
+    // no-speech / network / aborted: thori dair baad khud dobara try
+    roomErrorStreak++;
+    scheduleRoomRestart(Math.min(6000, 600 * roomErrorStreak));
+  };
+  rec.onend = () => {
+    if(roomRec === rec) roomRec = null;
+    // Chrome khamoshi par khud band kar deta hai — room mode mein dobara chalao
+    if(roomMode && !roomPaused) scheduleRoomRestart(350);
+  };
+  try { rec.start(); }
+  catch(e){ if(roomRec === rec) roomRec = null; scheduleRoomRestart(900); }
+}
+async function setRoomMode(on, message){
+  roomMode = on;
+  localStorage.setItem("aronic-room-mode", on ? "1" : "0");
+  if(!on){
+    roomPaused = false;
+    awaitingCommandUntil = 0;
+    clearTimeout(roomRestartTimer);
+    if(roomRec){
+      const rec = roomRec; roomRec = null;
+      rec.onend = null; rec.onerror = null; rec.onresult = null;
+      try { rec.abort(); } catch(e) {}
+    }
+    setRoomStatus(message || "Band hai. On karo, phir room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+    if(coreState === "listening") setCoreState("idle", "Idle — ready");
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){
+    roomMode = false;
+    localStorage.setItem("aronic-room-mode", "0");
+    setRoomStatus("Is browser mein musalsal sunna nahi chalta. Chrome ya Edge mein kholo, " +
+      "phir Room mode on karo.");
+    return;
+  }
+  setRoomStatus("Mic ki ijazat check ho rahi hai… browser poochay to Allow dabana.");
+  // Pehle mic permission pakki karo — echo/noise settings door ki awaz saaf karti hain
+  try{
+    if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+      const stream = await navigator.mediaDevices.getUserMedia({audio: {
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true
+      }});
+      stream.getTracks().forEach(t => t.stop());
+    }
+  }catch(e){
+    roomMode = false;
+    localStorage.setItem("aronic-room-mode", "0");
+    setRoomStatus("Mic ki ijazat nahi mili. Address bar ke paas mic wala nishan daba kar " +
+      "Allow karo, phir Room mode dobara on karo.");
+    return;
+  }
+  if(!roomMode) return; // intezar ke doran band kar diya gaya
+  roomPaused = false;
+  setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+  startRoomListening();
+}
+$("roomModeToggle").onclick = () => setRoomMode(!roomMode);
+$("voiceLang").onchange = () => {
+  if(roomMode && !roomPaused){ pauseRoomListening(); roomPaused = false; scheduleRoomRestart(300); }
+};
+
 $("micBtn").onclick = () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){
     addMsg("bot","Is browser mein voice input nahi hai. Chrome ya Edge mein kholo, ya type karke baat karo.");
     return;
   }
+  if(roomMode) pauseRoomListening(); // ek dafa ki baat, phir room mode wapis
   const rec = new SR();
   rec.lang = $("voiceLang").value;
   rec.interimResults = false;
@@ -491,10 +1011,17 @@ $("micBtn").onclick = () => {
     sendChat(text);
   };
   rec.onerror = () => {
-    setCoreState("idle","Idle — ready");
+    setCoreState(roomMode ? "listening" : "idle",
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
     addMsg("bot","Awaz saaf nahi ayi. Mic permission check karke dobara bolo.");
+    resumeRoomListening();
   };
-  rec.onend = () => { if(coreState === "listening") setCoreState("idle","Idle — ready"); };
+  rec.onend = () => {
+    if(coreState === "listening" && !chatBusy)
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+    if(!chatBusy) resumeRoomListening();
+  };
   rec.start();
 };
 
@@ -596,6 +1123,7 @@ $("checkInjection").onclick = () => {
 renderMemory();
 setMode(mode, false);
 refreshModels();
+if(localStorage.getItem("aronic-room-mode") === "1") setRoomMode(true);
 addMsg("bot", memory.name
   ? `Walaikum assalam ${memory.name}. ARONIC hazir hai — ${mode} mode mein. Bolo ya likho.`
   : "Walaikum assalam. Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.");

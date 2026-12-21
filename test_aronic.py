@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for ARONIC AI v1. Run: python test_aronic.py"""
 
+import json
 import os
 import re
 import threading
 import unittest
+import urllib.error
 import urllib.request
 
 import aronic
@@ -36,6 +38,73 @@ class LauncherTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+
+class NeuralVoiceTests(unittest.TestCase):
+    """POST /api/speak — human-like Asad/Uzma voices via edge-tts."""
+
+    def setUp(self):
+        self.server = aronic.make_server(0)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self._real_synthesize = aronic.synthesize
+
+    def tearDown(self):
+        aronic.synthesize = self._real_synthesize
+        self.server.shutdown()
+        self.server.server_close()
+
+    def post_speak(self, payload):
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/api/speak" % self.port,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return res.status, res.headers.get_content_type(), res.read()
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers.get_content_type(), err.read()
+
+    def test_voice_catalogue(self):
+        self.assertIn("ur-PK-AsadNeural", aronic.NEURAL_VOICES)
+        self.assertIn("ur-PK-UzmaNeural", aronic.NEURAL_VOICES)
+        self.assertEqual(aronic.DEFAULT_VOICE, "ur-PK-AsadNeural")
+
+    def test_speak_returns_mp3(self):
+        aronic.synthesize = lambda text, voice: b"ID3-fake-mp3-" + voice.encode()
+        status, ctype, body = self.post_speak(
+            {"text": "Assalam o alaikum", "voice": "ur-PK-UzmaNeural"})
+        self.assertEqual(status, 200)
+        self.assertEqual(ctype, "audio/mpeg")
+        self.assertIn(b"ur-PK-UzmaNeural", body)
+
+    def test_speak_501_without_edge_tts(self):
+        def missing(text, voice):
+            raise ImportError("No module named edge_tts")
+        aronic.synthesize = missing
+        status, ctype, body = self.post_speak({"text": "salaam"})
+        self.assertEqual(status, 501)
+        self.assertIn("edge-tts", body.decode("utf-8"))
+
+    def test_speak_rejects_unknown_voice_and_empty_text(self):
+        status, _, _ = self.post_speak(
+            {"text": "salaam", "voice": "en-US-SomeoneElse"})
+        self.assertEqual(status, 400)
+        status, _, _ = self.post_speak({"text": "   "})
+        self.assertEqual(status, 400)
+
+    def test_voice_picker_in_page(self):
+        html = read_index()
+        self.assertIn('id="voicePicker"', html)
+        self.assertIn('<option value="ur-PK-AsadNeural" selected>', html)
+        self.assertIn('<option value="ur-PK-UzmaNeural">', html)
+        self.assertIn('<option value="browser">', html)
+        self.assertIn('fetch("/api/speak"', html)
+        self.assertIn("browserSpeak", html)  # offline fallback stays
 
 
 class InterfaceTests(unittest.TestCase):
@@ -90,6 +159,44 @@ class InterfaceTests(unittest.TestCase):
             self.assertIn(phrase, self.html)
         # Urdu voice is the default selection for TTS.
         self.assertIn('<option value="ur-PK" selected>', self.html)
+
+    def test_vip_professional_layout(self):
+        # Top header bar with logo, status and current mode.
+        self.assertIn('class="topbar"', self.html)
+        self.assertIn('id="headerMode"', self.html)
+        # Three-column shell: sidebar | center stage | right panel.
+        for marker in ('class="app-shell"', 'class="sidebar"',
+                       'class="stage"', 'class="right-panel"'):
+            self.assertIn(marker, self.html)
+        # Responsive collapse to a single column on mobile.
+        self.assertIn("@media(max-width:820px)", self.html)
+        self.assertIn("backdrop-filter", self.html)  # glassmorphism
+
+    def test_room_mode_toggle_and_guidance(self):
+        # Roman Urdu toggle, live status, header indicator, mic guidance.
+        for marker in ('id="roomModeToggle"', 'id="roomStatus"',
+                       'id="roomPill"', "Room mode — door se bulao",
+                       "mic ki ijazat", "sensitivity"):
+            self.assertIn(marker, self.html)
+
+    def test_room_mode_continuous_listening(self):
+        # Musalsal sunna, interim wake word, auto-restart.
+        for marker in ("rec.continuous = true", "rec.interimResults = true",
+                       "rec.maxAlternatives = 3", "scheduleRoomRestart",
+                       "startRoomListening"):
+            self.assertIn(marker, self.html)
+
+    def test_wake_word_variants_and_ignore(self):
+        for marker in ("parseWakeCommand", '"aronic"', '"aronik"',
+                       "ارونک", "awaitingCommandUntil",
+                       "baaki baat ignore hai"):
+            self.assertIn(marker, self.html)
+
+    def test_room_mode_echo_pause_and_resume(self):
+        # Bolte waqt sunna band, jawab ke baad khud resume; pasand yaad rahe.
+        for marker in ("pauseRoomListening()", "resumeRoomListening()",
+                       "aronic-room-mode", "echoCancellation"):
+            self.assertIn(marker, self.html)
 
     def test_script_block_present(self):
         scripts = re.findall(r"<script>(.*?)</script>", self.html, re.S)
