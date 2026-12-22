@@ -888,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **186 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **193 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -900,7 +900,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 186 tests
+├── test_aronic.py          # 193 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -975,6 +975,34 @@ Jo cheez roadmap mein hai, wo abhi bani nahi hai. Jab banegi, yahan tick ho
 jayegi.
 
 ---
+
+## Ultimate Upgrade
+
+Ab ARONIC sirf chat nahi, pura desktop assistant hai:
+
+- **Desktop control:** window band/minimize/maximize/switch, scroll,
+  likhna, key dabana, screen par naam dekh kar click, brightness.
+- **Files:** Downloads/Documents/Desktop mein folder/file banana,
+  rename, copy, move, list — delete se pehle hamesha confirm.
+- **WhatsApp:** unread messages, chat parhna aur summary; message
+  confirm ke baghair send nahi hota (Auto mode alag hai).
+- **Browser:** naya/pichla/agla tab, pause/play, skip, fullscreen,
+  form ka khana dekh kar bharna, page summary.
+- **Kaam wali sites:** Fiverr, Upwork, LinkedIn, Gmail, Drive, Docs,
+  Sheets, Calendar, Office — kholo, search karo, draft banao.
+  Draft copy ho jata hai; parh kar send Malik khud karta hai.
+  Login/CAPTCHA kabhi bypass nahi hota.
+- **Multi-step:** "Chrome kholo aur phir YouTube par gana chalao"
+  jaisay hukm steps mein chal jate hain.
+- **Permissions + History + Stop:** Desktop/Files/Delete/Screen
+  toggles, aakhri kaamon ki History, aur "Aronic Stop" emergency
+  stop. Interface mein waveform aur live status bhi hai.
+
+Tafseel [ARCHITECTURE.md](ARCHITECTURE.md) mein hai. Sachai wahi hai:
+asal mic, WhatsApp/Chrome layout, OCR aur brightness tumharay laptop
+par hi confirm honge; yahan 193 tests mock se pura flow verify karte
+hain.
+
 
 ## Open Source Shukriya
 

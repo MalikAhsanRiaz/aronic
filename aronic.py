@@ -573,6 +573,11 @@ ALLOWED_ACTIONS = {
     "whatsapp_message", "whatsapp_call", "google_search",
     "open_app", "volume", "open_mail", "browser_home",
     "site_search",
+    # Ultimate upgrade: sab whitelist, koi arbitrary command/URL nahi
+    "window_control", "scroll", "type_text", "press_key",
+    "click_text", "brightness", "file_op", "screen_read",
+    "whatsapp_unread", "whatsapp_read", "browser_control",
+    "service", "plan", "history", "stop_all",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
@@ -1279,11 +1284,11 @@ def _ocr_screen_text(gui):
     data = _ocr_data(gui) if getattr(gui, "ocr_data", None) \
         is not None else None
     if data:
-        return " ".join(str(w) for w in data.get("text", []))[:500]
+        return " ".join(str(w) for w in data.get("text", []))[:4000]
     try:
         import pytesseract  # optional
         shot = gui.screenshot()
-        return (pytesseract.image_to_string(shot) or "")[:500]
+        return (pytesseract.image_to_string(shot) or "")[:4000]
     except Exception:
         return ""
 
@@ -3108,6 +3113,30 @@ VISUAL_SITES = {
                "search_keys": [("/",)],
                "search_pos": [(235, 120)],
                "result_pos": [(0.40, 0.38)]},
+    "fiverr": {"domain": "fiverr.com", "label": "Fiverr",
+               "search_keys": [], "search_pos": [(0.45, 120)],
+               "result_pos": [(0.40, 0.40)]},
+    "upwork": {"domain": "upwork.com", "label": "Upwork",
+               "search_keys": [], "search_pos": [(0.45, 120)],
+               "result_pos": [(0.40, 0.40)]},
+    "linkedin": {"domain": "linkedin.com", "label": "LinkedIn",
+                 "search_keys": [], "search_pos": [(220, 115)],
+                 "result_pos": [(0.40, 0.38)]},
+    "drive": {"domain": "drive.google.com", "label": "Drive",
+              "search_keys": [("/",)], "search_pos": [(0.45, 120)],
+              "result_pos": [(0.40, 0.38)]},
+    "docs": {"domain": "docs.google.com", "label": "Docs",
+             "search_keys": [], "search_pos": [(0.45, 120)],
+             "result_pos": [(0.40, 0.38)]},
+    "sheets": {"domain": "sheets.google.com", "label": "Sheets",
+               "search_keys": [], "search_pos": [(0.45, 120)],
+               "result_pos": [(0.40, 0.38)]},
+    "calendar": {"domain": "calendar.google.com", "label": "Calendar",
+                 "search_keys": [], "search_pos": [(0.45, 120)],
+                 "result_pos": [(0.40, 0.38)]},
+    "office": {"domain": "office.com", "label": "Office",
+               "search_keys": [], "search_pos": [(0.45, 120)],
+               "result_pos": [(0.40, 0.38)]},
 }
 
 
@@ -3330,6 +3359,272 @@ def _open_url_fast(url, profile=None, profiles=None, runner=None,
 _action_lock = threading.Lock()
 
 
+# ------------------------------------------------ Ultimate modules
+# Modular hisse (ek file mein taake exe/zip hamesha saath chale):
+# DesktopController, FileManager, ScreenVision, BrowserAutomation,
+# WhatsAppIntegration, FreelancingIntegration, BrainPlanner,
+# SecurityManager/Permissions, Memory/History, ErrorRecovery.
+# Har module ka kaam whitelist hai; arbitrary shell/URL kabhi nahi.
+
+SERVICE_URLS = {
+    "fiverr": "https://www.fiverr.com/users/me/dashboard",
+    "upwork": "https://www.upwork.com/nx/find-work/",
+    "linkedin": "https://www.linkedin.com/feed/",
+    "gmail": "https://mail.google.com/mail/u/0/#inbox",
+    "drive": "https://drive.google.com/drive/my-drive",
+    "docs": "https://docs.google.com/document/u/0/",
+    "sheets": "https://sheets.google.com/spreadsheets/u/0/",
+    "calendar": "https://calendar.google.com/calendar/u/0/r",
+    "office": "https://www.office.com/launch/myapps",
+}
+SERVICE_SEARCH = {
+    "fiverr": "https://www.fiverr.com/search/gigs?query=%s",
+    "upwork": "https://www.upwork.com/nx/search/jobs/?q=%s",
+    "linkedin": "https://www.linkedin.com/search/results/all/?keywords=%s",
+    "gmail": "https://mail.google.com/mail/u/0/#search/%s",
+    "drive": "https://drive.google.com/drive/search?q=%s",
+    "docs": "https://docs.google.com/document/u/0/?q=%s",
+    "sheets": "https://sheets.google.com/spreadsheets/u/0/?q=%s",
+    "calendar": "https://calendar.google.com/calendar/u/0/r/search?q=%s",
+    "office": "https://www.office.com/search?q=%s",
+}
+PERMISSION_DEFAULTS = {"desktop": True, "files": True,
+                       "delete": True, "send": True,
+                       "screen_read": True, "browser": True}
+PRESS_KEYS = {"enter", "esc", "escape", "tab", "space", "backspace",
+              "delete", "up", "down", "left", "right", "home",
+              "end", "pageup", "pagedown", "f5", "f11"}
+_history = []
+_stop_requested = threading.Event()
+
+
+def _permission(params, name):
+    perms = params.get("permissions") or {}
+    if isinstance(perms, dict) and name in perms:
+        return bool(perms[name])
+    return PERMISSION_DEFAULTS.get(name, True)
+
+
+def record_history(action, label, ok=True):
+    import datetime
+    entry = {"time": datetime.datetime.now().isoformat(timespec="seconds"),
+             "action": str(action), "label": _clean(label, 160),
+             "ok": bool(ok)}
+    _history.append(entry)
+    del _history[:-100]
+    try:
+        path = os.path.join(os.path.dirname(
+            os.path.abspath(settings_backup_path())),
+            "action-history.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        old = []
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                old = json.load(fh)
+                if not isinstance(old, list):
+                    old = []
+        old.append(entry)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(old[-200:], fh, ensure_ascii=False)
+    except Exception:
+        pass
+    return entry
+
+
+def action_history(limit=20):
+    return list(reversed(_history[-int(limit):]))
+
+
+def plan_steps(text):
+    """BrainPlanner: 'Chrome kholo aur phir YouTube par gana chalao'
+    ko alag steps mein todo. Har step frontend parser se chalega,
+    is liye ghalat step khud ruk jayega, baqi nahi rukenge."""
+    raw = _clean(text, 600)
+    parts = re.split(r"\s*(?:;|\baur phir\b|\bphir\b|\band then\b|"
+                     r"\bthen\b|\bus ke baad\b)\s*", raw,
+                     flags=re.I)
+    steps = []
+    for part in parts:
+        part = re.sub(r"^(?:aronic|hey aronic|suno)[,\s]+", "",
+                      part.strip(" ,"), flags=re.I)
+        # 'Chrome kholo aur YouTube...' wala 'aur' bhi todo, lekin
+        # message ke andar ka 'aur' nahi (message/keh ke baad wala)
+        if " aur " in part.lower() and not re.search(
+                r"\b(message|msg|keh|ke)\b.*\baur\b", part, re.I):
+            sub = re.split(r"\s+aur\s+", part, flags=re.I)
+            if len(sub) > 1 and all(len(x.split()) >= 2 for x in sub):
+                steps.extend(x.strip() for x in sub if x.strip())
+                continue
+        if part:
+            steps.append(part)
+    return steps[:5]
+
+
+def summarize_lines(text, limit=5):
+    """Extractive summary: screen/OCR/chat ki aham lines, jhooti
+    tafseel nahi banata. Asal AI summary frontend brain karta hai."""
+    lines = []
+    seen = set()
+    for line in str(text or "").splitlines():
+        line = re.sub(r"\s+", " ", line).strip(" -|")
+        if len(line) < 4 or line.lower() in seen:
+            continue
+        seen.add(line.lower())
+        lines.append(line)
+    scored = sorted(lines, key=lambda x: (
+        bool(re.search(r"\b(unread|new|message|order|client|"
+                       r"meeting|kal|aaj|urgent|reply)\b", x, re.I)),
+        min(len(x), 120)), reverse=True)
+    picked = scored[:limit]
+    return {"lines": lines[:40], "summary": " ".join(picked),
+            "count": len(lines)}
+
+
+def _allowed_file_path(path, roots=None):
+    real = os.path.realpath(str(path or ""))
+    allowed = [os.path.realpath(r) for r in
+               (roots if roots is not None else _search_roots())]
+    if not any(real == r or real.startswith(r + os.sep)
+               for r in allowed):
+        raise ValueError("ye jagah allowed folders "
+                         "(Downloads/Documents/Desktop) se bahir hai")
+    return real
+
+
+def _safe_name(name):
+    name = _clean(name, 120)
+    if not name or name in (".", "..") or "/" in name or "\\" in name:
+        raise ValueError("file/folder ka naam theek batao")
+    return name
+
+
+def file_operation(op, params, roots=None):
+    """FileManager: create/rename/copy/move/delete/list.
+    Delete par confirm lazmi; sab sirf allowed folders mein."""
+    import shutil
+    roots = roots if roots is not None else _search_roots()
+    folder_name = _clean(params.get("folder"), 30).lower()
+    base = None
+    for root in roots:
+        if os.path.basename(root).lower() == folder_name:
+            base = root
+    base = base or (roots[1] if len(roots) > 1 else roots[0])
+    os.makedirs(base, exist_ok=True)
+    if op == "list":
+        items = sorted(os.listdir(base))[:50] \
+            if os.path.isdir(base) else []
+        return {"ok": True, "items": items, "folder": base,
+                "message": "%s mein %d cheezen hain: %s"
+                           % (os.path.basename(base), len(items),
+                              ", ".join(items[:12]) or "khaali hai")}
+    name = _safe_name(params.get("name") or params.get("source"))
+    src = _allowed_file_path(os.path.join(base, name), roots)
+    if op == "create_folder":
+        os.makedirs(src, exist_ok=True)
+        return {"ok": True, "path": src,
+                "message": "Folder bana diya hai: %s" % name}
+    if op == "create_file":
+        if os.path.exists(src):
+            raise ValueError("ye file pehle se hai: %s" % name)
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(_clean(params.get("text"), 10000))
+        return {"ok": True, "path": src,
+                "message": "File bana di hai: %s" % name}
+    if not os.path.exists(src):
+        raise ValueError("nahi mili: %s" % name)
+    if op == "delete":
+        if not params.get("confirm"):
+            return {"ok": True, "needs_confirm": True,
+                    "message": "Pakka delete karun %s? Haan bolo."
+                               % name}
+        if os.path.isdir(src):
+            shutil.rmtree(src)
+        else:
+            os.remove(src)
+        return {"ok": True, "message": "Delete kar diya: %s" % name}
+    dest_name = _safe_name(params.get("dest") or
+                           params.get("new_name"))
+    dest_folder = base
+    dn = _clean(params.get("dest_folder"), 30).lower()
+    for root in roots:
+        if os.path.basename(root).lower() == dn:
+            dest_folder = root
+    dest = _allowed_file_path(os.path.join(dest_folder, dest_name),
+                              roots)
+    if os.path.exists(dest):
+        raise ValueError("wahan pehle se hai: %s" % dest_name)
+    if op == "rename" or op == "move":
+        shutil.move(src, dest)
+        return {"ok": True, "path": dest,
+                "message": "%s ko %s kar diya hai."
+                           % (name, dest_name)}
+    if op == "copy":
+        if os.path.isdir(src):
+            shutil.copytree(src, dest)
+        else:
+            shutil.copy2(src, dest)
+        return {"ok": True, "path": dest,
+                "message": "%s ki copy %s bana di hai."
+                           % (name, dest_name)}
+    raise ValueError("file operation allowed nahi: %s" % op)
+
+
+def _brightness_command(direction, level=None):
+    if platform.system() == "Windows":
+        if level is not None:
+            script = ("(Get-WmiObject -Namespace root/WMI "
+                      "-Class WmiMonitorBrightnessMethods)."
+                      "WmiSetBrightness(1,%d)" % int(level))
+        else:
+            delta = 10 if direction == "up" else -10
+            script = ("$b=(Get-WmiObject -Namespace root/WMI "
+                      "-Class WmiMonitorBrightness).CurrentBrightness;"
+                      "$n=[Math]::Max(0,[Math]::Min(100,$b+(%d)));"
+                      "(Get-WmiObject -Namespace root/WMI -Class "
+                      "WmiMonitorBrightnessMethods)."
+                      "WmiSetBrightness(1,$n)" % delta)
+        return ["powershell", "-NoProfile", "-Command", script]
+    if level is not None:
+        return ["brightnessctl", "set", "%d%%" % int(level)]
+    return ["brightnessctl", "set",
+            "10%+" if direction == "up" else "10%-"]
+
+
+def _active_window_title(gui):
+    try:
+        win = gui.getActiveWindow()
+        return _clean(getattr(win, "title", ""), 200)
+    except Exception:
+        return ""
+
+
+def _screen_text(gui):
+    text = _ocr_screen_text(gui) or ""
+    return text.strip()
+
+
+def draft_text(kind, topic):
+    topic = _clean(topic, 200) or "aap ke kaam"
+    templates = {
+        "fiverr": "Assalam o alaikum, shukriya message ke liye. "
+                  "%s par main tafseel parh kar aaj hi jawab dunga. "
+                  "Agar koi file ya example hai to bhej dein, "
+                  "kaam asaan ho jayega." % topic,
+        "upwork": "Hello, thank you for posting this job. I read "
+                  "your requirements about %s and I can deliver a "
+                  "clean, tested result with clear updates. "
+                  "Happy to discuss scope and timeline." % topic,
+        "linkedin": "Assalam o alaikum, %s par aap ki post dekhi. "
+                    "Main cyber security aur AI tools par kaam "
+                    "karta hoon, rabta karna acha lagega." % topic,
+        "gmail": "Assalam o alaikum,\n\n%s ke baray mein likh raha "
+                 "hoon. Tafseel ye hai:\n\nShukriya,\n"
+                 "Malik Ahsan Riaz" % topic,
+    }
+    return templates.get(kind, templates["gmail"])
+
+
+
 def perform_action(action, params=None, opener=None, runner=None,
                    youtube_fetcher=None, automator=None, speaker=None,
                    gui=None, launcher=None, apps=None, sleeper=None,
@@ -3345,10 +3640,14 @@ def perform_action(action, params=None, opener=None, runner=None,
         raise ValueError("Malik, pehla kaam abhi chal raha hai — "
                          "wo mukammal honay do, phir dobara bolo.")
     try:
-        return _perform_action_inner(
+        result = _perform_action_inner(
             action, params, opener, runner, youtube_fetcher,
             automator, speaker, gui, launcher, apps, sleeper,
             profiles)
+        if action not in ("history", "plan"):
+            record_history(action, (result or {}).get(
+                "message", action), True)
+        return result
     finally:
         _action_lock.release()
 
@@ -3711,6 +4010,259 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
             sleeper=sleeper)
         return {"ok": True, "visual": True, "app": app["name"],
                 "steps": steps, "message": steps[-1]}
+
+
+    # ---------------- Ultimate actions ----------------
+    if action == "stop_all":
+        _stop_requested.set()
+        try:
+            perform_power("cancel_shutdown", confirm=True,
+                          runner=runner)
+        except Exception:
+            pass
+        record_history(action, "Emergency stop", True)
+        return {"ok": True, "stopped": True,
+                "message": "Ruk gaya Malik. Sab kaam band kar diye."}
+    if action == "history":
+        return {"ok": True, "history": action_history(
+            params.get("limit") or 20),
+            "message": "Aakhri kaamon ki list saamne hai."}
+    if action == "plan":
+        steps = plan_steps(params.get("text"))
+        return {"ok": True, "plan": steps,
+                "message": "%d steps bana liye hain." % len(steps)}
+    if action == "brightness":
+        direction = _clean(params.get("direction"), 10).lower()
+        level = params.get("level")
+        if level is not None:
+            level = max(0, min(100, int(level)))
+        elif direction not in ("up", "down"):
+            raise ValueError("brightness up/down ya level batao")
+        runner(_brightness_command(direction, level))
+        return {"ok": True, "message": "Brightness %s kar di hai."
+                % (str(level) + "%" if level is not None else
+                   "barha" if direction == "up" else "kam")}
+    if action == "file_op":
+        if not _permission(params, "files"):
+            raise ValueError("Files wali permission band hai Malik, "
+                             "Settings mein on karo.")
+        if params.get("op") == "delete" and \
+                not _permission(params, "delete"):
+            raise ValueError("Delete wali permission band hai Malik.")
+        result = file_operation(_clean(params.get("op"), 20), params)
+        record_history(action, result.get("message", "file"), True)
+        return result
+    if action in ("window_control", "scroll", "type_text",
+                  "press_key", "click_text", "screen_read",
+                  "browser_control"):
+        if not _permission(params, "desktop"):
+            raise ValueError("Desktop control permission band hai.")
+        vgui = _require_gui(gui)
+        steps = []
+        if action == "screen_read":
+            if not _permission(params, "screen_read"):
+                raise ValueError("Screen parhne ki permission band hai.")
+            title = _active_window_title(vgui)
+            text = _screen_text(vgui)
+            info = summarize_lines(text)
+            return {"ok": True, "visual": True, "title": title,
+                    "text": text[:4000], "summary": info["summary"],
+                    "lines": info["lines"],
+                    "message": ("Saamne %s khula hai. %s"
+                                % (title or "screen",
+                                   info["summary"] or
+                                   "OCR se text nahi mila, "
+                                   "Tesseract lagana hoga.")).strip()}
+        if action == "scroll":
+            direction = _clean(params.get("direction"), 10).lower()
+            amount = max(1, min(20, int(params.get("amount") or 5)))
+            vgui.scroll(-amount * 120 if direction == "down"
+                        else amount * 120)
+            return {"ok": True, "visual": True,
+                    "message": "Page %s scroll kar diya."
+                    % ("neeche" if direction == "down" else "upar")}
+        if action == "type_text":
+            text = _clean(params.get("text"), 1000)
+            if not text:
+                raise ValueError("likhne ke liye text batao")
+            _paste_visible(vgui, text, sleeper)
+            return {"ok": True, "visual": True,
+                    "message": "Likha diya hai, saamne dekho."}
+        if action == "press_key":
+            key = _clean(params.get("key"), 20).lower()
+            if key not in PRESS_KEYS:
+                raise ValueError("ye key allowed nahi: %s" % key)
+            vgui.press("esc" if key == "escape" else key)
+            return {"ok": True, "visual": True,
+                    "message": "%s daba diya hai." % key}
+        if action == "click_text":
+            target = _clean(params.get("text"), 80)
+            if not target:
+                raise ValueError("kis par click karun, naam batao")
+            win = None
+            try:
+                win = vgui.getActiveWindow()
+            except Exception:
+                pass
+            if not _eyes_click(win, vgui, [target], steps,
+                               label=target):
+                raise VisualActionError(
+                    "Malik, screen par '%s' dekh kar nahi mila."
+                    % target, steps)
+            return {"ok": True, "visual": True, "steps": steps,
+                    "message": steps[-1]}
+        if action == "browser_control":
+            what = _clean(params.get("what"), 30).lower()
+            keys = {"new_tab": ("ctrl", "t"),
+                    "close_tab": ("ctrl", "w"),
+                    "next_tab": ("ctrl", "tab"),
+                    "prev_tab": ("ctrl", "shift", "tab"),
+                    "reload": ("ctrl", "r"),
+                    "back": ("alt", "left"),
+                    "forward": ("alt", "right"),
+                    "fullscreen": ("f",),
+                    "pause": ("k",), "play": ("k",),
+                    "mute_video": ("m",),
+                    "skip_forward": ("l",),
+                    "skip_back": ("j",)}
+            if what == "summarize":
+                text = _screen_text(vgui)
+                info = summarize_lines(text)
+                return {"ok": True, "visual": True,
+                        "text": text[:4000],
+                        "summary": info["summary"],
+                        "message": info["summary"] or
+                        "Page ka text OCR se nahi mila Malik."}
+            if what == "fill":
+                field = _clean(params.get("field"), 60)
+                value = _clean(params.get("value"), 500)
+                if not (field and value):
+                    raise ValueError("khana aur value dono batao")
+                win = None
+                try:
+                    win = vgui.getActiveWindow()
+                except Exception:
+                    pass
+                if not _eyes_focus_and_type(
+                        win, vgui, [field], value, sleeper, steps):
+                    raise VisualActionError(
+                        "Malik, '%s' wala khana dekh kar nahi mila."
+                        % field, steps)
+                return {"ok": True, "visual": True, "steps": steps,
+                        "message": "%s mein likh diya hai." % field}
+            if what not in keys:
+                raise ValueError("browser kaam allowed nahi: %s" % what)
+            vgui.hotkey(*keys[what])
+            labels = {"new_tab": "Naya tab khol diya.",
+                      "close_tab": "Tab band kar diya.",
+                      "next_tab": "Agla tab saamne hai.",
+                      "prev_tab": "Pichla tab saamne hai.",
+                      "reload": "Page dobara load kar diya.",
+                      "back": "Pichlay page par le gaya.",
+                      "forward": "Aglay page par le gaya.",
+                      "fullscreen": "Fullscreen kar diya.",
+                      "pause": "Video rok/chala diya.",
+                      "play": "Video rok/chala diya.",
+                      "mute_video": "Video ki awaz band/on kar di.",
+                      "skip_forward": "Video aage kar diya.",
+                      "skip_back": "Video peeche kar diya."}
+            return {"ok": True, "visual": True,
+                    "message": labels[what]}
+        # window_control
+        what = _clean(params.get("what"), 30).lower()
+        app = _clean(params.get("app"), 60)
+        if what == "switch":
+            vgui.hotkey("alt", "tab")
+            return {"ok": True, "visual": True,
+                    "message": "Doosri app saamne le aya hon."}
+        win = None
+        if app:
+            win = _find_window([app], vgui)
+            if win is None:
+                raise VisualActionError(
+                    "Malik, %s ki window nahi mili." % app, steps)
+        else:
+            try:
+                win = vgui.getActiveWindow()
+            except Exception:
+                win = None
+        if win is None:
+            raise VisualActionError("Saamne wali window nahi mili.",
+                                    steps)
+        if what == "minimize":
+            win.minimize()
+        elif what == "maximize":
+            win.maximize()
+        elif what == "restore":
+            win.restore()
+        elif what == "close":
+            if hasattr(win, "close"):
+                win.close()
+            else:
+                vgui.hotkey("alt", "f4")
+        elif what == "focus":
+            win.activate()
+        else:
+            raise ValueError("window kaam allowed nahi: %s" % what)
+        return {"ok": True, "visual": True,
+                "message": "Window %s kar di hai." % what}
+    if action in ("whatsapp_unread", "whatsapp_read"):
+        vgui = _require_gui(gui)
+        steps = []
+        _visual_open_whatsapp(launcher, apps, opener, runner)
+        _bring_window_front(["whatsapp"], vgui, sleeper, steps,
+                            required=True)
+        contact = _clean(params.get("contact"), 80)
+        if action == "whatsapp_read" and contact:
+            _visual_whatsapp_chat(contact, vgui, sleeper, steps)
+        sleeper(0.6)
+        text = _screen_text(vgui)
+        info = summarize_lines(text)
+        unread = [x for x in info["lines"] if re.search(
+            r"\b(unread|new message|\(\d+\)|\d+ new)\b", x, re.I)]
+        return {"ok": True, "visual": True, "steps": steps,
+                "text": text[:4000], "lines": info["lines"],
+                "unread": unread, "summary": info["summary"],
+                "message": (info["summary"] or
+                            "Screen par text OCR se nahi mila Malik, "
+                            "chat saamne khol di hai.")}
+    if action == "service":
+        service = _clean(params.get("service"), 20).lower()
+        what = _clean(params.get("what"), 20).lower() or "open"
+        query = _clean(params.get("query"), 200)
+        if service not in SERVICE_URLS:
+            raise ValueError("ye service allowed nahi: %s" % service)
+        if what == "search" and query:
+            url = SERVICE_SEARCH[service] % urllib.parse.quote_plus(query)
+        elif what == "draft":
+            draft = draft_text(service, query)
+            url = SERVICE_URLS[service]
+            vgui = visual_gui()
+            copied = False
+            if vgui is not None:
+                try:
+                    copied = bool(_clipboard_set(draft, vgui))
+                except Exception:
+                    copied = False
+            _open_url_fast(url, params.get("profile"), profiles,
+                           runner, opener, [])
+            return {"ok": True, "visual": True, "url": url,
+                    "draft": draft, "copied": copied,
+                    "needs_confirm": True,
+                    "message": "Draft tayyar hai Malik, %s khol diya "
+                               "hai%s. Parh kar khud paste/send "
+                               "karna, main baghair confirm nahi "
+                               "bhejta." % (service.title(),
+                                            " aur copy kar diya hai"
+                                            if copied else "")}
+        else:
+            url = SERVICE_URLS[service]
+        steps = _open_url_fast(url, params.get("profile"), profiles,
+                               runner, opener, [])
+        return {"ok": True, "visual": True, "url": url,
+                "steps": steps,
+                "message": "%s khol diya hai Malik, saamne dekho."
+                           % service.title()}
 
     if action == "volume":
         direction = _clean(params.get("direction"), 10).lower()

@@ -308,6 +308,16 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   box-shadow:0 18px 50px rgba(0,0,0,.6);font-size:17px;font-weight:700;
   text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #stepOverlay.show{opacity:1}
+
+.waveform{display:flex;gap:4px;align-items:center;justify-content:center;height:34px;margin-top:8px}
+.waveform i{width:5px;height:8px;border-radius:99px;background:var(--red);opacity:.45;transition:height .15s}
+.waveform.listening i,.waveform.speaking i{animation:wave 0.9s ease-in-out infinite;opacity:1}
+.waveform.thinking i{animation:wave 1.6s ease-in-out infinite;opacity:.75}
+.waveform i:nth-child(2n){animation-delay:.12s}.waveform i:nth-child(3n){animation-delay:.24s}
+.waveform i:nth-child(4n){animation-delay:.36s}.waveform i:nth-child(5n){animation-delay:.48s}
+@keyframes wave{0%,100%{height:8px}50%{height:30px}}
+#historyList{font-size:12.5px;color:var(--muted);line-height:1.7;max-height:150px;overflow:auto}
+.perm-row{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
@@ -468,6 +478,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
     <div class="card core-wrap" aria-label="ARONIC living core">
       <canvas id="core" width="560" height="560"></canvas>
       <div id="coreState" class="core-state">Idle — ready</div>
+      <div class="waveform" id="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
     <div class="card chat-card">
@@ -541,6 +552,21 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       <p class="small" id="timerStatus"></p>
       <img id="screenPreview" alt="Screen preview" hidden
            style="width:100%;border-radius:12px;border:1px solid var(--line)">
+    </section>
+
+    <section class="card">
+      <div class="controls grid">
+        <button class="btn" id="historyBtn" type="button">History</button>
+        <button class="btn primary" id="emergencyStop" type="button">■ Stop</button>
+      </div>
+      <div id="historyList" hidden></div>
+      <h3>Permissions</h3>
+      <div class="perm-row" id="permRow">
+        <button class="btn perm active" data-perm="desktop" type="button">Desktop</button>
+        <button class="btn perm active" data-perm="files" type="button">Files</button>
+        <button class="btn perm active" data-perm="delete" type="button">Delete</button>
+        <button class="btn perm active" data-perm="screen_read" type="button">Screen</button>
+      </div>
     </section>
 
     <section class="card">
@@ -1051,6 +1077,8 @@ const particles = Array.from({length: 150}, () => ({
 function setCoreState(state, label){
   coreState = state;
   $("coreState").textContent = label || state;
+  const wf = $("waveform");
+  if(wf) wf.className = "waveform " + state;
 }
 function drawCore(t){
   const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
@@ -1442,6 +1470,85 @@ function correctSearchQuery(query){
   return {text:words.join(" "), changed, uncertain};
 }
 
+
+/* Permissions: Malik ke control mein, settings ke saath save */
+function aronicPermissions(){
+  const saved = storedObject("aronic-permissions") || {};
+  return {desktop:saved.desktop !== false, files:saved.files !== false,
+          delete:saved.delete !== false,
+          screen_read:saved.screen_read !== false};
+}
+function renderPermissions(){
+  const perms = aronicPermissions();
+  if(typeof document !== "undefined")
+document.querySelectorAll(".perm").forEach(b => {
+    const on = perms[b.dataset.perm] !== false;
+    b.classList.toggle("active", on);
+    b.textContent = b.dataset.perm.replace("_read","") + ": " +
+      (on ? "ON" : "OFF");
+  });
+}
+if(typeof document !== "undefined")
+document.querySelectorAll(".perm").forEach(b => {
+  b.onclick = () => {
+    const perms = aronicPermissions();
+    perms[b.dataset.perm] = !perms[b.dataset.perm];
+    localStorage.setItem("aronic-permissions", JSON.stringify(perms));
+    renderPermissions();
+  };
+});
+if(typeof document !== "undefined") renderPermissions();
+async function emergencyStop(){
+  try{ speechSynthesis.cancel(); }catch(e){}
+  try{ if(typeof stopGeminiLive === "function") stopGeminiLive(); }catch(e){}
+  pauseRoomListening();
+  liveConversation = false; pendingConfirm = null; pendingChoice = null;
+  setCoreState("idle", "Ruk gaya — Stop");
+  addMsg("bot", "Ruk gaya Malik. Sab kaam band kar diye hain.");
+  try{
+    await fetchWithTimeout("/api/action", {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({action:"stop_all", params:{}})}, 8000);
+  }catch(e){}
+}
+if(typeof document !== "undefined") $("emergencyStop").onclick = emergencyStop;
+if(typeof document !== "undefined") $("historyBtn").onclick = async () => {
+  const box = $("historyList");
+  box.hidden = !box.hidden;
+  if(box.hidden) return;
+  box.textContent = "…";
+  try{
+    const res = await fetchWithTimeout("/api/action", {method:"POST",
+      headers: apiHeaders({"Content-Type":"application/json"}),
+      body: JSON.stringify({action:"history", params:{limit:15}})}, 8000);
+    const data = await res.json();
+    const rows = (data.history || []).map(h =>
+      (h.ok ? "✅ " : "❌ ") + h.label);
+    const local = storedArray("aronic-task-history").slice(-8)
+      .reverse().map(h => (h.ok ? "✅ " : "❌ ") + h.label);
+    box.textContent = (rows.length ? rows : local).join("\n") ||
+      "Abhi koi kaam nahi hua.";
+    box.style.whiteSpace = "pre-wrap";
+  }catch(e){ box.textContent = "History nahi mili: " + e.message; }
+};
+/* Multi-step planner: 'Chrome kholo aur phir gana chalao' */
+function planSteps(text){
+  const parts = String(text || "").split(
+    /\s*(?:;|\baur phir\b|\bphir\b|\band then\b|\bus ke baad\b)\s*/i);
+  let steps = [];
+  for(let part of parts){
+    part = part.replace(/^(hey\s+)?aronic[,\s]+/i, "").trim();
+    if(/\s+aur\s+/i.test(part) &&
+       !/\b(message|msg|keh do)\b.*\baur\b/i.test(part)){
+      const sub = part.split(/\s+aur\s+/i);
+      if(sub.length > 1 && sub.every(x => x.trim().split(/\s+/).length >= 2)){
+        steps.push(...sub.map(x => x.trim())); continue;
+      }
+    }
+    if(part) steps.push(part);
+  }
+  return steps.slice(0, 5);
+}
 function parsePcCommandRaw(raw){
   const t = " " + (raw || "").toLowerCase().replace(/[.!?]+$/g, "").trim() + " ";
   let m;
@@ -1452,6 +1559,130 @@ function parsePcCommandRaw(raw){
     return {action:"volume", params:{direction:"down"}, label:"Awaz kam karna"};
   if(/\b(awaz|volume|sound)\b/.test(t) && /\b(band|mute|chup|off)\b/.test(t))
     return {action:"volume", params:{direction:"mute"}, label:"Awaz band karna"};
+  // Emergency stop — sab se pehle, har haal mein
+  if(/\b(aronic\s+)?(stop|ruk jao|band karo sab|emergency stop)\b/.test(t) &&
+     !/whatsapp|message|video|gana/.test(t))
+    return {action:"stop_all", params:{}, label:"Emergency stop"};
+  // Brightness
+  if(/\b(brightness|roshni)\b/.test(t)){
+    const lvl = t.match(/\b(\d{1,3})\s*(%|percent)?\b/);
+    if(lvl && /kar|set|par/.test(t))
+      return {action:"brightness",
+        params:{level:Math.min(100, Number(lvl[1]))},
+        label:"Brightness " + lvl[1] + "%"};
+    if(/\b(barhao|zyada|tez|up|increase)\b/.test(t))
+      return {action:"brightness", params:{direction:"up"},
+              label:"Brightness barhana"};
+    if(/\b(kam|ghatao|down|decrease|halki)\b/.test(t))
+      return {action:"brightness", params:{direction:"down"},
+              label:"Brightness kam karna"};
+  }
+  // Window control
+  m = t.match(/^\s*(.+?)\s+(?:window\s+)?(band karo|close karo|minimize karo|choti karo|maximize karo|bari karo|restore karo|saamne lao|focus karo)\s*$/);
+  if(m && !/laptop|pc|computer|whatsapp|message/.test(m[1])){
+    const what = /band|close/.test(m[2]) ? "close"
+      : /minimize|choti/.test(m[2]) ? "minimize"
+      : /maximize|bari/.test(m[2]) ? "maximize"
+      : /restore/.test(m[2]) ? "restore" : "focus";
+    return {action:"window_control",
+      params:{what, app:cleanQuery(m[1])},
+      label:cleanQuery(m[1]) + " window " + what};
+  }
+  if(/\b(window|app)\s+(minimize|choti)\b/.test(t))
+    return {action:"window_control", params:{what:"minimize"}, label:"Window minimize"};
+  if(/\b(window|app)\s+(maximize|bari)\b/.test(t))
+    return {action:"window_control", params:{what:"maximize"}, label:"Window maximize"};
+  if(/\b(doosri|dusri|agli)\s+app\b.*\b(lao|kholo|dikhao)\b/.test(t) ||
+     /\bapp\s+switch karo\b/.test(t))
+    return {action:"window_control", params:{what:"switch"}, label:"App switch"};
+  // Scroll / type / key / click text
+  if(/\b(scroll|neeche karo|upar karo)\b/.test(t) &&
+     /\b(page|scroll|neeche|upar|down)\b/.test(t))
+    return {action:"scroll",
+      params:{direction:/upar|up/.test(t) ? "up" : "down", amount:5},
+      label:"Scroll"};
+  m = t.match(/^\s*(?:ye\s+)?(?:likho|type karo)\s*[:\-]?\s+(.+)$/);
+  if(m) return {action:"type_text", params:{text:m[1].trim()},
+                label:"Likhna"};
+  m = t.match(/^\s*(enter|escape|esc|tab|space|backspace|f5|f11)\s+(?:dabao|press karo)\s*$/);
+  if(m) return {action:"press_key", params:{key:m[1]}, label:m[1] + " dabana"};
+  m = t.match(/^\s*(.+?)\s+(?:par|pe)\s+click karo\s*$/);
+  if(m) return {action:"click_text",
+    params:{text:cleanQuery(m[1])}, label:"Click: " + cleanQuery(m[1])};
+  // Screen read / summarize
+  if(/\b(screen|page)\b.*\b(parho|dekho|batao|summary|summarize)\b/.test(t) ||
+     /\b(screen par kya hai|kya khula hai)\b/.test(t))
+    return {action:"screen_read", params:{}, label:"Screen parhna"};
+  // Browser control
+  const browserCmds = [
+    [/naya tab|new tab/, "new_tab", "Naya tab"],
+    [/tab band|close tab/, "close_tab", "Tab band"],
+    [/agla tab|next tab/, "next_tab", "Agla tab"],
+    [/pichla tab|previous tab/, "prev_tab", "Pichla tab"],
+    [/page refresh|reload karo/, "reload", "Reload"],
+    [/pichlay page|back jao|wapis jao/, "back", "Back"],
+    [/fullscreen|full screen/, "fullscreen", "Fullscreen"],
+    [/video (roko|pause)|pause karo/, "pause", "Video pause"],
+    [/video (resume|play karo)/, "play", "Video play"],
+    [/video aage|skip karo|aage karo video/, "skip_forward", "Video aage"],
+    [/video peeche|peeche karo video/, "skip_back", "Video peeche"],
+  ];
+  for(const [re, what, label] of browserCmds)
+    if(re.test(t)) return {action:"browser_control",
+      params:{what}, label};
+  m = t.match(/(.+?)\s+(?:walay|wale|mein)\s+(?:khanay|khane|field)\s+mein\s+(.+?)\s+(?:likho|bharo|type karo)\s*$/);
+  if(m) return {action:"browser_control",
+    params:{what:"fill", field:cleanQuery(m[1]), value:m[2].trim()},
+    label:"Form bharna"};
+  // WhatsApp unread/read/summary
+  if(/whatsapp/.test(t) && /\b(unread|naye message|nayay message)\b/.test(t))
+    return {action:"whatsapp_unread", params:{}, label:"Unread messages"};
+  m = t.match(/whatsapp\s*(?:par|pe)?\s+(.+?)\s+(?:ke|ki)\s+(?:message|chat)\s+(?:parho|summary|summarize|batao)/);
+  if(m) return {action:"whatsapp_read",
+    params:{contact:cleanQuery(m[1])}, label:"Chat parhna"};
+  if(/whatsapp/.test(t) && /\b(summary|summarize|parho)\b/.test(t))
+    return {action:"whatsapp_read", params:{}, label:"Chat parhna"};
+  // Freelancing / services
+  const services = {fiverr:"fiverr", upwork:"upwork",
+    linkedin:"linkedin", drive:"drive", docs:"docs",
+    sheets:"sheets", calendar:"calendar", office:"office"};
+  for(const [name, service] of Object.entries(services)){
+    if(new RegExp("\\b" + name + "\\b").test(t)){
+      let q = cleanQuery(t.replace(new RegExp("\\b" + name + "\\b","g")," ")
+        .replace(/\b(par|pe|mein|kholo|open|chalao|dikhao|search karo|search|dhoondo|draft banao|draft|reply|proposal|jobs|kaam)\b/g," "));
+      if(/\b(draft|reply|proposal)\b/.test(t))
+        return {action:"service",
+          params:{service, what:"draft", query:q},
+          label:name + " draft"};
+      if(/\b(search|dhoondo|jobs)\b/.test(t) && q)
+        return {action:"service",
+          params:{service, what:"search", query:q},
+          label:name + " search: " + q};
+      return {action:"service", params:{service, what:"open"},
+              label:name + " kholna"};
+    }
+  }
+  // Files CRUD (allowed folders)
+  m = t.match(/^\s*(downloads|documents|desktop)\s+mein\s+(.+?)\s+(?:folder|file)\s+banao\s*$/);
+  if(m) return {action:"file_op",
+    params:{op:/folder/.test(t) ? "create_folder" : "create_file",
+            folder:m[1], name:cleanQuery(m[2])},
+    label:"File/folder banana"};
+  m = t.match(/^\s*(.+?)\s+(?:file|folder)\s+delete karo\s*$/);
+  if(m) return {action:"file_op", needsConfirm:true,
+    params:{op:"delete", name:cleanQuery(m[1]), confirm:true},
+    label:"Delete: " + cleanQuery(m[1])};
+  m = t.match(/^\s*(.+?)\s+ka naam\s+(.+?)\s+kar do\s*$/);
+  if(m) return {action:"file_op",
+    params:{op:"rename", name:cleanQuery(m[1]),
+            new_name:cleanQuery(m[2])}, label:"Rename"};
+  m = t.match(/^\s*(.+?)\s+(?:ko\s+)?(downloads|documents|desktop)\s+mein\s+(copy|move)\s+karo\s*$/);
+  if(m) return {action:"file_op",
+    params:{op:m[3], name:cleanQuery(m[1]), dest:cleanQuery(m[1]),
+            dest_folder:m[2]}, label:"File " + m[3]};
+  m = t.match(/^\s*(downloads|documents|desktop)\s+(?:dikhao|list karo|mein kya hai)\s*$/);
+  if(m) return {action:"file_op",
+    params:{op:"list", folder:m[1]}, label:m[1] + " list"};
   // WhatsApp message — kai andaaz: "ali ko whatsapp par message
   // karo ke ...", "ali ko msg bhejo kal ana", "whatsapp par ali ko
   // likho ...", "ali ko whatsapp karo ke ...", "ali ko keh do ..."
@@ -1844,7 +2075,7 @@ async function executePcAction(cmd){
     const res = await fetchWithTimeout("/api/action", {
       method:"POST",
       headers: apiHeaders({"Content-Type":"application/json"}),
-      body: JSON.stringify({action:cmd.action, params:cmd.params})
+      body: JSON.stringify({action:cmd.action, params:{...cmd.params, permissions:aronicPermissions()}})
     }, 150000);
     const data = await res.json().catch(() => ({}));
     if(res.status === 401){
@@ -1940,13 +2171,16 @@ function answerConfirm(text){
 function confirmPcAction(cmd){
   cmd._at = Date.now();
   pendingConfirm = cmd;
-  const div = addMsg("bot", "Message bhejun?\n" +
+  const div = addMsg("bot", cmd.action === "file_op"
+    ? "Pakka delete karun? " + cmd.params.name +
+      "\nHaan bolo to delete ho jayegi."
+    : "Message bhejun?\n" +
     cmd.params.contact + " ko: “" + cmd.params.message + "”\n" +
     "Haan bolo to desktop app mein saamne type karke bhej dunga.");
   const row = document.createElement("div"); row.className = "confirm-row";
   const yes = document.createElement("button");
   yes.className = "btn primary"; yes.type = "button";
-  yes.textContent = "Haan, bhej do";
+  yes.textContent = cmd.action === "file_op" ? "Haan, delete karo" : "Haan, bhej do";
   const no = document.createElement("button");
   no.className = "btn"; no.type = "button"; no.textContent = "Nahi, rehne do";
   // Tasdeeq (echo) pehle ho chuki hai — seedha kaam karo
@@ -3289,6 +3523,33 @@ async function sendChat(text){
         e.message); }
       pushHistory(text, "Roz ka kaam kar diya.");
       await waitSpeechQueue();
+      setCoreState(roomMode ? "listening" : "idle",
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      resumeRoomListening();
+      return;
+    }
+    if(/^\s*(hey\s+)?aronic\s+stop\b/i.test(text) ||
+       /^\s*emergency stop\b/i.test(text)){
+      addMsg("user", text); await emergencyStop();
+      chatBusy = false; resumeRoomListening(); return;
+    }
+    const planned = planSteps(text);
+    if(planned.length > 1 &&
+       planned.every(step => parsePcCommand(step) ||
+                             parseDailyCommand(step))){
+      addMsg("user", text);
+      narrateStep("Malik, " + planned.length +
+                  " steps mein kar raha hon.");
+      for(const step of planned){
+        const stepCmd = parsePcCommand(step);
+        if(stepCmd && stepCmd.needsConfirm && !autoMode){
+          confirmPcAction(stepCmd); break;
+        }
+        if(stepCmd) await executePcAction(stepCmd);
+        else { const d = parseDailyCommand(step); if(d) await d(); }
+      }
+      pushHistory(text, "Multi-step: " + planned.join(" → "));
+      chatBusy = false;
       setCoreState(roomMode ? "listening" : "idle",
         roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       resumeRoomListening();

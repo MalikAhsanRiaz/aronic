@@ -414,6 +414,8 @@ class FakeWindow:
         self.maximized = True
     def minimize(self):
         self.isMinimized = True
+    def close(self):
+        self.closed = True
 
 
 class FakeGui:
@@ -480,6 +482,14 @@ class FakeGui:
             self.sent = getattr(self, "sent", [])
             self.sent.append(self.fields.get("message", ""))
             self.fields["message"] = ""
+    def scroll(self, amount):
+        self.scrolled = getattr(self, "scrolled", [])
+        self.scrolled.append(amount)
+    def getActiveWindow(self):
+        for w in self.windows:
+            if getattr(w, "isActive", False):
+                return w
+        return self.windows[-1] if self.windows else None
     def hotkey(self, *keys):
         self.hotkeys.append(keys)
         if keys == ("ctrl", "a"):
@@ -3289,6 +3299,186 @@ console.log(JSON.stringify(cmds.map(c => parsePcCommand(c))));
                          aronic._phonetic_key("ahmad"))
         self.assertEqual(aronic._phonetic_key("zainab"),
                          aronic._phonetic_key("jainab"))
+
+
+class UltimateUpgradeTests(unittest.TestCase):
+    """Ultimate prompt: desktop/files/browser/services/planner/
+    permissions/history/emergency — sab mock se asal flow."""
+
+    def test_planner_splits_multi_step(self):
+        steps = aronic.plan_steps(
+            "Chrome kholo aur phir YouTube par motivational "
+            "videos search karo")
+        self.assertEqual(len(steps), 2)
+        self.assertIn("Chrome", steps[0])
+        # message ke andar ka 'aur' nahi tutta
+        self.assertEqual(len(aronic.plan_steps(
+            "Ali ko message karo ke main aa raha hon aur khana "
+            "kha liya hai")), 1)
+
+    def test_file_crud_with_confirm_and_sandbox(self):
+        with tempfile.TemporaryDirectory() as td:
+            roots = [os.path.join(td, d) for d in
+                     ("Downloads", "Documents", "Desktop")]
+            for r in roots:
+                os.makedirs(r)
+            r = aronic.file_operation(
+                "create_folder", {"folder": "documents",
+                                  "name": "Notes"}, roots)
+            self.assertTrue(os.path.isdir(r["path"]))
+            aronic.file_operation(
+                "create_file", {"folder": "documents",
+                                "name": "a.txt", "text": "salaam"},
+                roots)
+            aronic.file_operation(
+                "copy", {"folder": "documents", "name": "a.txt",
+                         "dest": "b.txt"}, roots)
+            aronic.file_operation(
+                "rename", {"folder": "documents", "name": "b.txt",
+                           "new_name": "c.txt"}, roots)
+            # confirm ke baghair delete nahi
+            r = aronic.file_operation(
+                "delete", {"folder": "documents", "name": "c.txt"},
+                roots)
+            self.assertTrue(r["needs_confirm"])
+            self.assertTrue(os.path.exists(
+                os.path.join(roots[1], "c.txt")))
+            aronic.file_operation(
+                "delete", {"folder": "documents", "name": "c.txt",
+                           "confirm": True}, roots)
+            self.assertFalse(os.path.exists(
+                os.path.join(roots[1], "c.txt")))
+            with self.assertRaises(ValueError):
+                aronic.file_operation(
+                    "create_file", {"folder": "documents",
+                                    "name": "../evil.txt"}, roots)
+
+    def test_window_scroll_type_browser_brightness(self):
+        gui = FakeGui()
+        gui.windows[-1].isActive = True
+        r = aronic.perform_action(
+            "window_control", {"what": "minimize"}, gui=gui,
+            sleeper=lambda x: None)
+        self.assertTrue(r["ok"])
+        self.assertTrue(gui.windows[-1].isMinimized)
+        aronic.perform_action("scroll", {"direction": "down"},
+                              gui=gui, sleeper=lambda x: None)
+        self.assertLess(gui.scrolled[-1], 0)
+        aronic.perform_action("browser_control",
+                              {"what": "new_tab"}, gui=gui,
+                              sleeper=lambda x: None)
+        self.assertIn(("ctrl", "t"), gui.hotkeys)
+        aronic.perform_action("browser_control",
+                              {"what": "pause"}, gui=gui,
+                              sleeper=lambda x: None)
+        self.assertIn(("k",), gui.hotkeys)
+        cmds = []
+        aronic.perform_action("brightness", {"level": 70},
+                              runner=cmds.append)
+        self.assertTrue(cmds)
+        with self.assertRaises(ValueError):
+            aronic.perform_action("press_key", {"key": "win"},
+                                  gui=gui, sleeper=lambda x: None)
+
+    def test_screen_read_and_whatsapp_unread_ocr(self):
+        gui = FakeGui()
+        gui.windows[1].isActive = True
+        gui.ocr_text = "WhatsApp\nAli (2) unread\nKal meeting hai\nAhmed: salaam"
+        r = aronic.perform_action("screen_read", {}, gui=gui,
+                                  sleeper=lambda x: None)
+        self.assertIn("Ali", r["summary"] + r["text"])
+        with mock.patch.object(aronic, "_visual_open_whatsapp",
+                               lambda *a, **k: None), \
+             mock.patch.object(aronic, "_bring_window_front",
+                               lambda *a, **k: gui.windows[1]):
+            r = aronic.perform_action(
+                "whatsapp_unread", {}, gui=gui,
+                sleeper=lambda x: None)
+        self.assertTrue(r["unread"])
+
+    def test_service_open_search_draft_no_send(self):
+        opened = []
+        r = aronic.perform_action(
+            "service", {"service": "upwork", "what": "search",
+                        "query": "ai chatbot"},
+            opener=opened.append, runner=lambda c: None,
+            profiles=[])
+        self.assertIn("upwork.com", r["url"])
+        self.assertIn("ai+chatbot", r["url"])
+        gui = FakeGui()
+        r = aronic.perform_action(
+            "service", {"service": "fiverr", "what": "draft",
+                        "query": "chatbot order"},
+            opener=opened.append, runner=lambda c: None,
+            gui=gui, profiles=[])
+        self.assertTrue(r["needs_confirm"])
+        self.assertIn("chatbot order", r["draft"])
+        self.assertEqual(gui.clipboard, r["draft"])
+        with self.assertRaises(ValueError):
+            aronic.perform_action(
+                "service", {"service": "evil", "what": "open"})
+
+    def test_permissions_history_emergency(self):
+        with self.assertRaises(ValueError):
+            aronic.perform_action(
+                "file_op", {"op": "list", "folder": "documents",
+                            "permissions": {"files": False}})
+        aronic.perform_action("plan", {"text": "Chrome kholo"})
+        r = aronic.perform_action("stop_all", {},
+                                  runner=lambda c: None)
+        self.assertTrue(r["stopped"])
+        hist = aronic.perform_action("history", {})
+        self.assertTrue(any(h["action"] == "stop_all"
+                            for h in hist["history"]))
+
+    def test_ultimate_parser_and_ui_in_node(self):
+        html = read_index()
+        for marker in ("waveform", "emergencyStop", "historyBtn",
+                       "aronic-permissions", "planSteps",
+                       "Developed by <b>Malik Ahsan</b>"):
+            self.assertIn(marker, html)
+        start = html.index("function cleanQuery")
+        end = html.index("let autoMode")
+        stub = ("const localStorage={getItem:()=>null,"
+                "setItem:()=>{},removeItem:()=>{}};"
+                "function storedObject(){return null}"
+                "function storedArray(){return []}"
+                "const document={querySelectorAll:()=>[]};"
+                "const $=()=>({});"
+                "let pendingConfirm=null,pendingChoice=null,"
+                "liveConversation=false;\n")
+        code = stub + html[start:end] + r"""
+const cmds = ["aronic stop", "brightness barhao",
+  "brightness 70 percent kar do", "chrome window band karo",
+  "page neeche scroll karo", "naya tab kholo", "video pause karo",
+  "whatsapp par unread message dikhao",
+  "fiverr kholo", "upwork par ai chatbot jobs search karo",
+  "linkedin par draft banao cyber security",
+  "documents mein notes folder banao",
+  "purani file delete karo", "screen par kya hai",
+  "hey aronic chrome kholo"];
+console.log(JSON.stringify(cmds.map(c => {
+  const p = parsePcCommand(c);
+  return p ? {action:p.action, params:p.params} : null;
+})));
+console.log(JSON.stringify(planSteps(
+  "Chrome kholo aur phir YouTube par gana chalao")));
+"""
+        res = subprocess.run(["node", "-e", code],
+                             capture_output=True, text=True,
+                             timeout=30)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = res.stdout.strip().splitlines()
+        out = json.loads(lines[0])
+        actions = [o["action"] if o else None for o in out]
+        self.assertEqual(actions, [
+            "stop_all", "brightness", "brightness",
+            "window_control", "scroll", "browser_control",
+            "browser_control", "whatsapp_unread", "service",
+            "service", "service", "file_op", "file_op",
+            "screen_read", "open_app"])
+        self.assertEqual(len(json.loads(lines[1])), 2)
+
 
 
 if __name__ == "__main__":
