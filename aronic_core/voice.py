@@ -46,9 +46,10 @@ class NotAvailableError(RuntimeError):
 class WakeWordDetector:
     """Detect/strip the wake phrase in a transcript (EN, Roman, Urdu)."""
 
-    URDU_PHRASES = ("اے ایرونک", "ایرونک")
+    URDU_PHRASES = ("اے ایرونی", "ایرونی", "ارونی", "اے ایرونک", "ایرونک")
 
-    def __init__(self, phrases: tuple[str, ...] = ("hey aronic", "aronic",
+    def __init__(self, phrases: tuple[str, ...] = ("hey aroni", "aroni",
+                                                   "hey aronic", "aronic",
                                                    "hey aronik")):
         merged = list(phrases)
         for phrase in self.URDU_PHRASES:
@@ -270,7 +271,7 @@ from dataclasses import dataclass, field as _field
 @dataclass
 class VoiceSettings:
     """User voice preferences; browser mic constraints banti hain inse."""
-    wake_word: str = "hey aronic"
+    wake_word: str = "hey aroni"
     continuous_listening: bool = False  # sirf user consent se ON
     noise_suppression: bool = True
     echo_cancellation: bool = True

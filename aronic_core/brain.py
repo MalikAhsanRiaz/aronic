@@ -37,7 +37,7 @@ from .models import (SENSITIVE_ACTIONS, ActionResult, Plan, PlanStep,
                      Status)
 
 _EMERGENCY_PHRASES = (
-    "emergency stop", "aronic stop", "stop aronic", "stop everything",
+    "emergency stop", "aroni stop", "stop aroni", "aronic stop", "stop aronic", "stop everything",
     "sab rok do", "sab band karo", "ruk jao", "rukjao",
 )
 _SECRET_KEY = re.compile(r"(key|token|secret|password|passwd|auth|pin)",

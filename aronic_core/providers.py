@@ -1,4 +1,4 @@
-"""Configurable AI providers with graceful fallback (V4).
+"""Configurable AI providers with graceful fallback.
 
 A provider is a callable ``(prompt, context) -> str``. ProviderChain tries
 them in order (e.g. Gemini cloud, then local Ollama qwen3:8b, then demo),

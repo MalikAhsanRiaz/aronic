@@ -77,8 +77,8 @@ def _strip_tail_verbs(query: str) -> str:
 
 
 def _strip_wake(text: str) -> str:
-    # "Aronic, ..." / "Hey Aronic ..." prefix, but never eat "Aronic Stop".
-    m = re.match(r"^\s*(hey\s+)?aronic\b[\s,:\-]*", text, flags=re.I)
+    # "Aroni, ..." / "Hey Aroni ..." prefix (purana Aronic bhi), but never eat "Aroni Stop".
+    m = re.match(r"^\s*(hey\s+)?(?:aroni|aronic)\b[\s,:\-]*", text, flags=re.I)
     if m and normalize(text[m.end():]) not in ("stop", ""):
         return text[m.end():]
     if m and normalize(text[m.end():]) == "":
@@ -165,9 +165,9 @@ def _parse_segment(raw: str, lang: str) -> Intent:
         return any(p in low or p in norm for p in phrases)
 
     # 1. Emergency stop -------------------------------------------------
-    if norm in ("aronic stop", "stop", "stop aronic", "emergency stop",
+    if norm in ("aroni stop", "stop aroni", "aronic stop", "stop", "stop aronic", "emergency stop",
                 "ruk jao", "rukjao", "ruk ja", "رک جاؤ", "رک جاو", "رکو") \
-            or re.search(r"\b(aronic\s+stop|ruk\s+jao)\b", norm) \
+            or re.search(r"\b((?:aroni|aronic)\s+stop|ruk\s+jao)\b", norm) \
             or "رک جاؤ" in text or "رک جاو" in text:
         return _intent("emergency_stop", text, lang, {}, 1.0)
 
@@ -618,7 +618,7 @@ def parse_intents(text: str) -> list[Intent]:
     lang = detect_language(text)
     # Whole-command emergency stop wins over compound splitting.
     if normalize(_strip_wake(text)) in ("stop",) or \
-            normalize(text) in ("aronic stop", "ruk jao", "رک جاؤ"):
+            normalize(text) in ("aroni stop", "aronic stop", "ruk jao", "رک جاؤ"):
         return [_intent("emergency_stop", text, lang, {}, 1.0)]
     segments = _split_compound(text)
     if not segments:
