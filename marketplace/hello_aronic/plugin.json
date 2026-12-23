@@ -1,0 +1,1 @@
+{"actions":["greet","health"],"api_version":1,"config_schema":{"name":{"default":"Malik","type":"string"}},"description":"Example marketplace plugin: salaam aur health","developer":"ARONIC AI","entry":"plugin.py","id":"hello_aronic","install":"Marketplace panel se preview parho, approve karo, install ho jayega.","name":"hello_aronic","permissions":[],"version":"1.0.0"}
