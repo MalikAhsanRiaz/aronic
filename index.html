@@ -1653,6 +1653,12 @@ function renderBrainLabel(){
 let currentAudio = null;
 let speakSeq = 0;
 let speechResolve = null;
+function setVoiceState(state){
+  // Idle / Listening / Thinking / Speaking / Error — saaf nazar aye.
+  document.body.dataset.voiceState = state;
+  const w = document.getElementById("agentStatus");
+  if(w) w.textContent = state.toUpperCase();
+}
 function finishSpeaking(seq){
   if(seq !== undefined && seq !== speakSeq) return;
   if(speechResolve){ const done = speechResolve;
@@ -1867,6 +1873,7 @@ async function speak(text, opts = {}){
   await waitSpeechQueue();
 }
 function stopSpeaking(){
+  setVoiceState("Idle");
   speechQueue = [];
   if(typeof clearSpeechBuffer === "function") clearSpeechBuffer();
   speakSeq++;                     // pending fetch/playback cancel

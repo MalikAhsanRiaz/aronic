@@ -28,3 +28,13 @@ class AuditSecurityTests(unittest.TestCase):
             self.assertEqual(pm.check(a).status, Status.NEEDS_CONFIRMATION, a)
 if __name__ == "__main__":
     unittest.main()
+
+class TrustTierTests(unittest.TestCase):
+    def test_tiers_and_dry_run(self):
+        from aronic_core.permissions import PermissionManager, action_tier
+        self.assertEqual(action_tier("file_search"), "read-only")
+        self.assertEqual(action_tier("shell"), "admin")
+        pm = PermissionManager(trust_tier="read-only")
+        self.assertEqual(pm.check("file_delete").status, Status.NEEDS_CONFIRMATION)
+        self.assertEqual(pm.check("file_delete", dry_run=True).status, Status.OK)
+        self.assertEqual(pm.check("file_search").status, Status.OK)

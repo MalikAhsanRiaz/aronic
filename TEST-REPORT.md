@@ -14,8 +14,8 @@ before changes: **418 pass** (186 main `test_aronic.py` + 232 core
 | Suite | Command | Result |
 | --- | --- | --- |
 | Main | `python3 -m unittest test_aronic` | 186 pass |
-| Core | `python3 -m unittest discover -s tests` | 330 pass |
-| **Total** | | **516 pass, 0 failed, 0 skipped** |
+| Core | `python3 -m unittest discover -s tests` | 331 pass |
+| **Total** | | **517 pass, 0 failed, 0 skipped** |
 
 New tests: 24 in `tests/test_ultimate_pro.py` — CSRF tokens,
 CORS same-origin-only, one-time pairing codes with attempt limits,

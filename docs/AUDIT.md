@@ -35,7 +35,7 @@ process hai, OS sandbox nahi. Ye docs mein saaf likha hai.
 ## Refactoring PR roadmap (chhoti, reversible)
 
 1. **PR-0 Hygiene:** unused imports, dead branch, `__pycache__` saaf.
-   Risk: na honay ke barabar. Acceptance: 516 tests green.
+   Risk: na honay ke barabar. Acceptance: 517 tests green.
 2. **PR-1 Storage/redact:** ek `storage/json_store.py` + `redact.py`;
    6 atomic-write aur 5 redact copies khatam.
 3. **PR-2 Diagnostics merge:** stable/professional/alpha/final/
@@ -65,11 +65,29 @@ formats (`memory-v4.json`, `checkpoints.json` waghera) nahi badlenge.
 
 ```bash
 python -m unittest test_aronic            # 186 pass
-python -m unittest discover -s tests      # 330 pass
+python -m unittest discover -s tests      # 331 pass
 grep -RInE "shell=True|pickle\.|eval\(" --include='*.py' aronic.py aronic_core plugins
 ```
 
-- Passed: 516 tests, secret scan saaf, provider/permission/plugin
+- Passed: 517 tests, secret scan saaf, provider/permission/plugin
   regression tests (`tests/test_audit_security.py`).
 - Unverified: Windows mic/camera/clicks/installer, live accounts —
   asal laptop par hi confirm honge.
+
+## Audio / OS-agent plan
+
+- **PR1 Voice:** mic echo/noise/gain pehle se on hai; voice state
+  (Idle/Listening/Thinking/Speaking/Error) screen par saaf dikhta
+  hai; barge-in aur "Aronic Stop" maujood. Agla qadam: best-device
+  chunna aur calibration screen — asal mic par test lazmi.
+- **PR2 OS safety:** tiered trust (read-only/workspace/power-user/
+  admin) + dry-run `permissions.py` mein lag gaya; destructive kaam
+  confirmation ke baghair nahi. Shell hamesha argv list, timeout ke
+  saath, `shell=True` kahin nahi.
+- **PR3 UI cleanup:** era modules shim ke saath feature naamoon par;
+  imports nahi tootenge (PR-7 roadmap).
+
+Setup: `pip install -r requirements.txt`, model
+`ollama pull qwen3:8b`, test `python -m unittest discover -s tests`.
+Mic calibration: Windows Settings > Sound > Input mein apna mic
+chuno, phir Aronic Voice screen se test karo.

@@ -21,13 +21,34 @@ def _action_name(action) -> str:
                or getattr(action, "name", "") or action).strip().lower().replace(" ", "_").replace("-", "_")
 
 
+# Tiered trust: read-only < workspace < power-user < admin.
+TRUST_TIERS = ("read-only", "workspace", "power-user", "admin")
+_ACTION_TIER = {
+    "file_search": "read-only", "file_open": "read-only",
+    "screenshot": "read-only", "screen_read": "read-only",
+    "browser_search": "read-only", "chat": "read-only",
+    "file_create": "workspace", "file_rename": "workspace",
+    "file_move": "workspace", "file_copy": "workspace",
+    "open_app": "workspace", "browser_open": "workspace",
+    "file_delete": "power-user", "delete_file": "power-user",
+    "whatsapp_send": "power-user", "email_send": "power-user",
+    "send_message": "power-user", "plugin_invoke": "power-user",
+    "shell": "admin", "command": "admin", "power": "admin",
+    "shutdown": "admin", "restart": "admin",
+    "security_settings": "admin", "purchase": "admin",
+}
+
+def action_tier(action) -> str:
+    return _ACTION_TIER.get(_action_name(action), "workspace")
+
 class PermissionManager:
-    def __init__(self, sensitive: set[str] | None = None):
+    def __init__(self, sensitive: set[str] | None = None, trust_tier: str = "workspace"):
         self.sensitive = set(SENSITIVE_ACTIONS if sensitive is None
                              else sensitive)
         self._granted: set[str] = set()
         self._denied: set[str] = set()
         self._stopped = False
+        self.trust_tier = trust_tier if trust_tier in TRUST_TIERS else "workspace"
 
     # -- emergency stop latch -------------------------------------------
     @property
@@ -72,7 +93,7 @@ class PermissionManager:
         return _action_name(action) in self.sensitive
 
     # -- the gate -----------------------------------------------------------
-    def check(self, action, confirmed: bool = False) -> ActionResult:
+    def check(self, action, confirmed: bool = False, dry_run: bool = False) -> ActionResult:
         """Decide whether *action* may run now.
 
         Returns ActionResult with Status.OK / NEEDS_CONFIRMATION /
@@ -88,8 +109,17 @@ class PermissionManager:
             return ActionResult(Status.DENIED,
                                 f"Action '{name}' is hard-denied",
                                 step=name)
+        # Trust tier se upar ka kaam confirmation ke baghair nahi;
+        # dry_run sirf plan batata hai, chalata nahi.
+        if TRUST_TIERS.index(action_tier(name)) > TRUST_TIERS.index(self.trust_tier) \
+                and name not in self._granted and not confirmed and not dry_run:
+            return ActionResult(
+                Status.NEEDS_CONFIRMATION,
+                f"Action '{name}' {action_tier(name)} tier hai, "
+                f"mojooda tier {self.trust_tier} hai",
+                step=name)
         if name in self.sensitive and name not in self._granted \
-                and not confirmed:
+                and not confirmed and not dry_run:
             return ActionResult(
                 Status.NEEDS_CONFIRMATION,
                 f"Action '{name}' needs explicit confirmation",
