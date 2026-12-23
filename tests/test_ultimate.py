@@ -1,4 +1,4 @@
-"""Aroni AI Ultimate tests: agent, approvals, organizer, backup, plugins."""
+"""ARONIC AI Ultimate tests: agent, approvals, organizer, backup, plugins."""
 import json
 import os
 import sys
