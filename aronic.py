@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aroni AI launcher + local helper endpoints.
+"""ARONIC AI launcher + local helper endpoints.
 
 Serves index.html on your own computer and opens it in the browser.
 The AI brain is Ollama running locally; without Ollama, ARONIC still
@@ -1836,9 +1836,9 @@ def _window_score(title, process, parts):
 
 
 def _minimize_aronic(gui, sleeper, target_parts=()):
-    """Aroni AI ki apni window peeche karo taake click asal app par lage.
+    """ARONIC AI ki apni window peeche karo taake click asal app par lage.
 
-    Sirf asal Aroni AI window: desktop app ka title "Aroni AI" (purana "ARONIC AI" bhi),
+    Sirf asal ARONIC AI window: desktop app ka title "ARONIC AI" (purana "ARONIC AI" bhi),
     ya browser tab jiska title Aroni/ARONIC se shuru ho. Pehle title mein
     "aronic" anay wali KOI bhi window minimize ho jati thi — code
     editor mein khuli aronic.py ya folder wali window bhi. Aur jab
@@ -1870,7 +1870,7 @@ def _minimize_aronic(gui, sleeper, target_parts=()):
                 if hwnd:
                     ctypes.windll.user32.ShowWindow(hwnd, 6)
             sleeper(0.15)
-            _visual_log("Aroni AI window peeche kar di.")
+            _visual_log("ARONIC AI window peeche kar di.")
             return True
     except Exception as exc:
         _visual_log("ARONIC minimize fail: %s" % exc)
@@ -4198,7 +4198,7 @@ def core_status():
 
 
 # ------------------------------------------------------------------
-# Aroni AI: memory, plugins, tasks, stop, health (PIN protected)
+# ARONIC AI: memory, plugins, tasks, stop, health (PIN protected)
 # ------------------------------------------------------------------
 _v4_state = {}
 
@@ -4298,6 +4298,13 @@ def _v4_usage():
             os.path.join(_v4_dir(), "usage.json"))
     return _v4_state["usage"]
 
+def _v5_workstation():
+    if "workstation" not in _v4_state:
+        from aronic_core.workstation import Workstation
+        _v4_state["workstation"] = Workstation(_v4_dir())
+    return _v4_state["workstation"]
+
+
 def v4_status():
     import shutil
     mem = _v4_memory()
@@ -4309,7 +4316,7 @@ def v4_status():
         _v4_backup().run_scheduled_if_due()
     except Exception:
         pass
-    return {"ok": True, "version": "4.0.0", "name": "Aroni AI",
+    return {"ok": True, "version": "4.0.0", "name": "ARONIC AI",
             "preferred_model": OLLAMA_PREFERRED_MODEL,
             "memory": mem.stats(),
             "plugins": _v4_plugins().list(),
@@ -4456,6 +4463,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if not self._require_pin():
                 return
             self._send_json(200, v4_status())
+            return
+        if path == "/api/v5/status":
+            if not self._require_pin():
+                return
+            q = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query)
+            self._send_json(200, _v5_workstation().status(
+                probe=q.get("probe", ["0"])[0] == "1"))
             return
         if path == "/api/v4/memory":
             if not self._require_pin():
@@ -4608,7 +4623,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(502, {"ok": False, "error": str(exc)})
                 return
             self._send_json(200, result)
-        elif path.startswith("/api/v4/"):
+        elif path.startswith(("/api/v4/", "/api/v5/")):
             if not self._require_pin():
                 return
             body = self._read_body(262144)
@@ -4617,7 +4632,9 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             try:
                 data = json.loads(body.decode("utf-8")) if body else {}
-                result = self._handle_v4(path, data)
+                result = (self._handle_v5(path, data)
+                          if path.startswith("/api/v5/")
+                          else self._handle_v4(path, data))
             except (ValueError, KeyError, PermissionError) as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
                 return
@@ -4858,6 +4875,109 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     "stopped": _v4_agent().stopped}
         raise ValueError("unknown v4 endpoint")
 
+    def _handle_v5(self, path, data):
+        """ARONIC AI communication center: connectors/projects/workflows."""
+        ws = _v5_workstation()
+        action = str(data.get("action") or "status")
+        if path == "/api/v5/status":
+            return ws.status(probe=bool(data.get("probe")))
+        if path == "/api/v5/connectors":
+            if action == "enable":
+                return {"ok": True, "platform": ws.set_enabled(
+                    data.get("platform"), True)}
+            if action == "disable":
+                return {"ok": True, "platform": ws.set_enabled(
+                    data.get("platform"), False)}
+            if action == "disconnect":
+                if not data.get("confirm"):
+                    raise PermissionError(
+                        "disconnect ke liye confirm chahiye")
+                return {"ok": True, **ws.disconnect(
+                    data.get("platform"))}
+            if action == "messages":
+                return {"ok": True, **ws.messages(
+                    data.get("platform"), data.get("q", ""),
+                    int(data.get("limit", 10)))}
+            if action == "search":
+                return {"ok": True, **ws.search(data.get("q", ""))}
+            if action == "draft":
+                return {"ok": True, "draft": ws.draft(
+                    data.get("platform"), data.get("recipient"),
+                    data.get("text"), data.get("subject"))}
+            if action == "drafts":
+                return {"ok": True, "drafts": ws.drafts(
+                    data.get("status"))}
+            if action == "decide":
+                return ws.decide_draft(data.get("id"),
+                                       bool(data.get("approve")))
+            if action == "send":
+                return ws.send(data.get("platform"),
+                               data.get("recipient"), data.get("text"),
+                               approved=bool(data.get("confirm")),
+                               subject=data.get("subject"))
+            if action == "webhook":
+                return {"ok": True,
+                        **ws.whatsapp_webhook(data.get("payload"))}
+            return ws.status(probe=bool(data.get("probe")))
+        if path == "/api/v5/projects":
+            if action == "create":
+                return {"ok": True, "project": ws.projects.create(
+                    data.get("title"), data.get("priority", "normal"),
+                    data.get("deadline"), data.get("notes", ""))}
+            if action == "update":
+                return {"ok": True, "project": ws.projects.update(
+                    data.get("id"), title=data.get("title"),
+                    priority=data.get("priority"),
+                    deadline=data.get("deadline"),
+                    notes=data.get("notes"), status=data.get("status"))}
+            if action == "delete":
+                if not data.get("confirm"):
+                    raise PermissionError(
+                        "project delete ke liye confirm chahiye")
+                return {"ok": True,
+                        "deleted": ws.projects.delete(data.get("id"))}
+            if action == "add_task":
+                return {"ok": True, "task": ws.projects.add_task(
+                    data.get("id"), data.get("title"),
+                    data.get("deadline"))}
+            if action == "toggle_task":
+                return {"ok": True, "task": ws.projects.toggle_task(
+                    data.get("id"), data.get("task_id"),
+                    bool(data.get("done", True)))}
+            return {"ok": True, "projects": ws.projects.list(),
+                    "summary": ws.projects.summary()}
+        if path == "/api/v5/notifications":
+            if action == "prefs":
+                return {"ok": True, "prefs": ws.notifications.prefs(
+                    data.get("prefs") or {})}
+            if action == "read":
+                return {"ok": True, "read": ws.notifications.mark_read(
+                    data.get("id"))}
+            return {"ok": True,
+                    "items": ws.notifications.list(
+                        bool(data.get("unread"))),
+                    "prefs": ws.notifications.prefs()}
+        if path == "/api/v5/workflows":
+            if action == "summary":
+                return {"ok": True, **ws.workflow_summary()}
+            if action == "meetings":
+                return {"ok": True, **ws.workflow_meetings(
+                    int(data.get("days", 2)))}
+            if action == "pending_replies":
+                return {"ok": True, **ws.workflow_pending_replies()}
+            if action == "project_update":
+                return {"ok": True, **ws.workflow_project_update(
+                    data.get("project_id"), data.get("platform"),
+                    data.get("recipient"))}
+            if action == "voice":
+                return {"ok": True,
+                        **ws.voice_command(data.get("text", ""))}
+            if action == "prefs":
+                return {"ok": True, "prefs": ws.set_prefs(
+                    data.get("prefs") or {})}
+            raise ValueError("workflow action theek nahi")
+        raise ValueError("unknown communication endpoint")
+
     def _handle_speak(self):
         if not self._require_pin():
             return
@@ -5078,7 +5198,7 @@ def make_server(port, directory=HERE, lan=False, pin=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Run Aroni AI locally")
+    parser = argparse.ArgumentParser(description="Run ARONIC AI locally")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help="port to serve on (default: %(default)s)")
     parser.add_argument("--no-browser", action="store_true",
@@ -5102,7 +5222,7 @@ def main(argv=None):
 
     config = server.aronic_config
     url = "http://127.0.0.1:%d/" % config.port
-    print("Aroni AI is running at", url)
+    print("ARONIC AI is running at", url)
     if args.lan:
         print("Mobile remote ON hai. Phone ko usi WiFi par rakho aur ye kholo:")
         print("  ", config.mobile_url())

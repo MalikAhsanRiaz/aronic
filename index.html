@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aroni AI — Your AI Guardian</title>
-<meta name="description" content="Aroni AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
+<title>ARONIC AI — Your AI Guardian</title>
+<meta name="description" content="ARONIC AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
 <style>
 :root{
   --bg:#050507; --glass:rgba(17,17,23,.72); --glass-2:rgba(24,20,27,.78);
@@ -308,6 +308,18 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   box-shadow:0 18px 50px rgba(0,0,0,.6);font-size:17px;font-weight:700;
   text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #stepOverlay.show{opacity:1}
+
+/* ---------- ARONIC AI communication center (cyan holographic layer) ---------- */
+#v5Panel{border-color:rgba(34,211,238,.35);box-shadow:0 0 0 1px rgba(34,211,238,.12),0 18px 50px rgba(8,145,178,.16)}
+#v5Panel h3{color:#a5f3fc}
+.v5-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:10px 0}
+.v5-card{border:1px solid rgba(34,211,238,.25);border-radius:14px;padding:10px;
+  background:linear-gradient(160deg,rgba(8,47,73,.55),rgba(17,17,23,.72))}
+.v5-card b{display:block;font-size:13px}
+.v5-status{font-size:12px;color:#67e8f9}
+.v5-status.auth_required,.v5-status.unavailable{color:var(--warn)}
+.v5-status.connected{color:var(--ok)}
+.v5-status.rate_limited{color:#fda4af}
 </style>
 </head>
 <body>
@@ -465,11 +477,36 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       <div id="memoryList" class="memory-list"></div>
       <div class="controls"><button class="btn" id="clearMemory" type="button">Bhool jao</button></div>
     </section>
+
+    <section class="card" id="v5Panel">
+      <h3>ARONIC AI — Communication Center</h3>
+      <p class="small">Unified Communication Center. Jo platform connected nahi,
+        woh saaf auth required/unavailable dikhega — fake message nahi ayega.
+        Bhejna hamesha tumhari approval se hoga.</p>
+      <div class="v5-grid" id="v5Platforms"><p class="small">Status check ho raha hai…</p></div>
+      <div class="controls">
+        <button class="btn" id="v5RefreshBtn" type="button">Connectors check</button>
+        <button class="btn" id="v5SummaryBtn" type="button">Aaj ki summary</button>
+        <button class="btn" id="v5MeetingsBtn" type="button">Meetings</button>
+        <button class="btn" id="v5RepliesBtn" type="button">Pending replies</button>
+        <button class="btn" id="v5DraftsBtn" type="button">Drafts approve</button>
+        <button class="btn" id="v5NotifyBtn" type="button">Notifications</button>
+      </div>
+      <div class="field">
+        <label for="v5ProjectInput">Active project</label>
+        <input id="v5ProjectInput" type="text" autocomplete="off" placeholder="Project ka naam">
+      </div>
+      <div class="controls">
+        <button class="btn" id="v5ProjectAddBtn" type="button">Project add</button>
+        <button class="btn" id="v5ProjectsBtn" type="button">Projects dekho</button>
+      </div>
+      <div id="v5Result" class="result" hidden></div>
+    </section>
   </aside>
 
   <!-- ===== center stage: living core + chat ===== -->
   <section class="stage">
-    <div class="card core-wrap" aria-label="Aroni AI living core">
+    <div class="card core-wrap" aria-label="ARONIC AI living core">
       <canvas id="core" width="560" height="560"></canvas>
       <div id="coreState" class="core-state">Idle — ready</div>
     </div>
@@ -577,7 +614,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
     </section>
     <section class="card" id="corePanel">
-      <h3>Aroni AI Core</h3>
+      <h3>ARONIC AI Core</h3>
       <p class="small" id="coreStatus">Core status: check ho raha hai…</p>
       <p class="small">Permission gates: message/email bhejna, file delete, purchase aur
         security/power changes baghair tasdeeq ke nahi honge. Emergency stop: “Aroni Stop” (purana “Aronic Stop” bhi chalega).</p>
@@ -591,8 +628,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="coreRefreshBtn" type="button">Status refresh</button>
       </div>
       <div id="corePlanResult" class="result" hidden></div>
-      <h3>Aroni AI</h3>
-      <p class="small" id="v4Status">Aroni AI status: check ho raha hai…</p>
+      <h3>ARONIC AI</h3>
+      <p class="small" id="v4Status">ARONIC AI status: check ho raha hai…</p>
       <div class="field">
         <label for="v4MemoryInput">Memory</label>
         <input id="v4MemoryInput" type="text" autocomplete="off" placeholder="Yaad search / naya yaad likho">
@@ -1098,10 +1135,10 @@ const ASSISTANT_RULE = " ASSISTANT BEHAVIOUR: tum Malik ke asal personal assista
   "Mauqa ho to khud madad ki peshkash karo, lekin tang mat karo.";
 const ROMAN_URDU_RULE = "Always reply in simple Roman Urdu by default, even if the user writes in English; if the user writes English you may mix a little English, but prefer Roman Urdu. Technical terms (like password, link, model) may stay in English. Do not reply in Urdu script or pure English unless the user explicitly asks for that language.";
 const PERSONALITIES = {
-  Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI, a clear and practical assistant. Answer directly and keep it useful.",
-  Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
-  Friend: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
-  Guardian: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
+  Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI, a clear and practical assistant. Answer directly and keep it useful.",
+  Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
+  Friend: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
+  Guardian: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
 };
 
 /* ---------- living core ---------- */
@@ -1208,7 +1245,7 @@ function apiHeaders(extra = {}){
   return pin ? {...extra, "X-Aronic-Pin": pin} : extra;
 }
 
-/* ---------- Aroni AI core: status, permission gates, plan preview ---------- */
+/* ---------- ARONIC AI core: status, permission gates, plan preview ---------- */
 async function loadCoreStatus(){
   const el = $("coreStatus"); if(!el) return;
   try{
@@ -1272,10 +1309,10 @@ function v4Show(text){ const o=$("v4Result"); if(o){o.hidden=false;o.textContent
 async function loadV4Status(){
   const el=$("v4Status"); if(!el) return;
   try{ const d=await v4Call("/api/v4/status");
-    el.textContent="Aroni AI · model "+d.preferred_model+" · yaad "+d.memory.count+
+    el.textContent="ARONIC AI · model "+d.preferred_model+" · yaad "+d.memory.count+
       " · plugins "+d.plugins.filter(p=>p.enabled).length+"/"+d.plugins.length+
       " · disk "+d.health.disk_free_gb+" GB free";
-  }catch(e){ el.textContent="Aroni AI status: server se jawab nahi aya"; }
+  }catch(e){ el.textContent="ARONIC AI status: server se jawab nahi aya"; }
 }
 if($("v4MemorySearch")) $("v4MemorySearch").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/memory?q="+encodeURIComponent($("v4MemoryInput").value));
@@ -1284,6 +1321,68 @@ if($("v4MemorySearch")) $("v4MemorySearch").onclick=async()=>{
 if($("v4MemorySave")) $("v4MemorySave").onclick=async()=>{
   try{ await v4Call("/api/v4/memory",{action:"remember",text:$("v4MemoryInput").value});
     v4Show("Yaad kar liya."); loadV4Status();
+
+/* ---------- ARONIC AI communication center dashboard ---------- */
+function v5Show(text){ const o=$("v5Result"); if(o){o.hidden=false;
+  o.textContent=typeof text==="string"?text:JSON.stringify(text,null,1);
+  o.style.whiteSpace="pre-wrap";} }
+async function loadV5Status(probe){
+  const grid=$("v5Platforms"); if(!grid) return;
+  try{ const d=await v4Call("/api/v5/status",{probe:!!probe});
+    grid.innerHTML=d.platforms.map(p=>
+      '<div class="v5-card"><b>'+p.label+'</b>'+
+      '<span class="v5-status '+p.status+'">'+p.status.replace(/_/g," ")+'</span>'+
+      (p.note?'<div class="small">'+p.note+'</div>':"")+"</div>").join("");
+  }catch(e){ grid.innerHTML='<p class="small">Workstation status nahi aya: '+e.message+"</p>"; }
+}
+if($("v5RefreshBtn")) $("v5RefreshBtn").onclick=()=>loadV5Status(true);
+if($("v5SummaryBtn")) $("v5SummaryBtn").onclick=async()=>{
+  try{ v5Show((await v4Call("/api/v5/workflows",{action:"summary"})).summary); }
+  catch(e){ v5Show("Summary nahi bani: "+e.message); }};
+if($("v5MeetingsBtn")) $("v5MeetingsBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/workflows",{action:"meetings"});
+    v5Show(d.meetings.length?d.meetings.map(m=>m.start+" — "+m.title+
+      (m.meet?"\n"+m.meet:"")).join("\n"):(d.note||"Koi meeting nahi")); }
+  catch(e){ v5Show("Meetings nahi ayin: "+e.message); }};
+if($("v5RepliesBtn")) $("v5RepliesBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/workflows",{action:"pending_replies"});
+    v5Show(d.pending.length+" pending, "+d.drafts.length+
+      " draft tayyar. "+d.note); }
+  catch(e){ v5Show("Pending replies nahi mile: "+e.message); }};
+if($("v5DraftsBtn")) $("v5DraftsBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/connectors",
+      {action:"drafts",status:"pending"});
+    if(!d.drafts.length){ v5Show("Koi pending draft nahi."); return; }
+    const o=$("v5Result"); o.hidden=false; o.style.whiteSpace="normal";
+    o.innerHTML=d.drafts.map(x=>"<div>["+x.platform+"] "+x.recipient+
+      ": "+x.text+' <button class="btn" data-v5-approve="'+x.id+
+      '">Approve &amp; send</button> <button class="btn" data-v5-reject="'+
+      x.id+'">Reject</button></div>').join("");
+    document.querySelectorAll("[data-v5-approve]").forEach(b=>b.onclick=async()=>{
+      v5Show(await v4Call("/api/v5/connectors",
+        {action:"decide",id:b.dataset.v5Approve,approve:true}));});
+    document.querySelectorAll("[data-v5-reject]").forEach(b=>b.onclick=async()=>{
+      v5Show(await v4Call("/api/v5/connectors",
+        {action:"decide",id:b.dataset.v5Reject,approve:false}));});
+  }catch(e){ v5Show("Drafts nahi mile: "+e.message); }};
+if($("v5NotifyBtn")) $("v5NotifyBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/notifications",{action:"list"});
+    v5Show(d.items.length?d.items.map(i=>(i.read?"":"● ")+i.title+
+      " — "+i.body).join("\n"):"Koi notification nahi."); }
+  catch(e){ v5Show("Notifications nahi ayin: "+e.message); }};
+if($("v5ProjectAddBtn")) $("v5ProjectAddBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/projects",
+      {action:"create",title:$("v5ProjectInput").value});
+    v5Show("Project add ho gaya: "+d.project.title); loadV5Status(false); }
+  catch(e){ v5Show("Project add nahi hua: "+e.message); }};
+if($("v5ProjectsBtn")) $("v5ProjectsBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/projects",{action:"list"});
+    v5Show(d.projects.length?d.projects.map(p=>p.title+" — "+
+      p.progress+"%"+(p.overdue?" (overdue)":"")).join("\n")
+      :"Koi project nahi."); }
+  catch(e){ v5Show("Projects nahi mile: "+e.message); }};
+loadV5Status(false);
+
   }catch(e){ v4Show("Yaad nahi hua: "+e.message); }};
 if($("v4PluginsBtn")) $("v4PluginsBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/plugins");
@@ -1294,7 +1393,7 @@ if($("v4StopBtn")) $("v4StopBtn").onclick=async()=>{
   catch(e){ v4Show("Stop nahi hua: "+e.message); }};
 loadV4Status();
 
-/* ---------- Aroni AI Ultimate dashboard (asal backend buttons) ---------- */
+/* ---------- ARONIC AI Ultimate dashboard (asal backend buttons) ---------- */
 let agentTaskId = null, organizerPreview = null, organizerBatch = null;
 function agentShow(html){ const o=$("agentPlan"); if(o){o.hidden=false;o.innerHTML=html;} }
 async function renderAgentTask(task){
@@ -3211,7 +3310,7 @@ function demoReply(text){
   if(/salam|salaam|assalam|aoa|hello|hi\b|hey/.test(t))
     return `Walaikum assalam${name}! Main Aroni hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
   if(/kaun ho|kon ho|who are you|tumhara naam/.test(t))
-    return "Main Aroni AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
+    return "Main ARONIC AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
   if(/kaisay ho|kaise ho|kya haal|kia haal|how are you/.test(t))
     return `Main bilkul theek hoon${name}, shukriya. Tum sunao, aaj kya karna hai?`;
   if(/kya kar sakte|kia kar sakte|kya kar sakta|tumhari khasiyat|features|what can you do/.test(t))
@@ -5161,7 +5260,7 @@ async function readNews(){
     speakAndShow("Aaj ki bari khabrain: " +
       data.headlines.map((t,i) => (i+1) + ". " + t).join(" "));
   }catch(e){
-    speakAndShow("Khabrain nahi mil sakin. Internet aur Aroni AI server check karo.");
+    speakAndShow("Khabrain nahi mil sakin. Internet aur ARONIC AI server check karo.");
   }
 }
 async function systemInfo(){
@@ -5180,7 +5279,7 @@ async function systemInfo(){
     if(d.note) text += " " + d.note;
     speakAndShow(text);
   }catch(e){
-    speakAndShow("System info ke liye Aroni AI server chahiye (aronic.py se chalao).");
+    speakAndShow("System info ke liye ARONIC AI server chahiye (aronic.py se chalao).");
   }
 }
 async function searchMyFiles(query){
@@ -5214,7 +5313,7 @@ async function searchMyFiles(query){
     addMsg("bot", d.message || d.error || "File khul gayi.");
     if(d.message) enqueueSpeech(d.message);
   }catch(e){
-    speakAndShow("File search ke liye Aroni AI server chahiye: " + e.message);
+    speakAndShow("File search ke liye ARONIC AI server chahiye: " + e.message);
   }
 }
 async function readClipboard(summarize){
