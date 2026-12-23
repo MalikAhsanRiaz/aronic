@@ -888,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **193 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **186 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -900,7 +900,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 193 tests
+├── test_aronic.py          # 186 tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -976,34 +976,6 @@ jayegi.
 
 ---
 
-## Ultimate Upgrade
-
-Ab ARONIC sirf chat nahi, pura desktop assistant hai:
-
-- **Desktop control:** window band/minimize/maximize/switch, scroll,
-  likhna, key dabana, screen par naam dekh kar click, brightness.
-- **Files:** Downloads/Documents/Desktop mein folder/file banana,
-  rename, copy, move, list — delete se pehle hamesha confirm.
-- **WhatsApp:** unread messages, chat parhna aur summary; message
-  confirm ke baghair send nahi hota (Auto mode alag hai).
-- **Browser:** naya/pichla/agla tab, pause/play, skip, fullscreen,
-  form ka khana dekh kar bharna, page summary.
-- **Kaam wali sites:** Fiverr, Upwork, LinkedIn, Gmail, Drive, Docs,
-  Sheets, Calendar, Office — kholo, search karo, draft banao.
-  Draft copy ho jata hai; parh kar send Malik khud karta hai.
-  Login/CAPTCHA kabhi bypass nahi hota.
-- **Multi-step:** "Chrome kholo aur phir YouTube par gana chalao"
-  jaisay hukm steps mein chal jate hain.
-- **Permissions + History + Stop:** Desktop/Files/Delete/Screen
-  toggles, aakhri kaamon ki History, aur "Aronic Stop" emergency
-  stop. Interface mein waveform aur live status bhi hai.
-
-Tafseel [ARCHITECTURE.md](ARCHITECTURE.md) mein hai. Sachai wahi hai:
-asal mic, WhatsApp/Chrome layout, OCR aur brightness tumharay laptop
-par hi confirm honge; yahan 193 tests mock se pura flow verify karte
-hain.
-
-
 ## Open Source Shukriya
 
 ARONIC in open-source projects ki madad se sunta aur bolta hai — sab
@@ -1049,3 +1021,65 @@ report deta hai, aur sawal sirf tab poochhta hai jab waqai zaroorat ho.
 **Developed by Malik Ahsan**
 
 — Malik Ahsan Riaz
+
+---
+
+## ARONIC Core 2.0 — Modular Upgrade (2026-12-22)
+
+Purani app waisi ki waisi hai; us ke gird ek naya modular core
+(`aronic_core/`) lag gaya hai. Tafseel: [docs/UPGRADE_PLAN.md](docs/UPGRADE_PLAN.md)
+
+**Core mein kya hai**
+
+- **Intent + Planner** — English, Urdu aur Roman Urdu mixed commands samajhta
+  hai, multi-step plan banata hai. Masalan:
+  "Chrome kholo aur YouTube par motivational videos search karo",
+  "WhatsApp kholo aur Ali ko message bhejo ke main 10 minute mein aa raha hoon",
+  "YouTube par Python programming tutorial chalao".
+- **Permissions** — message/email bhejna, file delete, purchase aur
+  security/power changes baghair tumhari tasdeeq ke nahi honge.
+  Emergency stop: **"Aronic Stop"** ya "ruk jao".
+- **Action history** — har core action audit log mein likha jata hai
+  (secrets redact ho kar). Dashboard ke "ARONIC Core" panel mein status,
+  permission gates, plan preview aur history dikhti hai.
+- **Adapters** — Desktop, Browser, YouTube, WhatsApp (uncertain/ambiguous
+  contact par message kabhi nahi jata, pehle tasdeeq), aur Fiverr, Upwork,
+  LinkedIn, Gmail, Drive, Docs, Sheets, Calendar, Office ke official
+  sites/search khultay hain; reply/proposal draft bhi banta hai. Account ke
+  andar ka kaam tumhare apne login ke baad hi hoga — CAPTCHA ya login bypass
+  kabhi nahi.
+- **Voice** — "Hey Aronic" wake word detection, interruptible voice session,
+  Urdu/English/Roman Urdu language detection, Whisper + edge-tts adapters.
+- **Screen understanding** — semantic UI element model (button/input/chat),
+  OCR/screenshot adapters, action ke baad verify.
+- **Credentials** — OS keyring ya environment variables mein; plain text
+  file mein kabhi nahi.
+
+**Core endpoints** (PIN-gated, puranay endpoints waisay hi hain):
+`GET /api/core/status`, `POST /api/core/plan` (sirf plan preview,
+kuch execute nahi hota).
+
+**Tests**
+
+```
+python -m unittest test_aronic -v          # puranay tests
+python -m unittest discover -s tests -v    # naye core tests
+```
+
+**Windows installer**
+
+1. `BUILD-APP.bat` chalao — `dist\ARONIC.exe` banegi (core bundle ke saath).
+2. Inno Setup 6 lagao, `installer\ARONIC.iss` kholo, Compile dabao —
+   `installer\Output\ARONIC-Setup.exe` tayyar.
+3. Autostart installer mein opt-in hai, default OFF. Baghair tumhari
+   ijazat ke ARONIC khud nahi khulega.
+
+**Windows par pehle ye test karo** (ye cheezein Linux par verify nahi ho
+saktin, is liye in ka daawa nahi kiya gaya):
+
+1. "Hey Aronic" wake word asal mic se, Urdu/Roman Urdu commands.
+2. Chrome/YouTube khulna aur search/play; WhatsApp par sahi contact ko
+   tasdeeq ke baad message.
+3. Volume/brightness, window minimize/maximize/switch.
+4. Fiverr/Upwork/LinkedIn/Gmail login ke baad inbox aur draft reply.
+5. `BUILD-APP.bat` se exe aur Inno Setup se installer.

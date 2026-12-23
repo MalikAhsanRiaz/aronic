@@ -3,7 +3,7 @@ title ARONIC App Build
 cd /d "%~dp0"
 echo ARONIC.exe bana raha hon, thora waqt lagega...
 echo.
-python -m pip install -U pywebview pyinstaller edge-tts faster-whisper "av>=12" qrcode pyautogui psutil
+python -m pip install -U pywebview pyinstaller edge-tts faster-whisper "av>=12" qrcode pyautogui psutil keyring
 if errorlevel 1 (
     echo.
     echo Package install nahi hue. Internet aur Python check karo.
@@ -32,7 +32,14 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
+python -c "from aronic_core.planner import build_plan; p=build_plan('Chrome kholo aur YouTube par motivational videos search karo'); assert len(p.steps)>=2, p; print('ARONIC core tayyar hai:', len(p.steps), 'steps')"
+if errorlevel 1 (
+    echo.
+    echo ARONIC core import nahi hua. aronic_core folder check karo.
+    pause
+    exit /b 1
+)
+python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --collect-submodules aronic_core --hidden-import keyring --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

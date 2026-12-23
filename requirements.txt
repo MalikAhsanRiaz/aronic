@@ -19,3 +19,6 @@ pywinauto>=0.6; sys_platform == "win32"
 # OCR optional hai (Tesseract program bhi chahiye hota hai):
 # pytesseract>=0.3
 # easyocr bohat bhari hai, sirf chaho to: easyocr>=1.7
+# ARONIC core (aronic_core/) — stdlib only, koi hard dependency nahi.
+# Credentials OS keyring mein rakhne ke liye (warna environment variables):
+keyring>=24.0

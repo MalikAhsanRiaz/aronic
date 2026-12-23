@@ -4,7 +4,7 @@ set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 > "%STARTUP%\START-ARONIC.bat" echo @echo off
 >> "%STARTUP%\START-ARONIC.bat" echo title ARONIC AI
 >> "%STARTUP%\START-ARONIC.bat" echo cd /d "%~dp0"
->> "%STARTUP%\START-ARONIC.bat" echo start "" /min ollama serve
+>> "%STARTUP%\START-ARONIC.bat" echo where ollama ^>nul 2^>nul ^&^& start "" /min ollama serve
 >> "%STARTUP%\START-ARONIC.bat" echo timeout /t 3 /nobreak ^>nul
 >> "%STARTUP%\START-ARONIC.bat" echo python aronic.py
 echo.
