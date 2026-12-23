@@ -26,9 +26,11 @@ karo, istemaal karo, badlo, contribute karo.
 
 ![Aronic screenshot](docs/screenshot.png)
 
-*Ye purani screen ki tasveer hai. Mojooda screen black + red command
-center hai jismein robot beech mein aur feature tiles sides par hain;
-nayi tasveer jald yahan update hogi.*
+*Ye mojooda build ki asal screenshot hai — living orb core, left
+feature tiles, right live panels. Upar "Gemini + Local · qwen3:8b
+tayyar hai" aur Agent Status mein LISTENING nazar aa raha hai.
+Communication/Tasks panels us lamhay load ho rahay thay, is liye
+wahan dash nazar aa raha hai.*
 
 ## Kya kya karta hai
 
@@ -42,9 +44,16 @@ nayi tasveer jald yahan update hogi.*
   Memory band bhi kar sakte ho, export/import bhi hota hai.
 - **Guardian** — phishing link check, password strength check aur
   prompt-injection test, sab tumharay apne device par.
-- **PC control** — app kholna, search karna, type karna — kaam screen
-  par saamne hota hai taake tum dekh sako kya ho raha hai. Hassas
-  kaam se pehle hamesha ijazat poochhta hai.
+- **PC control** — laptop ki har installed app naam bolne par khulti
+  hai ("vs code kholo", "word kholo", "facebook kholo"). Naam thoda
+  bigra suna ho ("eksel", "krom", "watsap") tab bhi pehchan leta hai.
+  Installed app hamesha pehle, na mile to browser mein khulta hai.
+  "Laptop band kar do" aur "restart kar do" bhi confirm ke baad hota
+  hai. Kaam screen par saamne hota hai, hassas kaam se pehle hamesha
+  ijazat poochhta hai.
+- **Samajhdar mind** — Urdu, Roman Urdu aur English mixed baat samajhta
+  hai, pichli baat yaad rakhta hai ("us ko message bhejo"), adhoori
+  baat par pehle poochhta hai, aur tumhari correction se seekhta hai.
 - **Vision** — ijazat do to screen ya camera dekh kar samjha sakta hai.
 - **Research aur documents** — asal sources ke saath jawab, aur
   PDF/DOCX/XLSX/CSV files parhna aur banana.
@@ -177,7 +186,7 @@ python -m unittest test_aronic
 python -m unittest discover -s tests
 ```
 
-Abhi **517 tests** hain (186 main + 331 core) aur sab pass hain.
+Abhi **625 tests** hain (186 main + 439 core) aur sab pass hain.
 Tafseel [TEST-REPORT.md](TEST-REPORT.md) mein hai.
 
 ## Roadmap
@@ -188,13 +197,19 @@ Tafseel [TEST-REPORT.md](TEST-REPORT.md) mein hai.
 
 ## Docs
 
-- [Installation tafseel](docs/INSTALL.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [API](docs/API.md)
-- [Plugin guide](docs/PLUGIN_GUIDE.md)
 - [Security](docs/SECURITY.md)
-- [Masla ho to](docs/TROUBLESHOOTING.md)
+- [Audit](docs/AUDIT.md)
 
 ## License
 
 MIT — [LICENSE](LICENSE) dekho. Muft hai, sab ke liye.
+
+
+## 3D Command Center (optional)
+
+Tasveer wala 3D scene chahiye to **START-3D.bat** chalao (pehli dafa
+`ursina` khud install ho jayega). Command room monitors, glass HUD,
+beech mein robot platform par, sides par feature cards aur laal tubes.
+Card par click karne se browser mein Aronic ka wahi asal view khulta hai,
+status asal server se ata hai. 3D na chalao to simple web UI waisi hi hai.

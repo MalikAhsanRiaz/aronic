@@ -175,6 +175,12 @@ class AronicBrain:
         self.warnings: list[str] = []
         self.context = ConversationContext(memory=memory)
         self.providers = providers
+        # Mind: samajh/context/clarification/seekhna (deterministic pehle)
+        try:
+            from .mind import AronicMind
+            self.mind = AronicMind(memory=memory)
+        except Exception:
+            self.mind = None
 
     # -- sibling resolution (lazy, defensive) --------------------------------
     def _resolve_planner(self) -> Any:
@@ -590,6 +596,31 @@ class AronicBrain:
                     "results": [result.to_dict()], "stopped": True,
                     "warnings": list(self.warnings)}
 
+        understanding = None
+        if self.mind is not None:
+            try:
+                understanding = self.mind.understand(
+                    command, confirmed=confirmed)
+            except Exception:
+                understanding = None
+        if understanding and understanding.get("route") == "learned":
+            return {"command": command, "status": Status.OK.value,
+                    "plan": Plan(command=command).to_dict(),
+                    "results": [ActionResult(
+                        Status.OK, understanding["reply"]).to_dict()],
+                    "stopped": False, "warnings": list(self.warnings),
+                    "understanding": understanding}
+        if understanding and understanding.get("clarification"):
+            # Adhoori baat par action nahi — pehle Malik se poochho
+            return {"command": command,
+                    "status": Status.NEEDS_CONFIRMATION.value,
+                    "plan": Plan(command=command).to_dict(),
+                    "results": [ActionResult(
+                        Status.NEEDS_CONFIRMATION,
+                        understanding["clarification"]).to_dict()],
+                    "stopped": False, "warnings": list(self.warnings),
+                    "understanding": understanding,
+                    "clarification": understanding["clarification"]}
         planner = self._resolve_planner()
         if planner is None:
             result = ActionResult(
@@ -666,7 +697,8 @@ class AronicBrain:
                 "plan": plan.to_dict(),
                 "results": [r.to_dict() for r in results],
                 "stopped": stopped or self._stopped,
-                "warnings": list(self.warnings)}
+                "warnings": list(self.warnings),
+                "understanding": understanding}
 
     @staticmethod
     def _overall_status(results: list[ActionResult]) -> str:

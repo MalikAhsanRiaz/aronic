@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="aronic-build" content="2026-12-23-agent11">
+<meta name="aronic-build" content="2026-12-24-agent20">
 <title>Aronic</title>
 <link rel="icon" href="aronic.ico">
 <style>
-/* Aronic — agent workstation interface (build 2026-12-23-agent11).
+/* Aronic — agent workstation interface (build 2026-12-24-agent20).
    Central robot agent, black + blood-red hacker glass, sides par features. */
 :root{
   color-scheme:dark;
@@ -27,6 +27,7 @@
 body[data-core-state="listening"]{--ambient:.95;--ambient-size:1100px}
 body[data-core-state="thinking"]{--ambient:.8;--ambient-size:1000px}
 body[data-core-state="speaking"]{--ambient:1;--ambient-size:1200px}
+body[data-core-state="error"]{--ambient:1;--ambient-size:900px}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{background:
@@ -531,7 +532,7 @@ body[data-core-state="listening"] .original-core canvas{
  .feature-buttons{grid-template-columns:1fr 1fr}
  .feature-buttons .feature p{display:none}}
 
-/* ---------- UPLOADED UI (build 2026-12-23-agent11) ----------
+/* ---------- UPLOADED UI (build 2026-12-24-agent20) ----------
    Malik ki bheji hui aronic-upgraded.zip wali UI: sticky topbar,
    teen column app-shell (left modes/settings, center core stage,
    right panel), black/red glass cards, pill buttons. Sirf UI liya
@@ -604,7 +605,7 @@ body{background:
 @media (max-width:620px){.uploaded-shell .feature-buttons{grid-template-columns:1fr 1fr}
   .modes{grid-template-columns:1fr 1fr}.core-wrap{padding-bottom:52px}}
 
-/* ---------- AGENT WORKSTATION (build 2026-12-23-agent11) ----------
+/* ---------- AGENT WORKSTATION (build 2026-12-24-agent20) ----------
    Malik ki tasveer copy: full-screen workstation scene, purani left
    sidebar NAHI. Peeche bara glass dashboard, side monitors, center
    robot platform par, sides par feature tiles circuit lines se jude.
@@ -1118,7 +1119,49 @@ body[data-core-state="thinking"] .pd-status-word{
 .view.active .pd-panel,.view.active .pd-module,
 .view.active .pd-rail-panel,.view.active .pd-bottom-card{
   animation-duration:.5s}
+
+/* ===== agent16: simple home (Malik code look) ===== */
+.simple-home{display:flex;flex-direction:column;gap:16px;max-width:1180px;margin:0 auto;width:100%}
+.simple-topbar{display:flex;align-items:center;gap:16px;padding:14px 20px;border:1px solid rgba(255,67,77,.34);border-radius:15px;background:rgba(13,12,14,.85);flex-wrap:wrap}
+.simple-brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:800;letter-spacing:2px}
+.simple-mark{width:31px;height:31px;border:1px solid #ff303b;border-radius:9px;display:grid;place-items:center;color:#ff303b}
+.simple-status{display:inline-flex;align-items:center;gap:8px;color:#ff9c94;font-size:12px;border:1px solid rgba(255,67,77,.4);border-radius:999px;padding:6px 12px}
+.simple-dot{width:8px;height:8px;border-radius:50%;background:#ff3e48;box-shadow:0 0 10px #ff3544;animation:pdPulse 1.6s infinite}
+.simple-clock{margin-left:auto;color:#a88d91;font-size:12px;letter-spacing:1px}
+.simple-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.simple-panel{border:1px solid rgba(255,77,87,.36);border-radius:14px;background:rgba(18,13,15,.78);padding:16px}
+.simple-panel h2,.simple-output h2{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#ff6b5a;margin:0 0 10px}
+.simple-value{font-size:24px;font-weight:800}
+.simple-sub{font-size:11px;color:#a88d91;margin-top:4px;overflow-wrap:anywhere}
+.simple-core{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0 2px}
+.simple-ring{width:250px;height:250px;border-radius:50%;border:2px solid rgba(255,59,48,.55);box-shadow:0 0 34px rgba(255,45,35,.35),inset 0 0 28px rgba(255,45,35,.18);display:grid;place-items:center;animation:pdFloat 4s ease-in-out infinite}
+.simple-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.simple-card{min-height:96px}
+.simple-card small{font-size:10px;color:#a88d91}
+.simple-card.active,.simple-card[aria-current="page"]{background:linear-gradient(145deg,#c40000,#7a0008);border:2px solid #ff4040;box-shadow:0 0 24px rgba(255,32,32,.55);color:#fff}
+.simple-card.active span,.simple-card.active small{color:#fff}
+.simple-output{border:1px solid rgba(255,77,87,.36);border-radius:14px;background:rgba(18,13,15,.78);padding:16px}
+.simple-output-body p{margin:4px 0;font-size:13px;color:#e8d5d7}
+@media(max-width:900px){.simple-panels{grid-template-columns:1fr}.simple-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.simple-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.simple-ring{width:220px;height:220px}.simple-clock{display:none}}
+@media(prefers-reduced-motion:reduce){.simple-ring,.simple-dot{animation:none}}
+/* upgraded zip UI: app-shell sidebar|stage|right, living orb core */
+.simple-home{display:grid;grid-template-columns:272px minmax(0,1fr) 312px;grid-template-areas:"top top top" "side stage right" "side output right" "foot foot foot";align-items:start;max-width:1620px}
+.simple-topbar{grid-area:top}.simple-panels{grid-area:right;grid-template-columns:1fr;position:sticky;top:86px}
+.simple-core{grid-area:stage;position:relative;overflow:hidden;border:1px solid rgba(255,67,77,.34);border-radius:22px;padding:10px 16px 58px;background:radial-gradient(circle at 50% 44%,rgba(255,46,77,.16),transparent 56%),linear-gradient(160deg,rgba(28,10,14,.85),rgba(10,5,7,.92));box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.simple-core::before{content:"";position:absolute;inset:14px;border:1px solid rgba(255,255,255,.05);border-radius:16px;pointer-events:none}
+.upg-orb{width:min(100%,540px);aspect-ratio:1;display:block}
+.upg-orb-name{position:absolute;top:62%;left:50%;transform:translateX(-50%);font-weight:900;letter-spacing:3px;font-size:22px;text-shadow:0 0 18px rgba(255,46,77,.8)}
+.simple-core .core-state{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);padding:8px 18px;border:1px solid rgba(255,67,77,.5);border-radius:999px;background:rgba(0,0,0,.6);letter-spacing:.22em;text-transform:uppercase;font-size:11px;font-weight:750;white-space:nowrap}
+.simple-core .agent-greeting{position:absolute;bottom:52px;left:0;right:0;text-align:center}
+.simple-grid{grid-area:side;grid-template-columns:1fr 1fr;position:sticky;top:86px}
+.simple-output{grid-area:output}.simple-home .footer-tag{grid-area:foot}
+@media(max-width:1180px){.simple-home{grid-template-columns:240px minmax(0,1fr);grid-template-areas:"top top" "side stage" "side output" "right right" "foot foot"}.simple-panels{position:static;grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.simple-home{grid-template-columns:1fr;grid-template-areas:"top" "stage" "side" "output" "right" "foot"}.simple-grid,.simple-panels{position:static}.simple-panels{grid-template-columns:1fr}.simple-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){.simple-grid{grid-template-columns:repeat(2,1fr)}}
+
 </style>
+<link rel="stylesheet" href="ui-settings.css">
 </head>
 <body data-core-state="idle">
 <div class="shell">
@@ -1151,7 +1194,7 @@ body[data-core-state="thinking"] .pd-status-word{
     </div>
     <footer class="foot-bar">
       <span>Developed by <b>Malik Ahsan</b></span>
-      <span class="build-line" id="buildMarker">Aronic · build 2026-12-23-agent11</span>
+      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent20</span>
     </footer>
   </div>
 </div>
@@ -1170,7 +1213,7 @@ body[data-core-state="thinking"] .pd-status-word{
 "use strict";
 /* ================= Aronic original UI engine ================= */
 const $ = id => document.getElementById(id);
-const BUILD = "2026-12-23-agent11";
+const BUILD = "2026-12-24-agent20";
 function el(tag, cls, text){
   const n = document.createElement(tag);
   if(cls) n.className = cls;
@@ -1411,6 +1454,12 @@ function drawCore(t){
 function setCoreState(state, label){
   coreState = state;
   document.body.dataset.coreState = state;
+  // Voice state hamesha core state ke saath sync: Idle/Listening/
+  // Thinking/Speaking/Error — agentStatus par bhi saaf nazar aye.
+  const vs = state.charAt(0).toUpperCase() + state.slice(1);
+  document.body.dataset.voiceState = vs;
+  const w = document.getElementById("agentStatus");
+  if(w) w.textContent = vs.toUpperCase();
   const node = $("voiceState");
   if(node && label) node.textContent = label;
 }
@@ -1992,226 +2041,101 @@ function viewHead(title, sub){
   return head;
 }
 
-/* ---------- Home (Malik ka dashboard code, features ke saath) ---------- */
+/* ---------- Home (simple UI, Malik code look, asal data) ---------- */
 defineView("home", "Main", "⌂", "Home", root => {
-  const wrap = el("section", "pd");
-  wrap.setAttribute("aria-label", "Aronic personal agent dashboard");
-  const top = el("header", "pd-topbar");
-  const brand = el("div", "pd-brand");
-  brand.appendChild(el("div", "pd-mark", "✦"));
+  const wrap = el("section", "simple-home");
+  wrap.setAttribute("aria-label", "Aronic home");
+  const top = el("header", "simple-topbar");
+  const brand = el("div", "simple-brand");
+  brand.appendChild(el("div", "simple-mark", "✦"));
   brand.appendChild(document.createTextNode("ARONIC"));
   top.appendChild(brand);
-  const meta = el("div", "pd-meta");
-  const live = el("span");
-  live.appendChild(el("i", "pd-live"));
-  live.appendChild(document.createTextNode("ALL SYSTEMS ONLINE"));
-  meta.appendChild(live);
-  const clock = el("span", null, "--:--:--"); clock.id = "pdClock";
-  meta.appendChild(clock);
-  meta.appendChild(el("span", null, "PERSONAL AGENT"));
-  top.appendChild(meta);
-  const actions = el("div", "pd-actions");
-  const bell = el("button", "icon-btn", "🔔"); bell.type = "button";
-  bell.setAttribute("aria-label", "Notifications");
-  bell.addEventListener("click", () => $("bellBtn").click());
-  const gear = el("button", "icon-btn", "⚙"); gear.type = "button";
-  gear.setAttribute("aria-label", "Settings");
-  gear.addEventListener("click", () => navigate("settings"));
-  actions.appendChild(bell); actions.appendChild(gear);
-  top.appendChild(actions);
+  const statusPill = el("span", "simple-status");
+  statusPill.appendChild(el("i", "simple-dot"));
+  const statusText = el("span", null, "Tayyar hai"); statusText.id = "simpleStatus";
+  statusPill.appendChild(statusText);
+  top.appendChild(statusPill);
+  const clock = el("span", "simple-clock", "--:--:--"); clock.id = "simpleClock";
+  top.appendChild(clock);
   wrap.appendChild(top);
-  const tick = () => { const c = $("pdClock");
+  const tick = () => { const c = $("simpleClock");
     if(c) c.textContent = new Date().toLocaleTimeString("en-GB"); };
   tick(); setInterval(tick, 1000);
 
-  const dash = el("main", "pd-dashboard");
-  const main = el("section", "pd-main");
-  const head = el("div", "pd-head");
-  const label = el("div", "pd-label");
-  label.appendChild(el("span", null, "◆ "));
-  label.appendChild(document.createTextNode("COMMAND CENTER / OVERVIEW"));
-  head.appendChild(label);
-  const dots = el("div", "pd-dots");
-  dots.appendChild(el("i")); dots.appendChild(el("i")); dots.appendChild(el("i"));
-  head.appendChild(dots); main.appendChild(head);
-  const ws = el("div", "pd-workspace");
-  const panel = (title, small) => {
-    const p = el("section", "pd-panel");
-    const h = el("div", "pd-phead");
-    h.appendChild(document.createTextNode(title));
-    h.appendChild(el("small", null, small));
-    p.appendChild(h);
-    const b = el("div", "pd-body"); p.appendChild(b);
-    return [p, b];
+  const panels = el("div", "simple-panels");
+  const panel = (title, id, sub) => {
+    const p = el("section", "simple-panel");
+    p.appendChild(el("h2", null, title));
+    const v = el("div", "simple-value", "—"); v.id = id; p.appendChild(v);
+    const s = el("div", "simple-sub", sub); s.id = id + "Sub"; p.appendChild(s);
+    panels.appendChild(p);
   };
-  const valuePanel = (title, small, id, sub) => {
-    const [p, b] = panel(title, small);
-    const v = el("div", "pd-value", "—"); v.id = id; b.appendChild(v);
-    const n = el("div", "pd-sub", sub); n.id = id + "Sub"; b.appendChild(n);
-    const bar = el("div", "pd-bar"); const fill = el("i");
-    fill.id = id + "Bar"; fill.style.width = "0%";
-    bar.appendChild(fill); b.appendChild(bar);
-    return p;
-  };
-  const rows = (body, items) => {
-    for(const [k, v, id] of items){
-      const r = el("div", "pd-row");
-      r.appendChild(el("span", null, k));
-      const b = el("b", null, v); if(id) b.id = id;
-      r.appendChild(b); body.appendChild(r);
-    }
-  };
-  const left = el("div", "pd-col");
-  left.appendChild(valuePanel("COMMUNICATION OVERVIEW", "LIVE",
-    "agentComm", "Connectors check ho rahe hain"));
-  const [modP, modB] = panel("ACTIVE MODULES", "REAL");
-  rows(modB, [["Tasks", "—", "pdTaskCount"], ["Plugins", "—", "pdPluginCount"],
-    ["Yaadein", "—", "pdMemCount"], ["Projects", "—", "pdProjCount"]]);
-  left.appendChild(modP);
-  const [actP, actB] = panel("SYSTEM ACTIVITY", "RECENT");
-  rows(actB, [["Dimagh", "—", "pdBrain"], ["Local model", "—", "pdModels"],
-    ["Build", BUILD, null]]);
-  left.appendChild(actP);
-  ws.appendChild(left);
+  panel("Communication", "agentComm", "Connectors check ho rahe hain");
+  panel("Tasks", "agentTasks", "Task list aa rahi hai");
+  panel("Agent Status", "agentStatus", "Aronic tayyar hai");
+  wrap.appendChild(panels);
 
-  const center = el("div", "pd-col pd-center");
-  center.appendChild(el("div", "pd-core-title", "AI CORE: PERSONAL AGENT"));
-  const stage = el("div", "pd-stage");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "pd-circuit");
-  svg.setAttribute("viewBox", "0 0 500 500");
-  svg.setAttribute("preserveAspectRatio", "none");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M250 250 C170 250 175 110 65 110 H0 M250 250 C150 250 180 390 55 390 H0 M250 250 C340 250 320 110 435 110 H500 M250 250 C350 250 325 390 445 390 H500");
-  svg.appendChild(path);
-  for(const [cx, cy] of [[65,110],[55,390],[435,110],[445,390]]){
-    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", 4);
-    svg.appendChild(c);
+  const core = el("div", "simple-core");
+  core.setAttribute("aria-label", "Aronic living core");
+  const orb = document.createElement("canvas");
+  orb.className = "upg-orb"; orb.width = 540; orb.height = 540;
+  orb.setAttribute("role", "img"); orb.setAttribute("aria-label", "Aronic living core orb");
+  core.appendChild(orb);
+  core.appendChild(el("div", "upg-orb-name", "ARONIC"));
+  drawUpgOrb(orb);
+  core.appendChild(el("p", "agent-greeting",
+    "Assalam-o-Alaikum Malik, main Aronic hoon. Bolo ya likho."));
+  const coreState = el("div", "core-state", "Tayyar hoon");
+  core.appendChild(coreState);
+  wrap.appendChild(core);
+
+  const grid = el("div", "simple-grid");
+  const features = [["chat","💬","Chat","Dialogue engine"],
+    ["voice","🎙️","Voice","VAD & STT live"],
+    ["vision","👁️","Vision","Screen & camera"],
+    ["operator","🖱","Operator","PC automation"],
+    ["research","🔎","Research","Deep lookup"],
+    ["memory","🧠","Memory","Context store"],
+    ["guardian","🛡️","Guardian","Permissions"],
+    ["system","⚙️","System","Settings & UI"],
+    ["documents","📄","Documents","Files & docs"],
+    ["automate","🔁","Automation","Workflows"],
+    ["plugins","🧩","Plugins","Extensions"],
+    ["connect","✉","Connect","Accounts"]];
+  for(const [id, icon, title, sub] of features){
+    const card = el("button", "simple-card pd-module"); card.type = "button";
+    card.dataset.view = id;
+    card.setAttribute("aria-label", title + " kholo");
+    card.appendChild(el("div", "pd-ic", icon));
+    card.appendChild(el("span", null, title));
+    card.appendChild(el("small", null, sub));
+    card.addEventListener("click", () => {
+      grid.querySelectorAll(".simple-card").forEach(c => {
+        c.classList.remove("active"); c.removeAttribute("aria-current"); });
+      card.classList.add("active");
+      card.setAttribute("aria-current", "page");
+      navigate(id);
+    });
+    grid.appendChild(card);
   }
-  stage.appendChild(svg);
-  stage.appendChild(el("div", "pd-orbit"));
-  const rw = el("div", "pd-robot-wrap");
-  const robot = el("div", "pd-robot");
-  robot.setAttribute("role", "img");
-  robot.setAttribute("aria-label", "Aronic robot agent");
-  robot.appendChild(el("div", "pd-ear left"));
-  robot.appendChild(el("div", "pd-ear right"));
-  robot.appendChild(el("div", "pd-eye left"));
-  robot.appendChild(el("div", "pd-eye right"));
-  robot.appendChild(el("div", "pd-smile"));
-  robot.appendChild(el("div", "pd-heart", "♥"));
-  rw.appendChild(robot); stage.appendChild(rw);
-  stage.appendChild(el("div", "pd-base"));
-  center.appendChild(stage);
-  const greeting = el("p", "agent-greeting",
-    "Assalam-o-Alaikum Malik, main Aronic hoon. Bolo ya likho.");
-  greeting.style.textAlign = "center";
-  center.appendChild(greeting);
-  const status = el("div", "hero-status"); status.id = "homeStatus";
-  center.appendChild(status);
-  const modules = el("div", "pd-modules");
-  const makeModule = (id, icon, title) => {
-    const m = el("button", "pd-module"); m.type = "button";
-    m.dataset.view = id;
-    m.setAttribute("aria-label", title + " kholo");
-    m.appendChild(el("div", "pd-ic", icon));
-    m.appendChild(el("span", null, title));
-    m.addEventListener("click", () => navigate(id));
-    return m;
-  };
-  for(const [id, icon, title] of [["chat","💬","Chat"],["voice","🎙","Voice"],
-      ["vision","👁","Vision"],["operator","🖱","Operator"],
-      ["research","🔎","Research"],["memory","🧠","Memory"],
-      ["guardian","🛡","Guardian"],["system","⚙","System"]])
-    modules.appendChild(makeModule(id, icon, title));
-  center.appendChild(modules);
-  const extra = el("div", "pd-extra");
-  for(const [id, icon, title] of [["documents","📄","Documents"],
-      ["automate","🔁","Automation"],["plugins","🧩","Plugins"],
-      ["connect","✉","Connect"]])
-    extra.appendChild(makeModule(id, icon, title));
-  center.appendChild(extra);
+  wrap.appendChild(grid);
+
+  const output = el("section", "simple-output");
+  output.appendChild(el("h2", null, "Output"));
+  const outBody = el("div", "simple-output-body"); outBody.id = "homeOutput";
+  outBody.appendChild(el("p", null, "Aronic tayyar hai."));
+  output.appendChild(outBody);
+  const homeStatus = el("div", "hero-status"); homeStatus.id = "homeStatus";
+  output.appendChild(homeStatus);
   const quick = el("div", "quick");
   for(const q of ["Aaj ka din kaisa rahega, mashwara do",
       "Meri yaad mein kya kya hai?", "PC par kya chal raha hai, system batao"]){
     const chip = btn(q, "chip", () => { navigate("chat"); sendChat(q); });
     chip.className = "chip"; quick.appendChild(chip);
   }
-  center.appendChild(quick);
-  center.appendChild(el("div", "core-state", "Tayyar hoon"));
-  ws.appendChild(center);
+  output.appendChild(quick);
+  wrap.appendChild(output);
 
-  const right = el("div", "pd-col");
-  const [stP, stB] = panel("AGENT STATUS", "● LIVE");
-  const word = el("div", "pd-status-word", "ACTIVE"); word.id = "agentStatus";
-  stB.appendChild(word);
-  const stSub = el("div", "pd-sub", "Aronic tayyar hai");
-  stSub.id = "agentStatusSub"; stB.appendChild(stSub);
-  right.appendChild(stP);
-  const [uP, uB] = panel("USER CONTEXT", "SECURE");
-  const user = el("div", "pd-user");
-  user.appendChild(el("div", "pd-user-circle", "◉"));
-  const ut = el("div");
-  ut.appendChild(el("b", null, "MALIK AHSAN"));
-  ut.appendChild(el("div", "pd-sub", "Authorized user · Private session"));
-  user.appendChild(ut); uB.appendChild(user); right.appendChild(uP);
-  right.appendChild(valuePanel("TASKS", "REAL", "agentTasks",
-    "Task list aa rahi hai"));
-  const [qP, qB] = panel("QUICK METRICS", "SESSION");
-  rows(qB, [["Connectors", "—", "pdConn"], ["CPU", "—", "pdCpu"],
-    ["RAM", "—", "pdRam"]]);
-  right.appendChild(qP);
-  ws.appendChild(right);
-  main.appendChild(ws);
-  dash.appendChild(main);
-
-  const rail = el("aside", "pd-rail");
-  const railPanel = (title, small) => {
-    const p = el("section", "pd-rail-panel");
-    const t = el("div", "pd-rail-title");
-    t.appendChild(document.createTextNode(title));
-    t.appendChild(el("small", null, small));
-    p.appendChild(t); rail.appendChild(p); return p;
-  };
-  const netP = railPanel("SYSTEM LOAD", "● LIVE");
-  const bars = el("div", "pd-bars"); bars.id = "pdBars";
-  for(let i = 0; i < 12; i++){ const b = el("i"); b.style.height = "3%"; bars.appendChild(b); }
-  netP.appendChild(bars);
-  const netStats = el("div", "pd-stats");
-  for(const [id, lab] of [["pdCpuStat","CPU"],["pdRamStat","RAM"],["pdUpStat","UPTIME"]]){
-    const st = el("div", "pd-stat");
-    const b = el("b", null, "—"); b.id = id; st.appendChild(b);
-    st.appendChild(el("small", null, lab)); netStats.appendChild(st);
-  }
-  netP.appendChild(netStats);
-  const projP = railPanel("ACTIVE PROJECTS", "REAL");
-  const projV = el("div", "pd-value", "—"); projV.id = "agentProjects";
-  projP.appendChild(projV);
-  const projS = el("div", "pd-sub", "Projects check ho rahe hain");
-  projS.id = "agentProjectsSub"; projP.appendChild(projS);
-  const secP = railPanel("SECURITY MONITOR", "PROTECTED");
-  rows(secP, [["Approvals", "lazmi", null], ["Cloud", "ijazat se", null],
-    ["Keys", "keyring mein", null], ["STOP", "hamesha tayyar", null]]);
-  dash.appendChild(rail);
-  wrap.appendChild(dash);
-
-  const bottom = el("footer", "pd-bottom");
-  for(const [icon, title, sub, view] of [
-      ["⌘","CORE ENGINE","Dimagh aur model settings","settings"],
-      ["◈","ROOM MODE","“Aronic” bolo, main sununga","voice"],
-      ["✧","ARONIC INTELLIGENCE","Chat shuru karo","chat"]]){
-    const c = el("button", "pd-bottom-card"); c.type = "button";
-    c.dataset.view = view;
-    c.appendChild(el("div", "pd-bottom-icon", icon));
-    const t = el("div");
-    t.appendChild(el("strong", null, title));
-    t.appendChild(el("div", null, sub));
-    c.appendChild(t);
-    c.addEventListener("click", () => navigate(view));
-    bottom.appendChild(c);
-  }
-  wrap.appendChild(bottom);
   const tag = el("footer", "footer-tag");
   tag.appendChild(document.createTextNode("Developed by "));
   tag.appendChild(el("b", null, "Malik Ahsan"));
@@ -2219,26 +2143,42 @@ defineView("home", "Main", "⌂", "Home", root => {
   root.appendChild(wrap);
   refreshHome();
 });
+
+function drawUpgOrb(canvas){
+  const ctx = canvas.getContext("2d"); if(!ctx) return;
+  const pts = Array.from({length:150}, (_,i)=>({a:i*2.39996,r:55+((i*37)%150),s:.6+((i*13)%10)/8,sp:.0006+((i*7)%10)*.00012}));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const frame = t => {
+    if(!canvas.isConnected) return;
+    const c=270; ctx.clearRect(0,0,540,540);
+    const g=ctx.createRadialGradient(c,c,0,c,c,190);
+    g.addColorStop(0,"rgba(255,90,100,.95)");g.addColorStop(.35,"rgba(255,30,55,.55)");g.addColorStop(1,"rgba(255,30,55,0)");
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(c,c,190,0,7);ctx.fill();
+    ctx.strokeStyle="rgba(255,70,85,.45)";ctx.lineWidth=1.4;
+    for(const r of [120,165,215]){ctx.beginPath();ctx.arc(c,c,r,t*.0002,t*.0002+5.2);ctx.stroke();}
+    for(const p of pts){const a=p.a+(reduced?0:t*p.sp);ctx.fillStyle="rgba(255,80,95,.9)";ctx.beginPath();ctx.arc(c+Math.cos(a)*p.r,c+Math.sin(a)*p.r*.92,p.s,0,7);ctx.fill();}
+    ctx.fillStyle="#fff";ctx.shadowColor="#ff2e4d";ctx.shadowBlur=35;ctx.beginPath();ctx.arc(c,c,34,0,7);ctx.fill();ctx.shadowBlur=0;
+    if(!reduced) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 async function refreshHome(){
   const status = $("homeStatus");
   if(!status) return;
-  const setPanel = (id, value, sub, pct) => {
-    const v = $(id), n = $(id + "Sub"), bar = $(id + "Bar");
+  const setPanel = (id, value, sub) => {
+    const v = $(id), n = $(id + "Sub");
     if(v) v.textContent = String(value);
     if(n && sub != null) n.textContent = String(sub);
-    if(bar) bar.style.width =
-      Math.min(100, Math.max(0, Number(pct) || 0)) + "%";
   };
+  const out = (line) => { const o = $("homeOutput");
+    if(o) o.appendChild(el("p", null, line)); };
   try{
-    const [sys, mem, market, tasks, connectors, projects] =
-      await Promise.all([
-        api("/api/nextgen", {action: "system"}).catch(() => ({})),
-        api("/api/v4/memory", {action: "list"}).catch(() => ({})),
-        api("/api/beta/marketplace", {action: "list"}).catch(() => ({})),
-        api("/api/final/tasks", {action: "list"}).catch(() => ({})),
-        api("/api/v5/status", {probe: false}).catch(() => ({})),
-        api("/api/v5/projects", {action: "list"}).catch(() => ({})),
-      ]);
+    const [sys, mem, tasks, connectors] = await Promise.all([
+      api("/api/nextgen", {action: "system"}).catch(() => ({})),
+      api("/api/v4/memory", {action: "list"}).catch(() => ({})),
+      api("/api/final/tasks", {action: "list"}).catch(() => ({})),
+      api("/api/v5/status", {probe: false}).catch(() => ({})),
+    ]);
     status.replaceChildren(
       el("span", "pill", "Build " + BUILD),
       el("span", "pill", geminiKeys().length
@@ -2253,11 +2193,9 @@ async function refreshHome(){
     const connected = entries.filter(([, info]) =>
       info && (info.connected || info.status === "connected")).length;
     setPanel("agentComm",
-      entries.length ? connected + "/" + entries.length + " connected"
-        : "—",
+      entries.length ? connected + "/" + entries.length + " connected" : "—",
       entries.length ? "Gmail, Calendar, Discord, Slack, WhatsApp"
-        : "Connector data nahi mila",
-      entries.length ? connected * 100 / entries.length : 0);
+        : "Connector data nahi mila");
     const taskItems = tasks.tasks || tasks.items || [];
     const activeTasks = taskItems.filter(t =>
       !["done", "completed", "cancelled"].includes(
@@ -2265,53 +2203,23 @@ async function refreshHome(){
     setPanel("agentTasks", activeTasks.length + " active",
       taskItems.length
         ? (taskItems[0].title || taskItems[0].name || "Task maujood hai")
-        : "Abhi koi task nahi",
-      taskItems.length ? activeTasks.length * 100 / taskItems.length : 0);
-    const pluginCount = (market.plugins || market.items || []).length;
-    setPanel("agentStatus", "ACTIVE",
-      (mem.items || []).length + " yaadein · " + pluginCount + " plugins",
-      100);
-    const projectItems = projects.projects || [];
-    setPanel("agentProjects", projectItems.length + " projects",
-      projectItems.length
-        ? (projectItems[0].title || projectItems[0].id || "Project maujood hai")
-        : "Abhi koi project nahi",
-      projectItems.length ? 100 : 0);
+        : "Abhi koi task nahi");
     const m = sys.system || sys.metrics || {};
     const cpu = m.cpu_percent, ram = m.ram?.used_percent;
-    const setText = (id, v) => { const n = $(id); if(n) n.textContent = String(v); };
-    setText("pdTaskCount", activeTasks.length + " active");
-    setText("pdPluginCount", pluginCount);
-    setText("pdMemCount", (mem.items || []).length);
-    setText("pdProjCount", projectItems.length);
-    setText("pdBrain", geminiKeys().length ? "Gemini + local" : "Local");
-    setText("pdModels", ollamaModels.length || "band");
-    setText("pdConn", entries.length ? connected + "/" + entries.length : "—");
-    setPanel("agentNetwork",
-      cpu != null ? "CPU " + cpu + "%" : "—",
-      ram != null ? "RAM " + ram + "% · uptime " +
-        Math.floor((m.uptime_seconds || 0) / 60) + " min"
-        : "System data nahi mila",
-      cpu != null ? cpu : 0);
-    setText("pdCpu", cpu != null ? cpu + "%" : "—");
-    setText("pdRam", ram != null ? ram + "%" : "—");
-    setText("pdCpuStat", cpu != null ? cpu + "%" : "—");
-    setText("pdRamStat", ram != null ? ram + "%" : "—");
-    setText("pdUpStat", m.uptime_seconds != null
-      ? Math.floor(m.uptime_seconds / 60) + "m" : "—");
-    const barsEl = $("pdBars");
-    if(barsEl){
-      const vals = [cpu, ram, m.disk?.used_percent].filter(v => v != null);
-      [...barsEl.children].forEach((b, i) => {
-        b.style.height = vals.length
-          ? Math.max(3, Math.min(100, vals[i % vals.length])) + "%" : "3%";
-      });
-    }
-  }catch(e){ /* home panels best-effort hain, fake data nahi */ }
+    setPanel("agentStatus", "ACTIVE",
+      (mem.items || []).length + " yaadein" +
+      (cpu != null ? " · CPU " + cpu + "%" : "") +
+      (ram != null ? " · RAM " + ram + "%" : ""));
+    const st = $("simpleStatus");
+    if(st) st.textContent = ollamaModels.length
+      ? "Local · " + ollamaModels[0] + " tayyar hai" : "Tayyar hai";
+    out("Model: " + (ollamaModels.length ? ollamaModels.join(", ")
+      : "koi local model nahi mila"));
+    out("Tasks: " + activeTasks.length + " active · Yaadein: " +
+      (mem.items || []).length);
+  }catch(e){ out("Data nahi mila, dobara koshish karo."); }
 }
 
-/* ---------- Chat ---------- */
-let conversationId = "";
 defineView("chat", "Main", "💬", "Chat", root => {
   root.appendChild(viewHead("Chat",
     "Roman Urdu mein likho. Dimagh Settings se badal sakte ho — " +
@@ -2589,11 +2497,17 @@ defineView("voice", "Main", "🎙", "Voice", root => {
   stage.appendChild(field("Awaz chuno", voiceSelect));
   root.appendChild(stage);
 });
+function isStopCommand(text){
+  const t = String(text||"").toLowerCase().trim()
+    .replace(/^(aronic|hey aronic|please|zara)[ ,]+/,"")
+    .replace(/[.!?]+$/,"").trim();
+  return /^(stop|stop karo|please stop|ruko|ruk jao|band karo|awaz band karo|bolna band karo|chup karo|bas karo|رکو|بند کرو|بس کرو|چپ کرو)$/.test(t);
+}
 async function voiceTurn(){
   try{
     const text = await listenOnce();
     if(!text) return;
-    if(/aronic\s*stop/i.test(text)){
+    if(isStopCommand(text)){
       stopSpeaking(); setLiveMode(false); setRoomMode(false);
       toast("Ruk gaya Malik.");
       return;
@@ -2617,7 +2531,7 @@ async function setLiveMode(on){
       const text = await listenOnce();
       if(!liveMode) break;
       if(!text) continue;
-      if(/aronic\s*stop/i.test(text)){ liveMode = false; break; }
+      if(isStopCommand(text)){ liveMode = false; break; }
       navigate("chat");
       await sendChat(text);
       await waitSpeechQueue();   // awaz poori, phir suno (cut nahi)
@@ -2643,8 +2557,9 @@ function setRoomMode(on){
     }
     recognition = browserRecognition(null, async text => {
       if(!roomMode) return;
-      if(text && /aronic/i.test(text)){
-        const command = text.replace(/.*aronic/i, "").trim();
+      const wake = text && text.trim().match(/^(?:hey\s+)?(?:aronic|aaronic|aronik|ارونک)[ ,]*/i);
+      if(wake){
+        const command = text.trim().slice(wake[0].length).trim();
         if(command){
           navigate("chat");
           await sendChat(command);
@@ -3542,11 +3457,17 @@ function fuzzyNormalizeCommand(raw){
     [/\b(you ?tube|yutub|youtub)\b/g, "youtube"],
     [/\b(whats ?app|watsapp|whatsap)\b/g, "whatsapp"],
     [/\b(gugal|gogle)\b/g, "google"],
-    [/\b(kholo|khul|open karo)\b/g, "kholo"],
+    [/\b(kholo|khul|open karo|open kar do)\b/g, "kholo"],
+    [/\b(insta|ig)\b/g, "instagram"],
+    [/\bfb\b/g, "facebook"],
+    [/\btik ?tok\b/g, "tiktok"],
+    [/\byt\b/g, "youtube"],
     [/\b(chalao|chala do|play karo)\b/g, "chalao"],
     [/\b(gaana|gana|song)\b/g, "gaana"],
     [/\b(awaz|volume)\b/g, "volume"],
-    [/\b(band karo|shutdown|shut down)\b/g, "shutdown"],
+    [/\b(shut ?down|shutdawn|power off)\b/g, "shutdown"],
+    [/\b(pc|laptop|computer) (band|off) (karo|kar do|kr do)\b/g, "shutdown"],
+    [/\b(band|off) (karo|kar do|kr do) (pc|laptop|computer)\b/g, "shutdown"],
   ];
   for(const [pattern, replacement] of fixes)
     text = text.replace(pattern, replacement);
@@ -3556,7 +3477,17 @@ function parsePcCommand(raw){
   const text = fuzzyNormalizeCommand(raw);
   if(!text) return null;
   let m;
-  if(/aronic\s*stop/.test(text)) return {action: "stop"};
+  if(isStopCommand(text)) return {action: "stop"};
+  /* Social apps: har shakal — "facebook kholo", "open facebook",
+     "facebook open", "insta chalao". Pehle sirf whatsapp/youtube
+     exact "kholo" tha, baqi LLM par gir kar khulte hi nahi thay. */
+  if((m = text.match(/^(?:open |kholo )?(whatsapp|facebook|instagram|tiktok|youtube)(?: kholo| open| chalao)?$/)) ||
+     (m = text.match(/^(whatsapp|facebook|instagram|tiktok|youtube) (?:kholo|open|chalao)$/))){
+    const site = m[1];
+    if(site === "whatsapp") return {action: "whatsapp_open"};
+    if(site === "youtube") return {action: "youtube_home"};
+    return {action: "open_site", site};
+  }
   if((m = text.match(/youtube (?:par |pe )?(?:search )?(?:karo )?(.+?)(?: chalao| kholo)?$/)) &&
       /youtube/.test(text))
     return {action: "youtube_search",
@@ -3577,9 +3508,15 @@ function parsePcCommand(raw){
     return {action: "volume", level: m[1]};
   if(/mail kholo|email kholo/.test(text)) return {action: "open_mail"};
   if(/browser kholo/.test(text)) return {action: "browser_home"};
-  if(/shutdown|pc band/.test(text))
+  /* Power: Dec22 wali shaklein wapis. Bare "band karo" upar stop
+     hai (awaz rokna), laptop/pc ke saath hi shutdown hai. Cancel
+     pehle, warna "shutdown cancel karo" shutdown ban jata tha. */
+  if(/shutdown cancel|cancel shutdown|restart cancel|band mat karo/.test(text))
+    return {action: "power", power: "cancel_shutdown"};
+  if(/\bshutdown\b/.test(text))
     return {action: "power", power: "shutdown", sensitive: true};
-  if(/restart karo|pc restart/.test(text))
+  if(/\brestart\b/.test(text) &&
+     /(karo|kar do|kr do|laptop|pc|computer)/.test(text))
     return {action: "power", power: "restart", sensitive: true};
   if(/khabrain|news sunao/.test(text)) return {action: "news"};
   if(/subah ki report|morning briefing|din ka haal/.test(text))
@@ -3598,7 +3535,7 @@ async function executePcCommand(cmd, rawText){
   acknowledgeCommand(rawText);
   if(cmd.sensitive){
     const what = cmd.action === "power"
-      ? "PC " + cmd.power + " karun? 10 second mein cancel bhi ho sakta hai."
+      ? "PC " + cmd.power + " karun? Confirm ke baad 3 second mein hoga, rokna ho to bolo shutdown cancel karo."
       : cmd.contact + " ko ye bhejun?\n“" + (cmd.message || "call") + "”";
     const ok = await confirmBox("Pakka karun Malik?", what +
       "\n\nChat mein “haan” likh kar bhi confirm kar sakte ho.");
@@ -3618,7 +3555,7 @@ async function executePcCommand(cmd, rawText){
     }else if(cmd.action === "power"){
       result = await api("/api/power",
         {action: cmd.power, confirm: true});
-      addMsg("bot", "10 second mein " + cmd.power +
+      addMsg("bot", "3 second mein " + cmd.power +
         " hoga. Cancel karna ho to STOP dabao.");
     }else if(cmd.action === "news"){
       const data = await api("/api/news?feed=urdu", undefined);
@@ -3651,7 +3588,9 @@ async function executePcCommand(cmd, rawText){
         action: cmd.action,
         params: {query: cmd.query || "", text: cmd.query || "",
           contact: cmd.contact || "", message: cmd.message || "",
-          app: cmd.app || "", level: cmd.level || ""},
+          app: cmd.app || cmd.site || "", site: cmd.site || "",
+          profile: localStorage.getItem("aronic-chrome-profile") || "",
+          level: cmd.level || ""},
       }, 120000);
     }
     const line = typeof result === "string" ? result
@@ -3995,7 +3934,7 @@ voiceTurn = async function(){
   try{
     const text = await listenOnce();
     if(!text) return;
-    if(/aronic\s*stop/i.test(text)){
+    if(isStopCommand(text)){
       stopSpeaking(); setLiveMode(false); setRoomMode(false);
       toast("Ruk gaya Malik.");
       return;
@@ -4600,5 +4539,6 @@ document.addEventListener("keydown", e => {
 })();
 
 </script>
+<script src="ui-settings.js" defer></script>
 </body>
 </html>

@@ -43,9 +43,17 @@ import urllib.request
 import wave
 import webbrowser
 
+# Pure text helpers live in aronic_core.textutil (docs/AUDIT.md);
+# re-exported here under their original names for backward compat.
+# Note: monkeypatching aronic._TTS_EXPANSIONS/_WHISPER_PROMPT_ECHOES no
+# longer affects the functions -- patch aronic_core.textutil instead.
+from aronic_core.textutil import (  # noqa: F401
+    _TTS_EXPANSIONS, _WHISPER_PROMPT_ECHOES, _clean, _clean_transcript,
+    _phone_digits, normalize_model_name, prepare_tts_text)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
-BUILD_ID = "2026-12-23-agent11"  # UI build marker; cache purani screen na dikhaye
+BUILD_ID = "2026-12-24-agent20"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
@@ -72,13 +80,8 @@ WHISPER_INITIAL_PROMPT = (
     "Aronic suno, kaisay ho, YouTube par gana chalao, WhatsApp kholo, "
     "message karo, call karo, Google par search karo, awaz kam karo, "
     "awaz zyada karo, briefing sunao, khabrain sunao, reminder lagao, "
-    "timer lagao, screen dekho, file kholo, shukriya, Allah Hafiz.")
-# Whisper kabhi prompt khud dohra deta hai — ye tukray transcript se hatao.
-_WHISPER_PROMPT_ECHOES = (
-    "assalam o alaikum malik, main aronic hoon",
-    "roman urdu mein baat karo",
-    "roman urdu aur urdu mein baat ho rahi hai",
-)
+    "timer lagao, screen dekho, file kholo, ruko, band karo, shukriya, Allah Hafiz.")
+# _WHISPER_PROMPT_ECHOES: aronic_core.textutil se import hota hai (upar).
 OLLAMA_PREFERRED_MODEL = "qwen3:8b"
 OLLAMA_FAST_MODELS = ("llama3.2:1b", "qwen2.5:1.5b",
                       "llama3.2:latest", "qwen2.5:3b")
@@ -86,31 +89,7 @@ OLLAMA_KEEP_ALIVE = "30m"
 
 
 # ---------------------------------------------------------------- voice out
-_TTS_EXPANSIONS = (
-    (r"\bARONIC\b", "Aronic"), (r"\bWhatsApp\b", "Whats App"),
-    (r"\bYouTube\b", "You Tube"), (r"\bAPI\b", "A P I"),
-    (r"\bPIN\b", "pin"), (r"\bPC\b", "P C"),
-    (r"\bGB\b", "giga byte"), (r"\bMB\b", "mega byte"),
-    (r"\bRs\.?\s*", "rupees "), (r"\bDr\.?\s+", "Doctor "),
-    (r"\bMr\.?\s+", "Mister "), (r"\bhon\b", "hoon"),
-    (r"\bnhi\b", "nahi"), (r"\bkia\b", "kya"),
-)
-
-
-def prepare_tts_text(text):
-    """Roman Urdu ko awaz ke liye tayyar karo: mukhaffaf kholo,
-    punctuation par saans (pause) do, emoji/URL hatao."""
-    import re
-    text = re.sub(r"https?://\S+", " ", text or "")
-    text = re.sub(r"[\U0001F300-\U0001FAFF☀-➿✅⏰•]", " ", text)
-    for pattern, repl in _TTS_EXPANSIONS:
-        text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
-    text = text.replace(";", ", ").replace(":", ", ")
-    text = re.sub(r"\.{3,}", "... ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
-
-
+# _TTS_EXPANSIONS/prepare_tts_text: aronic_core.textutil (upar import).
 _tts_cache = {}
 _tts_cache_lock = threading.Lock()
 
@@ -412,19 +391,7 @@ def normalize_audio_array(samples):
     return np.ascontiguousarray(samples, dtype=np.float32)
 
 
-def _clean_transcript(text):
-    """Prompt ki goonj aur fazool khaali jagah transcript se hatao."""
-    text = " ".join((text or "").split()).strip()
-    for echo in _WHISPER_PROMPT_ECHOES:
-        idx = text.lower().find(echo)
-        while idx >= 0:
-            text = (text[:idx] + " " +
-                    text[idx + len(echo):]).strip(" .,!?")
-            text = " ".join(text.split())
-            idx = text.lower().find(echo)
-    return text.strip()
-
-
+# _clean_transcript: aronic_core.textutil (upar import).
 def _transcribe_once(model, audio, language):
     """Ek koshish: (text, score). Score zyada = zyada bharosa.
 
@@ -543,15 +510,7 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
 
 
 # ------------------------------------------------------------ local brain
-def normalize_model_name(name):
-    """Model naam compare ke liye: chhota harf, :latest hatao.
-    'qwen3' aur 'qwen3:latest' aik hi hain; 'qwen3:8b' alag tag hai."""
-    n = str(name or "").strip().lower()
-    if n.endswith(":latest"):
-        n = n[:-len(":latest")]
-    return n
-
-
+# normalize_model_name: aronic_core.textutil (upar import).
 def pick_ollama_model(names, saved=""):
     """Installed models mein se sahi chuno. Purani saved setting jo
     ab installed nahi, wo kabhi nahi chalegi (yahi 'model not found'
@@ -650,20 +609,12 @@ ALLOWED_ACTIONS = {
     "youtube_search", "youtube_home", "whatsapp_open",
     "whatsapp_message", "whatsapp_call", "google_search",
     "open_app", "volume", "open_mail", "browser_home",
-    "site_search",
+    "site_search", "open_site",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
 
-def _clean(value, limit=300):
-    return str(value or "").strip()[:limit]
-
-
-def _phone_digits(value):
-    digits = re.sub(r"\D", "", str(value or ""))
-    return digits if 7 <= len(digits) <= 15 else ""
-
-
+# _clean/_phone_digits: aronic_core.textutil (upar import).
 def _first_youtube_video(query, fetcher=None):
     """YouTube search page se pehli video ka ID nikalo (best effort)."""
     url = "https://www.youtube.com/results?search_query=" + \
@@ -2291,13 +2242,204 @@ def _windows_start_apps():
         return []
 
 
-def scan_installed_apps(roots=None, use_cache=True):
-    """Installed apps ki list: Start Menu/Desktop .lnk + AppsFolder."""
+# Bola hua naam -> asal app naam ke tukray. Roman Urdu / bigri awaz
+# wali shaklein bhi: "watsap", "krom", "eksel" sab sahi app tak jayen.
+APP_ALIASES = {
+    "vs code": "visual studio code", "vscode": "visual studio code",
+    "visual studio": "visual studio", "word": "microsoft word",
+    "ms word": "microsoft word", "excel": "microsoft excel",
+    "eksel": "microsoft excel", "powerpoint": "microsoft powerpoint",
+    "power point": "microsoft powerpoint", "ppt": "microsoft powerpoint",
+    "paorpoint": "microsoft powerpoint", "outlook": "microsoft outlook",
+    "teams": "microsoft teams", "onenote": "microsoft onenote",
+    "paint": "paint", "notepad": "notepad", "notpad": "notepad",
+    "calculator": "calculator", "calc": "calculator",
+    "kalkulator": "calculator", "file explorer": "file explorer",
+    "explorer": "file explorer", "chrome": "google chrome",
+    "krom": "google chrome", "google krom": "google chrome",
+    "edge": "microsoft edge", "firefox": "firefox",
+    "vlc": "vlc media player", "spotify": "spotify",
+    "telegram": "telegram", "discord": "discord", "zoom": "zoom",
+    "capcut": "capcut", "photoshop": "adobe photoshop",
+    "premiere": "adobe premiere pro", "obs": "obs studio",
+    "steam": "steam", "watsap": "whatsapp", "whats app": "whatsapp",
+    "feisbuk": "facebook", "fb": "facebook", "insta": "instagram",
+    "instagaram": "instagram", "ig": "instagram", "yt": "youtube",
+    "yutube": "youtube", "tik tok": "tiktok",
+    "snipping tool": "snipping tool", "task manager": "task manager",
+    "settings": "settings", "camera": "camera", "photos": "photos",
+    "store": "microsoft store", "microsoft store": "microsoft store",
+    "terminal app": "windows terminal", "git bash": "git bash",
+    "android studio": "android studio", "pycharm": "pycharm",
+    "intellij": "intellij idea", "postman": "postman",
+    "wireshark": "wireshark", "nmap": "nmap", "burp": "burp suite",
+    "packet tracer": "cisco packet tracer",
+    "cisco packet tracer": "cisco packet tracer",
+}
+# Installed na mile to browser mein ye site (sirf mashhoor sites).
+SITE_FALLBACKS = {
+    "facebook": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com",
+    "tiktok": "https://www.tiktok.com",
+    "youtube": "https://www.youtube.com",
+    "whatsapp": "https://web.whatsapp.com/",
+    "telegram": "https://web.telegram.org/",
+    "discord": "https://discord.com/app",
+    "spotify": "https://open.spotify.com",
+    "gmail": "https://mail.google.com",
+    "google drive": "https://drive.google.com",
+    "github": "https://github.com",
+    "linkedin": "https://www.linkedin.com",
+    "twitter": "https://x.com", "x": "https://x.com",
+}
+_SKIP_EXE_WORDS = ("uninstall", "setup", "installer", "update",
+                   "updater", "crash", "helper", "service", "daemon")
+
+
+def _exe_from_icon(value):
+    """Registry DisplayIcon/App Paths value se .exe path nikalo."""
+    text = str(value or "").strip()
+    m = re.search(r'"([^"]+?\.exe)"', text, re.I) or \
+        re.search(r"([A-Za-z]:\\[^,]+?\.exe)", text, re.I) or \
+        re.search(r"(/[^,]+?\.exe)", text, re.I)
+    if m:
+        return m.group(1)
+    cleaned = re.sub(r",-?\d+$", "", text).strip().strip('"')
+    if cleaned.lower().endswith(".exe"):
+        return cleaned
+    return ""
+
+
+def _windows_registry_apps(reader=None):
+    """Registry Uninstall + App Paths se installed apps.
+
+    reader test ke liye: dicts ki list deta hai
+    {name, icon|path|install_location}. Asal mein winreg parhta hai.
+    Sirf wohi app jiska .exe asal mein maujood ho.
+    """
+    rows = []
+    if reader is not None:
+        rows = list(reader() or [])
+    elif platform.system() == "Windows":
+        try:
+            import winreg
+            hives = [(winreg.HKEY_LOCAL_MACHINE,
+                      r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                     (winreg.HKEY_LOCAL_MACHINE,
+                      r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                     (winreg.HKEY_CURRENT_USER,
+                      r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")]
+            for hive, sub in hives:
+                try:
+                    with winreg.OpenKey(hive, sub) as key:
+                        for i in range(winreg.QueryInfoKey(key)[0]):
+                            try:
+                                with winreg.OpenKey(
+                                        key, winreg.EnumKey(key, i)) as app_key:
+                                    def val(n):
+                                        try:
+                                            return winreg.QueryValueEx(
+                                                app_key, n)[0]
+                                        except OSError:
+                                            return ""
+                                    if val("SystemComponent") == 1:
+                                        continue
+                                    rows.append({
+                                        "name": val("DisplayName"),
+                                        "icon": val("DisplayIcon"),
+                                        "install_location":
+                                            val("InstallLocation")})
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+            for hive in (winreg.HKEY_LOCAL_MACHINE,
+                         winreg.HKEY_CURRENT_USER):
+                try:
+                    with winreg.OpenKey(
+                            hive, "SOFTWARE\\Microsoft\\Windows\\"
+                                  "CurrentVersion\\App Paths") as key:
+                        for i in range(winreg.QueryInfoKey(key)[0]):
+                            exe_name = winreg.EnumKey(key, i)
+                            try:
+                                with winreg.OpenKey(key, exe_name) as k:
+                                    path = winreg.QueryValueEx(k, "")[0]
+                            except OSError:
+                                continue
+                            rows.append({
+                                "name": os.path.splitext(exe_name)[0],
+                                "path": path})
+                except OSError:
+                    continue
+        except Exception:
+            return []
+    apps = []
+    for row in rows:
+        name = str(row.get("name") or "").strip()
+        path = _exe_from_icon(row.get("path") or row.get("icon"))
+        if not path and row.get("install_location"):
+            loc = str(row["install_location"]).strip().strip('"')
+            if os.path.isdir(loc):
+                for fn in sorted(os.listdir(loc)):
+                    if fn.lower().endswith(".exe") and not any(
+                            w in fn.lower() for w in _SKIP_EXE_WORDS):
+                        path = os.path.join(loc, fn)
+                        break
+        if name and path and os.path.isfile(path):
+            apps.append({"name": name, "kind": "exe", "path": path})
+    return apps
+
+
+def _common_path_apps(roots=None):
+    """Program Files / LocalAppData Programs mein .exe apps (depth 2)."""
+    if roots is None:
+        if platform.system() != "Windows":
+            return []
+        roots = [os.environ.get("ProgramFiles"),
+                 os.environ.get("ProgramFiles(x86)"),
+                 os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                              "Programs") if os.environ.get(
+                                  "LOCALAPPDATA") else None]
+    apps = []
+    for root in roots:
+        if not root or not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            depth = os.path.relpath(dirpath, root).count(os.sep)
+            if depth >= 2:
+                dirnames[:] = []
+            for fn in filenames:
+                low = fn.lower()
+                if not low.endswith(".exe") or any(
+                        w in low for w in _SKIP_EXE_WORDS):
+                    continue
+                name = os.path.splitext(fn)[0]
+                # Folder naam aksar asal app naam hota hai
+                folder = os.path.basename(dirpath)
+                label = folder if depth >= 1 and len(folder) > 2 else name
+                apps.append({"name": label, "kind": "exe",
+                             "path": os.path.join(dirpath, fn),
+                             "exe": name})
+    return apps
+
+
+_KIND_ORDER = {"lnk": 0, "appid": 1, "exe": 2, "builtin": 3}
+
+
+def scan_installed_apps(roots=None, use_cache=True, force_refresh=False,
+                        registry_apps=None, common_apps=None,
+                        start_apps=None):
+    """Installed apps: Start Menu/Desktop .lnk + AppsFolder (UWP) +
+    registry (Uninstall/App Paths) + common install folders.
+    Cache 5 minute; force_refresh=True par dobara scan."""
     import time
-    if roots is None and use_cache and \
-            time.time() - _apps_cache["at"] < 300 and _apps_cache["apps"]:
-        return list(_apps_cache["apps"])
-    apps, seen = [], set()
+    if roots is None and registry_apps is None and \
+            common_apps is None and start_apps is None:
+        if use_cache and not force_refresh and \
+                time.time() - _apps_cache["at"] < 300 and \
+                _apps_cache["apps"]:
+            return list(_apps_cache["apps"])
+    found = []
     for root in (roots if roots is not None else _start_menu_roots()):
         if not os.path.isdir(root):
             continue
@@ -2306,67 +2448,132 @@ def scan_installed_apps(roots=None, use_cache=True):
                 if not filename.lower().endswith(".lnk"):
                     continue
                 name = os.path.splitext(filename)[0]
-                key = _norm_app_name(name)
-                if key and key not in seen:
-                    seen.add(key)
-                    apps.append({"name": name, "kind": "lnk",
-                                 "path": os.path.join(dirpath, filename)})
-    if roots is None:
-        for app in _windows_start_apps():
-            key = _norm_app_name(app["name"])
-            if key and key not in seen:
-                seen.add(key)
-                apps.append(app)
+                if _norm_app_name(name):
+                    found.append({"name": name, "kind": "lnk",
+                                  "path": os.path.join(dirpath, filename)})
+    if roots is None or start_apps is not None:
+        found += list(start_apps if start_apps is not None
+                      else _windows_start_apps())
+    if roots is None or registry_apps is not None:
+        found += list(registry_apps if registry_apps is not None
+                      else _windows_registry_apps())
+    if roots is None or common_apps is not None:
+        found += list(common_apps if common_apps is not None
+                      else _common_path_apps())
+    # Dedupe: ek naam ek app, shortcut/UWP ko .exe par tarjeeh
+    best = {}
+    for app in found:
+        key = _norm_app_name(app.get("name"))
+        if not key or key in BLOCKED_APP_WORDS:
+            continue
+        old = best.get(key)
+        if old is None or _KIND_ORDER.get(app.get("kind"), 9) < \
+                _KIND_ORDER.get(old.get("kind"), 9):
+            best[key] = app
+    apps = sorted(best.values(), key=lambda a: _norm_app_name(a["name"]))
+    if roots is None and registry_apps is None and \
+            common_apps is None and start_apps is None:
         _apps_cache.update(at=time.time(), apps=list(apps))
     return apps
 
 
-def find_installed_app(name, apps=None):
-    """Naam se installed app dhoondo — list se bahir kuch nahi khulta."""
+def _app_match_score(wanted, key):
+    """Bola naam vs installed naam score 0-100 (fuzzy + alias)."""
+    if not wanted or not key:
+        return 0
+    if key == wanted:
+        return 100
+    alias = APP_ALIASES.get(wanted)
+    if alias:
+        if key == alias:
+            return 97
+        if key.startswith(alias) or alias in key:
+            return 93
+        if all(w in key.split() for w in alias.split()):
+            return 90
+    if key.startswith(wanted) or wanted.startswith(key):
+        return 85
+    if all(w in key.split() for w in wanted.split()):
+        return 80
+    if wanted in key:
+        return 75
+    # Awaz/phonetic + edit distance: bigra suna naam bhi mile
+    wt, kt = wanted.split(), key.split()
+    phon = sum(1 for w in wt if any(
+        _phonetic_key(w) == _phonetic_key(k) for k in kt))
+    if wt and phon == len(wt):
+        return 68
+    joined_w, joined_k = wanted.replace(" ", ""), key.replace(" ", "")
+    dist = _edit_distance(joined_w, joined_k)
+    longest = max(len(joined_w), len(joined_k), 1)
+    ratio = 1 - dist / longest
+    if ratio >= 0.72:
+        return int(45 + ratio * 25)
+    if phon:
+        return 55
+    return 0
+
+
+def _ranked_app_candidates(name, apps=None):
     wanted = _norm_app_name(name)
     if not wanted or wanted in BLOCKED_APP_WORDS or \
             any(w in wanted.split() for w in ("uninstall", "setup")):
-        return None
-    candidates = []
+        return []
+    scored = []
     for app in (apps if apps is not None else scan_installed_apps()):
         key = _norm_app_name(app.get("name"))
         if not key or key in BLOCKED_APP_WORDS:
             continue
-        if key == wanted:
-            score = 0
-        elif key.startswith(wanted) or wanted.startswith(key):
-            score = 1
-        elif wanted in key:
-            score = 2
-        elif all(word in key.split() for word in wanted.split()):
-            score = 3
-        else:
-            continue
-        candidates.append((score, len(key), app))
-    if not candidates:
-        return None
-    candidates.sort(key=lambda item: (item[0], item[1]))
-    return candidates[0][2]
+        score = _app_match_score(wanted, key)
+        exe = _norm_app_name(app.get("exe"))
+        if exe:
+            score = max(score, _app_match_score(wanted, exe) - 2)
+        if score >= 55:
+            scored.append((score, -len(key), app))
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [(score, app) for score, _neg, app in scored]
 
+
+def find_installed_app(name, apps=None):
+    """Naam se installed app dhoondo — list se bahir kuch nahi khulta."""
+    ranked = _ranked_app_candidates(name, apps)
+    return ranked[0][1] if ranked else None
 
 
 def find_installed_app_candidates(name, apps=None, limit=5):
-    """Naam se milti julti installed apps — kai hon to Malik se poochho."""
-    wanted = _norm_app_name(name)
-    if not wanted or wanted in BLOCKED_APP_WORDS:
+    """Milti julti apps — exact/clear match ho to sirf wahi, warna
+    ranked list taake Malik se poochha ja sakay."""
+    ranked = _ranked_app_candidates(name, apps)
+    if not ranked:
         return []
-    out = []
-    for app in (apps if apps is not None else scan_installed_apps()):
-        key = _norm_app_name(app.get("name"))
-        if not key or key in BLOCKED_APP_WORDS:
-            continue
-        if key == wanted:
-            return [app]  # bilkul wahi naam — sawal ki zaroorat nahi
-        if key.startswith(wanted) or wanted in key or \
-                all(w in key.split() for w in wanted.split()):
-            out.append(app)
-    out.sort(key=lambda a: len(_norm_app_name(a["name"])))
-    return out[:limit]
+    top_score, top = ranked[0]
+    if top_score >= 95:
+        return [top]
+    if len(ranked) == 1 or top_score - ranked[1][0] >= 12:
+        return [top]
+    return [app for _score, app in ranked[:limit]]
+
+
+def app_not_found_message(name, apps=None):
+    """Roman Urdu error + qareebi naam tajweez."""
+    ranked = _ranked_app_candidates(name, apps)
+    near = [app["name"] for _s, app in ranked[:3]]
+    if not near:
+        # Halka sa milta naam bhi tajweez karo
+        wanted = _norm_app_name(name)
+        pool = apps if apps is not None else scan_installed_apps()
+        near = [a["name"] for a in pool
+                if _app_match_score(wanted, _norm_app_name(a["name"])) >= 40
+                ][:3]
+    msg = ("Malik, “%s” naam ki app laptop par installed nahi mili."
+           % _clean(name, 60))
+    if near:
+        msg += " Shayad ye wali hai: %s? Naam theek bol kar dobara kaho." \
+            % ", ".join(near)
+    else:
+        msg += (" Pehle wo app install kar lo, ya naam waisa bolo jaisa "
+                "Start Menu mein likha hai.")
+    return msg
 
 
 def _yt_text(node):
@@ -2588,8 +2795,7 @@ def launch_installed_app(name, apps=None, opener=None, runner=None):
     """Installed app asal desktop par kholo. Mili hui app wapis karo."""
     app = find_installed_app(name, apps)
     if app is None:
-        raise ValueError("ye app laptop par installed nahi mili: %s"
-                         % _clean(name, 60))
+        raise ValueError(app_not_found_message(name, apps))
     if app["kind"] == "lnk":
         if opener is not None:
             opener(app["path"])
@@ -2597,6 +2803,8 @@ def launch_installed_app(name, apps=None, opener=None, runner=None):
             os.startfile(app["path"])  # noqa: S606 - installed shortcut
         else:
             subprocess.Popen(["xdg-open", app["path"]])
+    elif app["kind"] == "exe":
+        (runner or (lambda cmd: subprocess.Popen(cmd)))([app["path"]])
     else:  # AppsFolder (Store app)
         (runner or (lambda cmd: subprocess.Popen(cmd)))(
             ["explorer.exe", "shell:AppsFolder\\" + app["appid"]])
@@ -2977,6 +3185,13 @@ def _visual_generic_app(app_name, search="", text="", gui=None,
                                    runner=runner)
     steps = []
     _log_step(steps, "%s khol diya hai." % app["name"])
+    if not (search or text) and platform.system() == "Windows":
+        # Khuli hui app peeche na reh jaye — window saamne lao
+        try:
+            _bring_window_front([app["name"], app_name], gui,
+                                sleeper, steps, wait_s=4)
+        except Exception:
+            pass
     if search or text:
         window = _bring_window_front([app["name"], app_name], gui,
                                      sleeper, steps)
@@ -3182,6 +3397,9 @@ VISUAL_SITES = {
           "search_keys": [("/",)],
           "search_pos": [(0.78, 124)],
           "result_pos": [(0.50, 0.34)]},
+    "tiktok": {"domain": "tiktok.com", "label": "TikTok",
+               "search_keys": [], "search_pos": [(0.5, 120)],
+               "result_pos": [(0.42, 0.34)]},
     "github": {"domain": "github.com", "label": "Code wali site",
                "search_keys": [("/",)],
                "search_pos": [(235, 120)],
@@ -3546,7 +3764,18 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         steps = []
         contact = re.sub(r"\s+", " ",
                          _clean(params.get("contact"), 80))
-        _visual_open_whatsapp(launcher, apps, opener, runner)
+        try:
+            _visual_open_whatsapp(launcher, apps, opener, runner)
+        except Exception:
+            if contact:
+                raise
+            steps = _open_url_fast("https://web.whatsapp.com/",
+                                   params.get("profile"), profiles,
+                                   runner, opener, steps)
+            return {"ok": True, "visual": True, "fallback": True,
+                    "steps": steps, "url": "https://web.whatsapp.com/",
+                    "message": "WhatsApp desktop app nahi mili Malik, "
+                               "browser mein khol diya hai."}
         _log_step(steps, "Desktop app khol di hai.")
         vgui = visual_gui()
         if contact:
@@ -3557,8 +3786,18 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
                     "message": "%s ki chat khol di hai, saamne dekh lo."
                                % contact}
         if vgui is not None:
-            _bring_window_front(["whatsapp"], vgui, sleeper, steps,
-                                required=True)
+            try:
+                _bring_window_front(["whatsapp"], vgui, sleeper, steps,
+                                    required=True)
+            except Exception:
+                steps = _open_url_fast("https://web.whatsapp.com/",
+                                       params.get("profile"), profiles,
+                                       runner, opener, steps)
+                return {"ok": True, "visual": True, "fallback": True,
+                        "steps": steps,
+                        "url": "https://web.whatsapp.com/",
+                        "message": "WhatsApp app saamne nahi ayi Malik, "
+                                   "browser mein khol diya hai."}
         return {"ok": True, "visual": True, "steps": steps,
                 "message": "Desktop app khol di hai, saamne dekh lo."}
 
@@ -3656,6 +3895,37 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
                               if spoken else
                               " — screen par dekh lo, call ja "
                               "rahi hai")}
+    if action == "open_site":
+        # Facebook/Insta/TikTok/YouTube: installed app pehle, na mile
+        # to browser URL. Pehle ye open_app mein gir kar "installed
+        # nahi mili" par ruk jate thay, kuch khulta hi nahi tha.
+        site = _clean(params.get("site") or params.get("app"), 30).lower()
+        site = {"insta": "instagram", "ig": "instagram", "fb": "facebook",
+                "yt": "youtube", "tik tok": "tiktok"}.get(site, site)
+        urls = {"facebook": "https://www.facebook.com",
+                "instagram": "https://www.instagram.com",
+                "tiktok": "https://www.tiktok.com",
+                "youtube": "https://www.youtube.com",
+                "whatsapp": "https://web.whatsapp.com/"}
+        if site not in urls:
+            raise ValueError("ye site allowed nahi hai Malik: %s" % site)
+        label = site.title()
+        try:
+            app = launcher(site) if launcher is not None else \
+                launch_installed_app(site, apps=apps, opener=opener,
+                                     runner=runner)
+            return {"ok": True, "visual": True, "app": app["name"],
+                    "message": "%s app khol di hai Malik, saamne dekho."
+                               % label}
+        except Exception:
+            pass  # app nahi mili — browser wala rasta
+        steps = _open_url_fast(urls[site], params.get("profile"),
+                               profiles, runner, opener, [])
+        return {"ok": True, "visual": True, "fallback": True,
+                "steps": steps, "url": urls[site],
+                "message": "%s browser mein khol diya hai Malik, "
+                           "saamne dekho." % label}
+
     if action == "site_search":
         site = _clean(params.get("site"), 30).lower()
         query = _clean(params.get("query"), 200)
@@ -3782,11 +4052,28 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
             return {"ok": True, "visual": True, "app": "Chrome",
                     "steps": steps,
                     "message": "Browser khol diya hai, saamne dekho."}
-        app, steps = _visual_generic_app(
-            params.get("app_id") or app_name,
-            search=search, text=text, gui=gui,
-            launcher=launcher, apps=apps, opener=opener, runner=runner,
-            sleeper=sleeper)
+        try:
+            app, steps = _visual_generic_app(
+                params.get("app_id") or app_name,
+                search=search, text=text, gui=gui,
+                launcher=launcher, apps=apps, opener=opener,
+                runner=runner, sleeper=sleeper)
+        except ValueError:
+            # Installed nahi mili — mashhoor site ho to browser mein,
+            # warna Roman Urdu error + qareebi naam tajweez
+            site_key = APP_ALIASES.get(_norm_app_name(app_name),
+                                       _norm_app_name(app_name))
+            url = SITE_FALLBACKS.get(site_key) or \
+                SITE_FALLBACKS.get(_norm_app_name(app_name))
+            if url and not search and not text:
+                steps = _open_url_fast(url, params.get("profile"),
+                                       profiles, runner, opener, [])
+                return {"ok": True, "visual": True, "fallback": True,
+                        "url": url, "steps": steps,
+                        "message": "Malik, %s app installed nahi mili, "
+                                   "is liye browser mein khol diya hai."
+                                   % app_name.title()}
+            raise ValueError(app_not_found_message(app_name, apps))
         return {"ok": True, "visual": True, "app": app["name"],
                 "steps": steps, "message": steps[-1]}
 
@@ -4097,116 +4384,10 @@ def perform_power(action, confirm=False, runner=None):
     return {"ok": True, "message": label,
             "countdown": 3 if action in ("restart", "shutdown") else 0}
 
-# ---------------------------------------------------------- mobile remote
-def lan_ip():
-    """Is PC ka WiFi/LAN wala IP (mobile URL ke liye)."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect(("8.8.8.8", 80))
-            return sock.getsockname()[0]
-    except OSError:
-        try:
-            return socket.gethostbyname(socket.gethostname())
-        except OSError:
-            return "127.0.0.1"
-
-
-class ServerConfig:
-    def __init__(self, lan=False, pin=None, port=DEFAULT_PORT,
-                 tls_cert=None, tls_key=None):
-        self.lan = bool(lan)
-        self.port = port
-        self.tls_cert = tls_cert
-        self.tls_key = tls_key
-        self.tls = bool(tls_cert and tls_key)
-        self.pin = pin or (("%06d" % secrets.randbelow(1000000))
-                           if self.lan else None)
-
-    def mobile_url(self):
-        scheme = "https" if self.tls else "http"
-        return "%s://%s:%d/" % (scheme, lan_ip(), self.port)
-
-
-def check_pin(config, client_ip, supplied):
-    """LAN par doosray device ke liye PIN lazmi; apna PC hamesha allowed."""
-    if not config.lan:
-        return True
-    if client_ip in ("127.0.0.1", "::1"):
-        return True
-    return bool(config.pin) and secrets.compare_digest(
-        str(supplied or ""), config.pin)
-
-
-def qr_svg(url):
-    """QR code SVG bytes, ya None agar qrcode package nahi hai."""
-    try:
-        import io
-        import qrcode
-        import qrcode.image.svg
-        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgImage)
-        buf = io.BytesIO()
-        img.save(buf)
-        return buf.getvalue()
-    except Exception:
-        return None
-
-
-# ------------------------------------------------------------------ server
-def _host_allowed(host_header, lan):
-    """DNS-rebinding / CSRF rokna: koi website Malik ke browser se
-    127.0.0.1:8765 par action/settings-backup na mangwa sake.
-    Sirf localhost, aur LAN mode mein private IP / .local / apna
-    PC naam (bina dot) / Tailscale naam chalega."""
-    host = (host_header or "").strip().lower()
-    if not host:
-        return False
-    if host.startswith("["):
-        host = host[1:].split("]")[0]
-    else:
-        host = host.rsplit(":", 1)[0] if ":" in host else host
-    host = host.rstrip(".")
-    if host in ("localhost", "::1") or host.startswith("127."):
-        return True
-    if not lan:
-        return False
-    if "." not in host or host.endswith(".local") or \
-            host.endswith(".ts.net"):
-        return True
-    try:
-        ip = ipaddress.ip_address(host)
-        return bool(ip.is_private or ip.is_link_local or
-                    ip.is_loopback)
-    except ValueError:
-        return False
-
-
-def _origin_allowed(origin, host_header, client_ip):
-    """Origin check — CSRF band, lekin apni app kabhi na rukay.
-
-    Desktop WebView kabhi Origin: null bhejta hai aur page
-    localhost par ho to fetch 127.0.0.1 se bhi aa sakta hai —
-    pehle ye dono 403 ho jate thay aur koi action chalta hi
-    nahi tha. Asal website (https://...) ka Origin ab bhi band
-    hai, chahe client loopback hi kyun na ho.
-    """
-    origin = (origin or "").strip().lower()
-    if not origin:
-        return True
-    host = (host_header or "").strip().lower()
-    if origin in ("null", "file://"):
-        return client_ip in ("127.0.0.1", "::1")
-    netloc = urllib.parse.urlparse(origin).netloc.lower()
-    if netloc == host:
-        return True
-    def loopback(value):
-        name = value.rsplit(":", 1)[0] if ":" in value else value
-        return name in ("localhost", "127.0.0.1", "[::1]", "::1")
-    def port(value):
-        return value.rsplit(":", 1)[1] if ":" in value else ""
-    return loopback(netloc) and loopback(host) and \
-        port(netloc) == port(host)
-
-
+# Server config/security: aronic_core.server_security (re-export, compat)
+from aronic_core.server_security import (  # noqa: F401,E402
+    ServerConfig, _host_allowed, _origin_allowed, check_pin, lan_ip,
+    qr_svg)
 
 # ------------------------------------------------------------------
 # ARONIC core (aronic_core package) — plan preview + adapter status.
@@ -4849,7 +5030,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         clean_path = self.path.split("?", 1)[0]
-        if clean_path.startswith("/api/") or clean_path in ("/", "/index.html"):
+        if clean_path.startswith("/api/") or clean_path in ("/", "/index.html", "/ui-settings.css",
+                                "/ui-settings.js"):
             # API ke saath UI bhi kabhi cache nahi: WebView2 ka
             # persistent profile purana index.html pakad leta tha,
             # nayi exe ke baad bhi purani screen (safed button)
@@ -5152,7 +5334,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         # Sirf interface files serve karo — LAN par poora folder
         # (code/bat files) download nahi hona chahiye.
         clean = urllib.parse.unquote(path)
-        if clean in ("/", "/index.html", "/aronic.ico") or \
+        if clean in ("/", "/index.html", "/aronic.ico",
+                        "/ui-settings.css", "/ui-settings.js") or \
                 (clean.startswith("/docs/") and ".." not in clean):
             super().do_GET()
             return

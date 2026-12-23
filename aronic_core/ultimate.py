@@ -821,19 +821,7 @@ class UsageTracker:
 
 
 # ---------------------------------------------------------------- plugins
-_PLUGIN_RUNNER = r"""
-import importlib.util, json, sys
-folder, entry, action = sys.argv[1], sys.argv[2], sys.argv[3]
-payload = json.loads(sys.stdin.read() or "{}")
-spec = importlib.util.spec_from_file_location("aroni_plugin", folder + "/" + entry)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-factory = getattr(module, "create_plugin", None)
-plugin = factory(payload.get("config") or {}) if callable(factory) else module.Plugin()
-fn = getattr(plugin, action)
-result = fn(**(payload.get("args") or {}))
-print(json.dumps({"ok": True, "result": result}, default=str))
-"""
+# _PLUGIN_RUNNER dead duplicate hata diya — live copy ultimate_pro.PluginWorker mein hai.
 
 
 def invoke_plugin_isolated(manager, name, action, args=None, *,

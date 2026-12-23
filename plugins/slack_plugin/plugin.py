@@ -9,6 +9,6 @@ def _call(url,token=None,method="GET",data=None):
 
 class P:
  def __init__(self,c=None): pass
- def auth_test(self): return _call("https://slack.com/api/auth.test",(os.environ.get("ARONIC_SLACK_BOT_TOKEN") or os.environ.get("ARONIC_SLACK_TOKEN")),method="POST",data={})
- def health(self): return {"ok":bool((os.environ.get("ARONIC_SLACK_BOT_TOKEN") or os.environ.get("ARONIC_SLACK_TOKEN"))),"status":"connected" if (os.environ.get("ARONIC_SLACK_BOT_TOKEN") or os.environ.get("ARONIC_SLACK_TOKEN")) else "auth_required"}
+ def auth_test(self): return _call("https://slack.com/api/auth.test",os.environ.get("ARONIC_SLACK_BOT_TOKEN"),method="POST",data={})
+ def health(self): return {"ok":bool(os.environ.get("ARONIC_SLACK_BOT_TOKEN")),"status":"connected" if os.environ.get("ARONIC_SLACK_BOT_TOKEN") else "auth_required"}
 def create_plugin(c=None): return P(c)

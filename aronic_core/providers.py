@@ -58,15 +58,73 @@ class ProviderChain:
 import json as _json, os as _os, urllib.request as _urlreq
 from urllib.parse import urlparse as _urlparse
 
+import ipaddress as _ipaddr, re as _re
+
+def _parse_base_url(u):
+    """Base URL safai: userinfo/query/fragment/.. /control char nahi,
+    port asal range mein. Warna None (fail-closed)."""
+    u = str(u or '').strip().rstrip('/')
+    if not u or len(u) > 200 or _re.search(r"[\s\\\x00-\x1f\x7f]", u):
+        return None, None
+    try:
+        x = _urlparse(u)
+        port = x.port  # ghalat port par ValueError
+    except ValueError:
+        return None, None
+    if (not x.hostname or x.username or x.password or x.query
+            or x.fragment or ".." in x.path.split("/")
+            or (port is not None and not 1 <= port <= 65535)):
+        return None, None
+    return u, x
+
+def _is_private_host(host):
+    """Loopback/private/link-local/reserved — IP ki har shakal mein
+    (2130706433, 0x7f000001, 0177.0.0.1 bhi loopback hain)."""
+    h = str(host or '').strip().lower().rstrip('.')
+    if h in ('localhost',) or h.endswith(('.localhost', '.local',
+                                          '.internal', '.home.arpa')):
+        return True
+    try:
+        ip = _ipaddr.ip_address(h)
+    except ValueError:
+        # Sirf number/hex wala host resolver IP samajh sakta hai.
+        if _re.fullmatch(r"(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*", h):
+            return True
+        return False  # aam hostname; DNS rebinding yahan nahi rukta
+    if isinstance(ip, _ipaddr.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return not ip.is_global
+
 def _valid_ollama_url(u):
-    u=str(u or '').strip().rstrip('/')
-    x=_urlparse(u)
-    return u if x.scheme=='http' and x.hostname in ('127.0.0.1','localhost','::1') and not x.username and not x.password else None
+    u, x = _parse_base_url(u)
+    if not u:
+        return None
+    return u if x.scheme == 'http' and x.hostname in (
+        '127.0.0.1', 'localhost', '::1') else None
 
 def _valid_cloud_url(u):
-    u=str(u or '').strip().rstrip('/')
-    x=_urlparse(u)
-    return u if x.scheme=='https' and x.hostname and not x.username and not x.password else None
+    u, x = _parse_base_url(u)
+    if not u:
+        return None
+    # Cloud key Authorization header mein jati hai: private/metadata
+    # (169.254.169.254) ya LAN host par kabhi na bhejo (SSRF + key leak).
+    return u if x.scheme == 'https' and not _is_private_host(
+        x.hostname) else None
+
+class _NoRedirect(_urlreq.HTTPRedirectHandler):
+    # Redirect par Authorization doosray host tak ja sakta tha;
+    # provider ko seedha jawab dena chahiye, redirect nahi.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+_OPENER = _urlreq.build_opener(_NoRedirect)
+_MAX_RESPONSE = 2_000_000
+
+def _read_json(resp):
+    raw = resp.read(_MAX_RESPONSE + 1)
+    if len(raw) > _MAX_RESPONSE:
+        raise ValueError("provider jawab bohat bara hai")
+    return _json.loads(raw.decode("utf-8") or "{}")
 
 COST_DISCLOSURE = ("Cloud provider istemal par provider apni fees/limits "
     "laga sakta hai. Local Ollama mode mein data PC se bahir nahi jata "
@@ -92,6 +150,8 @@ class ProviderRegistry:
                 v=_valid_cloud_url(cfg['cloud_url'])
                 if v: cfg['cloud_url']=v[:200]
                 else: cfg.pop('cloud_url')
+            if 'provider' in cfg: cfg['provider']=str(cfg['provider'])[:40] or 'ollama'
+            if 'model' in cfg: cfg['model']=str(cfg['model'])[:80] or PREFERRED_OLLAMA_MODEL
             try: cfg['timeout']=max(1,min(300,int(cfg.get('timeout',30))))
             except Exception: cfg['timeout']=30
             try: cfg['retries']=max(0,min(5,int(cfg.get('retries',2))))
@@ -129,8 +189,8 @@ class ProviderRegistry:
     def _get(self, url):
         if self.http: return self.http("GET", url, timeout=self.config["timeout"])
         req = _urlreq.Request(url, headers={"Accept": "application/json"})
-        with _urlreq.urlopen(req, timeout=self.config["timeout"]) as r:
-            return r.status, _json.loads(r.read().decode("utf-8") or "{}")
+        with _OPENER.open(req, timeout=self.config["timeout"]) as r:
+            return r.status, _read_json(r)
     def test_connection(self):
         if self.config["mode"] == "local":
             try:
@@ -166,8 +226,8 @@ class ProviderRegistry:
         data=_json.dumps(payload).encode() if payload is not None else None
         req=_urlreq.Request(self.config["cloud_url"]+path,data=data,method=method,
             headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-        with _urlreq.urlopen(req,timeout=self.config["timeout"]) as r:
-            return r.status,_json.loads(r.read().decode() or "{}")
+        with _OPENER.open(req,timeout=self.config["timeout"]) as r:
+            return r.status,_read_json(r)
     def models(self):
         if self.config["mode"]=="local":
             t=self.test_connection(); return {"ok":t.get("ok",False),"models":t.get("models",[]),
@@ -209,8 +269,8 @@ class ProviderRegistry:
                     req=_urlreq.Request(self.config["ollama_url"]+"/api/generate",
                         data=_json.dumps({"model":self.config["model"],"prompt":prompt,"stream":False}).encode(),
                         headers={"Content-Type":"application/json"})
-                    with _urlreq.urlopen(req,timeout=self.config["timeout"]) as r:
-                        status,data=r.status,_json.loads(r.read().decode() or "{}")
+                    with _OPENER.open(req,timeout=self.config["timeout"]) as r:
+                        status,data=r.status,_read_json(r)
                 if status!=200: raise RuntimeError("Ollama HTTP %s"%status)
                 return {"ok":True,"provider":"ollama","model":self.config["model"],
                         "reply":str(data.get("response","")),"usage":data.get("eval_count")}

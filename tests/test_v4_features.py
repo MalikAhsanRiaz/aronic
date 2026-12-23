@@ -96,7 +96,7 @@ class BrandingTests(unittest.TestCase):
         # Simple naam: display mein version nahi, internal API raste
         # compatibility ke liye waisay hi rehte hain.
         docs = "\n".join((ROOT/"docs"/name).read_text(encoding="utf-8")
-                         for name in ("WORKSTATION.md",))
+                         for name in ("ARCHITECTURE.md",))
         env = (ROOT/"connectors.example.env").read_text(encoding="utf-8")
         for shown in (html, readme, docs, env):
             self.assertNotIn("ARONIC AI V5", shown)

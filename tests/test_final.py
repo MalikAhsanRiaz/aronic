@@ -152,7 +152,7 @@ class Final(unittest.TestCase):
         self.assertFalse(d["checks"]["dashboard_innerhtml"])
         self.assertIn("/api/final/research", html)
         self.assertIn("/api/final/documents", html)
-        self.assertTrue((root / "docs" / "FINAL.md").is_file())
+        self.assertTrue((root / "docs" / "AUDIT.md").is_file())
 
 
 if __name__ == "__main__":

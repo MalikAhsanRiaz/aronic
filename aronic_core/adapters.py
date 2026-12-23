@@ -393,6 +393,10 @@ class DesktopAdapter:
         "calculator": ["calc.exe", "gnome-calculator", "kcalc"],
         "explorer": ["explorer.exe", "nautilus", "dolphin", "thunar"],
         "whatsapp": ["WhatsApp.exe", "whatsapp"],
+        "facebook": ["Facebook.exe", "facebook"],
+        "instagram": ["Instagram.exe", "instagram"],
+        "tiktok": ["TikTok.exe", "tiktok"],
+        "youtube": ["YouTube.exe", "youtube"],
         "spotify": ["Spotify.exe", "spotify"],
         "vscode": ["code.exe", "code"],
         "code": ["code.exe", "code"],
@@ -485,7 +489,10 @@ class DesktopAdapter:
                        stdout=(proc.stdout or "").strip())
 
     def open_app(self, name: str) -> ActionResult:
-        key = (name or "").strip().lower()
+        key = {"insta": "instagram", "ig": "instagram", "fb": "facebook",
+               "yt": "youtube", "wa": "whatsapp",
+               "tik tok": "tiktok"}.get((name or "").strip().lower(),
+                                        (name or "").strip().lower())
         if not key:
             return _result(Status.ERROR, "No app name given")
         candidates = self.APP_MAP.get(key)

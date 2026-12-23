@@ -9,6 +9,6 @@ def _call(url,token=None,method="GET",data=None):
 
 class P:
  def __init__(self,c=None): pass
- def profile(self): return _call("https://gmail.googleapis.com/gmail/v1/users/me/profile",(os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN") or os.environ.get("ARONIC_GMAIL_TOKEN")))
- def health(self): return {"ok":bool((os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN") or os.environ.get("ARONIC_GMAIL_TOKEN"))),"status":"connected" if (os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN") or os.environ.get("ARONIC_GMAIL_TOKEN")) else "auth_required"}
+ def profile(self): return _call("https://gmail.googleapis.com/gmail/v1/users/me/profile",os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN"))
+ def health(self): return {"ok":bool(os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN")),"status":"connected" if os.environ.get("ARONIC_GMAIL_ACCESS_TOKEN") else "auth_required"}
 def create_plugin(c=None): return P(c)

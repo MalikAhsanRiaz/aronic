@@ -14,8 +14,8 @@ before changes: **418 pass** (186 main `test_aronic.py` + 232 core
 | Suite | Command | Result |
 | --- | --- | --- |
 | Main | `python3 -m unittest test_aronic` | 186 pass |
-| Core | `python3 -m unittest discover -s tests` | 331 pass |
-| **Total** | | **517 pass, 0 failed, 0 skipped** |
+| Core | `python3 -m unittest discover -s tests` | 439 pass |
+| **Total** | | **625 pass, 0 failed, 0 skipped** |
 
 New tests: 24 in `tests/test_ultimate_pro.py` — CSRF tokens,
 CORS same-origin-only, one-time pairing codes with attempt limits,
@@ -62,4 +62,4 @@ create + redeem 200 with session cookie, dashboard page 200.
 
 ## New UI — build 2026-12-23-newui1
 
-UI completely scratch se dobara bani (purana markup/CSS kuch nahi bacha), saare features nayi UI mein wire hain. 512 tests pass (186 main + 326 core). Tafseel: docs/NEW-UI.md
+UI completely scratch se dobara bani (purana markup/CSS kuch nahi bacha), saare features nayi UI mein wire hain. 512 tests pass (186 main + 326 core). Tafseel: docs/AUDIT.md

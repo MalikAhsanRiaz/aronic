@@ -91,3 +91,215 @@ Setup: `pip install -r requirements.txt`, model
 `ollama pull qwen3:8b`, test `python -m unittest discover -s tests`.
 Mic calibration: Windows Settings > Sound > Input mein apna mic
 chuno, phir Aronic Voice screen se test karo.
+
+## Agent13 upgrade pass — gap report (2026-12-24)
+Fixed (probe se confirm bypass thay): permissions action-variant/unknown/ghalat-tier
+(aronic_core/permissions.py), providers SSRF/redirect/cap (providers.py),
+plugin manifest/env-scope/nested-secret/symlink (plugin_loader.py),
+browser_open private-host, env examples vs runtime keys, requirements bounds.
+Voice: VAD/device/STT/wake-stop core mein (voice.py, intent.py); UI mein
+isStopCommand, room wake start-only, bare "band karo" shutdown nahi.
+Extraction: aronic_core/textutil.py; era map docs/AUDIT.md (koi module dead nahi).
+Abhi bhi khula: trust tier settings/UI se set nahi hota (default workspace,
+gate workflow/files/tasks mein hai, PluginManager.invoke par direct gate nahi);
+plugin identity folder-naam hai, permissions advisory (OS sandbox nahi);
+DNS rebinding resolve/pin nahi; browser_open vs browser_open_url naam ka farq;
+Windows mic/camera/clicks/installer aur asal lockfile Malik ke laptop par verify honge.
+Tests: 576 pass (186 main + 390 core). Commands:
+  python -m unittest test_aronic
+  python -m unittest discover -s tests
+
+---
+
+# Era modules: usage map, verdicts, deprecation shim plan
+
+Audit date: 2026-12-24. Scope: `aronic_core/{alpha,beta,stable,final,
+nextgen,professional,ultimate,ultimate_pro,workstation,adapters}.py`
+(6,309 lines total) plus the first extraction out of `aronic.py`
+(6,259 lines before, 6,210 after).
+
+Method: `grep -rn` for every `aronic_core.<era>` / `from .<era> import`
+across `*.py` (excluding `__pycache__`), AST scan of top-level symbols
+for duplicates, and per-symbol external-reference counts. Attribute
+dispatch (`pro.readiness`, `up.security_status`) was counted by hand —
+a plain import grep undercounts `professional` and `ultimate_pro`.
+`desktop.py`, `plugins/` and `marketplace/` import none of these
+modules. `aronic_core/__init__.py` re-exports none of them either, so
+every consumer imports the era module by its era name.
+
+## Headline finding
+
+**None of the ten modules is dead, and none is safe to delete or merge
+wholesale.** Every one is lazily imported by `aronic.py` at runtime
+(34 import sites in total) and has a dedicated test file. The era
+names are naming debt, not dead code: each module is a grab-bag of
+whatever shipped in that release wave, so the fix is rename/split
+behind shims (plan below), not removal. `adapters.py` is the exception
+— it already has a domain name and is the model the others should
+follow.
+
+## Matrix
+
+Import sites = lazy `from aronic_core.<era> import ...` occurrences in
+`aronic.py`. Tests = files under `tests/` importing the module.
+
+| Module | Lines | What it actually contains | aronic.py sites (via) | Other core importers | Tests | Verdict |
+|---|---|---|---|---|---|---|
+| `alpha` | 153 | Setup wizard status, workflow template library, memory settings | 3 (`_workflow_library`, `_memory_settings`, status endpoint `setup_status`) | — | `test_alpha` | **Keep, rename** → `onboarding.py` |
+| `beta` | 743 | Vision service, computer operator, local marketplace | 3 (`_beta_vision`, `_beta_operator`, `_beta_marketplace`) | — (imports `ultimate`, `stable`, `vision`) | `test_beta`, `test_stable`, `test_professional` | **Keep, split** → `operator.py` + marketplace; vision part joins `vision.py` |
+| `stable` | 24 | Risk levels, Windows checklist, dependency report, readiness | 1 (status endpoint `readiness`) | `beta` (`risk_level`) | `test_stable` | **Merge** into a future `readiness.py` (too small to stand alone) |
+| `final` | 776 | Document suite, research engine, workflow builder, task engine, memory vault, reminders, diagnostics | 2 (`_final_services` ×6 classes, `diagnostics`) | — | `test_final` | **Keep, split** — six unrelated services in one file |
+| `nextgen` | 246 | Conversation store, notification store, system metrics | 1 (`_nextgen` dispatcher, all 3 symbols) | — | `test_nextgen` | **Keep, rename** → `ui_store.py` |
+| `professional` | 167 | Secret-setting migration, remote sessions, conversation summary, remote readiness | 4 (`is_secret_setting` ×2 in settings backup, `_remote_sessions`, `_professional` dispatcher) | — | `test_professional` | **Keep, rename** → `remote.py`; merge its `readiness` into the status unification below |
+| `ultimate` | 890 | Approvals, agent manager, file organizer, backup, system health, usage, plugin install/invoke | 11 (approvals/agent/organizer/backup/usage factories, `system_health` ×3, plugin install/remove/invoke endpoints) | `beta` (`ApprovalManager`, plugin fns) | `test_ultimate`, `test_beta`, `test_professional` | **Keep, split** → `approvals.py`/`agent_services.py`; delete dead `_PLUGIN_RUNNER` (below) |
+| `ultimate_pro` | 888 | CSRF/CORS, pairing, plugin worker + integrity, tool registry, memory guard/export, coord helpers, checkpoints, parallel workflows, backup crypto, diagnostics export | 7 (CSRF/pairing/tool-registry/parallel/checkpoint factories, `_ultimate_pro` dispatcher, `cors_decision`) | `plugin_loader` (`plugin_integrity_hash`, `PluginWorker`), `ultimate` (`PluginWorker`) | `test_ultimate_pro` | **Keep, split** → `hardening.py` + `plugin_worker.py` + `memory_guard.py` |
+| `workstation` | 1,476 | Official-API connectors (WhatsApp/Discord/Slack/Gmail/Outlook/Calendar/iMessage), OAuth refresh, project store, notification center, `Workstation` facade | 1 (`_v5_workstation` → `Workstation` only) | — (imports `credentials`) | `test_workstation`, `test_gapfix`, `test_master` | **Keep, rename** → `connectors.py`; only the facade is public API |
+| `adapters` | 946 | Browser/YouTube/WhatsApp/desktop/services adapters returning `ActionResult` | 1 (`core_status`; only `DesktopAdapter` is instantiated, the rest are import-checked) | `brain` (`_default_adapters`, all five) | `test_core_b` | **Keep as-is** — domain name, real consumers |
+
+Notes on "unused-looking" symbols (checked individually, not dead):
+
+- `workstation`'s connector classes, `JsonStore`, `urllib_http` have no
+  external references, but they are wired internally through
+  `CONNECTOR_CLASSES`/`Workstation`. They are private-by-convention,
+  not dead — a rename should underscore or `__all__`-gate them, not
+  delete them.
+- `beta.validate_manifest`, `ultimate.action_level`,
+  `ultimate_pro.redact_secrets`, `stable.windows_checklist` /
+  `dependency_report` are used only inside their own module (+tests).
+- Genuinely test-only public API: `professional.strip_secret_settings`,
+  `ultimate_pro.ranked_memory_search`, `ultimate_pro.denormalize_coord`.
+  Keep (documented helpers) or deprecate explicitly — do not silently
+  drop, tests assert them.
+- `ultimate._PLUGIN_RUNNER` is a true dead duplicate: defined but never
+  referenced, because `invoke_plugin_isolated` delegates to
+  `ultimate_pro.PluginWorker`, which has its own `_PLUGIN_RUNNER`.
+  Safe to delete in the plugin-worker merge.
+
+## Duplicate / overlapping symbols
+
+Exact-name collisions (AST scan of `aronic_core/*.py` + `aronic.py`):
+
+| Symbol | Where | Problem |
+|---|---|---|
+| `readiness` | `stable.readiness(started=None)` vs `professional.readiness(*, lan, tls, keyring_available, sessions_active=0)` | Incompatible signatures; `aronic.py` calls both. Rename to `stable_readiness` / `remote_readiness` before any merge. |
+| `CheckpointStore` | `recovery.CheckpointStore` (re-exported in `__init__`, `save/load_all/load/clear`) vs `ultimate_pro.CheckpointStore` (`save/load/list/delete`, redacts state, returns dicts) | `aronic.py` uses both (`_v4_tasks` vs `_operator_checkpoints`). Rename the latter `OperatorCheckpointStore` + alias shim. |
+| `SENSITIVE_ACTIONS` | `models` (17 actions, canonical; `ultimate` imports it) vs `final` (own 7-action subset, used in `_validate_steps`) | Do **not** blindly replace with the `models` set — that silently makes workflow validation stricter. Decide the union deliberately, with a test. |
+| `_PLUGIN_RUNNER` | `ultimate` (dead) vs `ultimate_pro` (live) | Delete the `ultimate` copy. |
+| `_clean` | `textutil._clean(value, limit=300)` (just extracted) vs `intent._clean(text)` | Different contracts; keep both, rename one when `intent` is next touched. |
+| `_redact` / secret hints | `nextgen._redact`, `audit._redact`, `brain._SECRET_KEY`, `final.SECRET_HINTS`, `professional.is_secret_setting`, `ultimate_pro.redact_secrets` | Six secret-scrubbing implementations. Converge on `ultimate_pro.redact_secrets` + `professional.is_secret_setting`; shim the rest. |
+| `_now` | `final._now`, `workstation._now` | Trivial; fold into `textutil`-style helpers later. |
+
+Conceptual overlaps (different names, same job — pick one owner):
+
+- **Status/health:** `stable.readiness`, `professional.readiness`,
+  `ultimate_pro.security_status`, `ultimate.system_health`,
+  `nextgen.system_metrics`, `final.diagnostics`,
+  `ultimate_pro.diagnostics_export` — seven surfaces. Unify behind one
+  aggregator; keep the individual functions as sections of it.
+- **Workflows:** `alpha.WorkflowLibrary` (templates),
+  `final.WorkflowBuilder` (user workflows), `workflow.WorkflowEngine`
+  (execution), `ultimate_pro.ParallelWorkflowRunner` (parallel runs).
+- **Memory:** `alpha.MemorySettings`, `final.MemoryVault`,
+  `context_memory.ContextMemory`, `ultimate_pro.memory_export/import/
+  guard_memory_for_prompt/ranked_memory_search`.
+- **Plugins:** `beta.LocalMarketplace` + `validate_manifest`,
+  `ultimate.install_plugin/remove_plugin/invoke_plugin_isolated`,
+  `ultimate_pro.PluginWorker/plugin_integrity_hash`,
+  `plugin_loader.PluginManager`, `plugins.PluginRegistry`.
+- **Risk:** `stable.risk_level`/`RISK`, `ultimate.action_level`/
+  `LEVELS`/`HIGH_RISK`, `models.SENSITIVE_ACTIONS`,
+  `final.SENSITIVE_ACTIONS` (plus `permissions.py`, out of scope here).
+- **Remote/session:** `professional.RemoteSessions` vs
+  `ultimate_pro.PairingManager` + `CsrfTokens`.
+- **Backup:** `ultimate.BackupManager` vs
+  `ultimate_pro.encrypt_backup/decrypt_backup/sqlite_integrity`.
+- **Vision/operator:** `beta.VisionService`/`ComputerOperator` vs
+  `ultimate_pro.normalize_coord/denormalize_coord/screenshot_compare`
+  vs `vision.py` adapters.
+- **Summaries:** `final.summarize`, `professional.
+  summarize_conversation`, `ContextMemory.summarize`.
+- **Notifications:** `nextgen.NotificationStore` vs
+  `workstation.NotificationCenter`.
+- **WhatsApp:** `adapters.WhatsAppAdapter` (web automation) vs
+  `workstation.WhatsAppConnector` (official API) — complementary, keep
+  both, but the naming should say so.
+
+## Deprecation shim plan
+
+No big-bang rename: `aronic.py`, tests and docs (`ARCHITECTURE.md`,
+`NEXTGEN.md`, `ULTIMATE.md`, `ULTIMATE-PRO.md`, `AUDIT.md`) all name
+era modules, and `BUILD-APP.bat` packages them via
+`--collect-submodules aronic_core` (new module names are picked up
+automatically; nothing to change there).
+
+1. **Rename one module at a time**, smallest first (`stable` →
+   merged into `readiness.py`, then `alpha` → `onboarding.py`,
+   `nextgen` → `ui_store.py`, `professional` → `remote.py`,
+   `workstation` → `connectors.py`). Splits (`beta`, `final`,
+   `ultimate`, `ultimate_pro`) come after their symbols have a single
+   owner per the overlap table.
+2. **Leave a shim** at the old path for at least one release:
+
+   ```python
+   # aronic_core/alpha.py -- deprecated shim, remove after <release>
+   """Deprecated: use aronic_core.onboarding. Kept for backward compat."""
+   import warnings as _warnings
+   from .onboarding import *  # noqa: F401,F403
+   from .onboarding import (  # noqa: F401  (explicit, for type checkers)
+       MemorySettings, WorkflowLibrary, setup_status)
+   _warnings.warn("aronic_core.alpha is deprecated; "
+                  "use aronic_core.onboarding",
+                  DeprecationWarning, stacklevel=2)
+   ```
+
+   Identity must be preserved (`alpha.WorkflowLibrary is
+   onboarding.WorkflowLibrary`) — re-export, never copy-paste, exactly
+   like the `textutil` extraction below. For symbol renames
+   (`readiness`, `CheckpointStore`) alias the old name in the same
+   module first, warn, then move.
+3. **Update internal consumers in the same change** (`aronic.py`
+   factories/dispatchers, sibling core modules, tests, docs) so the
+   shim only serves external/unknown importers. Grep must show zero
+   internal `aronic_core.<era>` imports before a shim is deleted.
+4. **Delete shims only after** a release with the warning in place and
+   a clean grep; keep the era test files until then (rename them with
+   the module, e.g. `test_alpha.py` → `test_onboarding.py`, keeping
+   test bodies unchanged).
+
+## First extraction from aronic.py: aronic_core/textutil.py
+
+Moved verbatim (bodies byte-identical except `prepare_tts_text`'s
+inner `import re` hoisted to module top):
+
+- `_TTS_EXPANSIONS`, `prepare_tts_text` — TTS preparation
+- `_WHISPER_PROMPT_ECHOES`, `_clean_transcript` — transcript cleanup
+- `normalize_model_name`, `_clean`, `_phone_digits` — normalisers
+
+`aronic.py` re-imports all seven names at the top, so
+`aronic.prepare_tts_text is aronic_core.textutil.prepare_tts_text`
+(identity, not a wrapper) and every existing caller/test is unchanged.
+`tests/test_extraction.py` pins identity + behaviour (11 tests).
+
+Caveats, honestly:
+
+- Monkeypatching `aronic._TTS_EXPANSIONS` /
+  `aronic._WHISPER_PROMPT_ECHOES` no longer affects the functions;
+  patch `aronic_core.textutil` instead. Nothing in the repo did this.
+- `aronic.py` now imports `aronic_core` at startup (previously all
+  core imports were lazy), which runs `aronic_core/__init__.py` and
+  its `brain`/`voice`/`plugin_loader` imports. Measured cost is
+  negligible (whole `import aronic` ≈ 0.16 s, stdlib only), but the
+  coupling is real: a broken sibling module can now break launcher
+  startup. Follow-up before more extractions: make
+  `aronic_core/__init__.py` lazy (PEP 562 `__getattr__`) so importing
+  a leaf module like `textutil` drags in nothing else.
+- PyInstaller packaging is already safe: `--collect-submodules
+  aronic_core` in `BUILD-APP.bat` includes `textutil` automatically.
+
+Next extraction candidates, in order: search-text helpers
+(`_yt_tokens`, `_phonetic_key`, `_edit_distance`,
+`_correct_search_query`, `_MISHEARD_QUERY`, `_YT_STOP`/`_YT_PENALTY`)
+into `textutil` or `searchtext.py`; then app-name normalisation
+(`_norm_app_name`, `find_installed_app*` scoring). Leave
+`_host_allowed`/`_origin_allowed`/`check_pin` until the security
+surface is reviewed as a whole — they are pure but security-critical.

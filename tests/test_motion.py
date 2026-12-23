@@ -36,8 +36,8 @@ class MotionTests(unittest.TestCase):
     def test_reduced_motion_and_marker(self):
         self.assertIn("prefers-reduced-motion:reduce", HTML)
         self.assertIn(".sparkle{display:none}", HTML)
-        self.assertIn("2026-12-23-agent11", HTML)
-        self.assertNotIn("2026-12-23-agent10", HTML)
+        self.assertIn("2026-12-24-agent20", HTML)
+        self.assertNotIn("2026-12-23-agent11", HTML)
 
 if __name__ == "__main__":
     unittest.main()

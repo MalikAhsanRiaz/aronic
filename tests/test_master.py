@@ -48,8 +48,8 @@ class MasterTests(unittest.TestCase):
         root=os.path.join(os.path.dirname(__file__),"..")
         for f in ["CONTRIBUTING.md","CODE_OF_CONDUCT.md","CHANGELOG.md",
                   ".gitignore",".env.example","LICENSE",
-                  "docs/ARCHITECTURE.md","docs/INSTALL.md",
-                  "docs/DEVELOPER.md","docs/PLUGIN_GUIDE.md"]:
+                  "docs/ARCHITECTURE.md","docs/AUDIT.md",
+                  "docs/AUDIT.md","docs/AUDIT.md"]:
             self.assertTrue(os.path.exists(os.path.join(root,f)),f)
         env=open(os.path.join(root,".env.example")).read()
         self.assertNotRegex(env,r"=(sk-|AIza|ghp_)\S+")

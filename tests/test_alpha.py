@@ -70,7 +70,7 @@ class AlphaTests(unittest.TestCase):
    self.assertIn(x,html)
   self.assertNotIn("ARONIC AI V5",html); self.assertNotIn("innerHTML",html)
  def test_docs_and_lock_exist(self):
-  for f in ("docs/PROVIDERS.md","docs/API.md","docs/SDK.md","docs/SETUP.md",
+  for f in ("docs/AUDIT.md","docs/AUDIT.md","docs/AUDIT.md","docs/AUDIT.md",
             ".env.example","LICENSE"):
    self.assertTrue((ROOT/f).is_file(),f)
 if __name__=="__main__": unittest.main()

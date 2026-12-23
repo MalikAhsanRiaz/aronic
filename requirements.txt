@@ -1,25 +1,39 @@
-edge-tts>=7.0
-pywebview>=5.0; sys_platform == "win32"
-faster-whisper>=1.0
-qrcode>=7.4
-pyautogui>=0.9
+# ARONIC AI dependencies — Python 3.10+ (CI 3.12 par test hota hai).
+#
+# Reproducibility: har package par upper bound hai taake naya major
+# version chup chaap toot na laye. Ye asal lockfile NAHI hai:
+# requirements.lock is liye hataya gaya tha ke wo haath se likha
+# tha, asal resolve nahi. Asal lock chahiye to Windows par (jahan
+# win32 packages bhi resolve hon) ye chalao aur natija commit karo:
+#   pip install pip-tools
+#   pip-compile --generate-hashes requirements.txt -o requirements.lock
+# Hash haath se kabhi na likho — sirf pip-compile/uv ka natija rakho.
+# Upper bound barhana ho to pehle test suite chala kar phir barhao.
+edge-tts>=7.0,<8
+pywebview>=5.0,<7; sys_platform == "win32"
+faster-whisper>=1.0,<2
+qrcode>=7.4,<9
+pyautogui>=0.9,<1
 # pyautogui ke saathi — exe bundle aur window focus ke liye lazmi
-pygetwindow>=0.0.9; sys_platform == "win32"
-pyperclip>=1.8
-Pillow>=10.0
-numpy>=1.26
-psutil>=5.9
-av>=12.0
+pygetwindow>=0.0.9,<0.1; sys_platform == "win32"
+pyperclip>=1.8,<2
+Pillow>=10.0,<13
+numpy>=1.26,<3
+psutil>=5.9,<8
+av>=12.0,<16
 # Optional open-source voice detector — na ho to ARONIC browser wake
 # word + Whisper ke apne VAD se chalega. Chaho to uncomment karo:
-# silero-vad>=5.0
-# openwakeword>=0.6
+# silero-vad>=5.0,<6
+# openwakeword>=0.6,<0.7
 # Dekh kar click (WhatsApp search/chat/message/call exact jagah)
-uiautomation>=2.0; sys_platform == "win32"
-pywinauto>=0.6; sys_platform == "win32"
+uiautomation>=2.0,<3; sys_platform == "win32"
+pywinauto>=0.6,<0.7; sys_platform == "win32"
 # OCR optional hai (Tesseract program bhi chahiye hota hai):
-# pytesseract>=0.3
-# easyocr bohat bhari hai, sirf chaho to: easyocr>=1.7
+# pytesseract>=0.3,<0.4
+# easyocr bohat bhari hai, sirf chaho to: easyocr>=1.7,<2
 # ARONIC core (aronic_core/) — stdlib only, koi hard dependency nahi.
 # Credentials OS keyring mein rakhne ke liye (warna environment variables):
-keyring>=24.0
+keyring>=24.0,<26
+
+# Optional 3D mode (aronic_3d.py / START-3D.bat) — lazmi nahi:
+# ursina>=7.0,<9

@@ -1,4 +1,4 @@
-"""Agent workstation UI (build 2026-12-23-agent11).
+"""Agent workstation UI (build 2026-12-24-agent20).
 
 Malik ki tasveer: center cute robot agent, peeche glass workstation
 panels asal data ke saath, sides par feature tiles circuit lines se
@@ -146,12 +146,12 @@ class OriginalUiTests(unittest.TestCase):
 class CacheFixTests(unittest.TestCase):
     def test_build_marker_visible(self):
         self.assertIn("buildMarker", HTML)
-        self.assertIn("Aronic · build 2026-12-23-agent11", HTML)
-        self.assertIn('content="2026-12-23-agent11"', HTML)
+        self.assertIn("Aronic · build 2026-12-24-agent20", HTML)
+        self.assertIn('content="2026-12-24-agent20"', HTML)
 
     def test_ui_never_cached(self):
         src = read("aronic.py")
-        self.assertIn('clean_path in ("/", "/index.html")', src)
+        self.assertIn('"/ui-settings.js"', src)
         self.assertIn("no-store, no-cache, must-revalidate", src)
         self.assertIn("X-Aronic-Build", src)
 
@@ -165,10 +165,10 @@ class CacheFixTests(unittest.TestCase):
 
 class BuildMarkerTests(unittest.TestCase):
     def test_build_marker_consistent(self):
-        self.assertIn('BUILD_ID = "2026-12-23-agent11"', read("aronic.py"))
-        self.assertIn("2026-12-23-agent11", read("BUILD-APP.bat"))
+        self.assertIn('BUILD_ID = "2026-12-24-agent20"', read("aronic.py"))
+        self.assertIn("2026-12-24-agent20", read("BUILD-APP.bat"))
         self.assertIn("aronic.BUILD_ID", read("desktop.py"))
-        self.assertIn('const BUILD = "2026-12-23-agent11"', HTML)
+        self.assertIn('const BUILD = "2026-12-24-agent20"', HTML)
 
     def test_keys_never_in_localstorage(self):
         self.assertIn("migrate_credentials", HTML)
@@ -179,19 +179,19 @@ class BuildMarkerTests(unittest.TestCase):
 
 class ButtonsOnlyTests(unittest.TestCase):
     def test_home_is_robot_plus_feature_tiles(self):
-        for marker in ("pd-dashboard", "pd-workspace", "pd-col",
-                       "pd-center", "pd-robot", "pd-base",
+        for marker in ("simple-home", "simple-panels", "simple-core",
+                       "simple-grid", "pd-robot", "simple-output",
                        "footer-tag"):
             self.assertIn(marker, HTML, marker)
         self.assertIn("Developed by ", HTML)
         self.assertIn('el("b", null, "Malik Ahsan")', HTML)
 
     def test_feature_tiles_clickable(self):
-        self.assertIn('el("button", "pd-module")', HTML)
-        self.assertIn("m.addEventListener", HTML)
+        self.assertIn('el("button", "simple-card pd-module")', HTML)
+        self.assertIn("card.addEventListener", HTML)
         self.assertIn("navigate(id)", HTML)
-        self.assertIn("pd-modules", HTML)
-        self.assertIn("pd-extra", HTML)
+        self.assertIn("simple-grid", HTML)
+        self.assertIn("simple-card.active", HTML)
 
     def test_responsive_and_reduced_motion(self):
         self.assertIn("@media (max-width:820px)", CSS)
@@ -206,15 +206,13 @@ if __name__ == "__main__":
 
 class AgentWorkstationTests(unittest.TestCase):
     def test_central_robot_agent_same_as_image(self):
-        for marker in ("pd-robot", "pd-ear left", "pd-ear right",
-                       "pd-eye left", "pd-eye right",
-                       "pd-smile", "pd-heart", "♥", "pd-base",
-                       "#ff303b", "pdFloat"):
+        for marker in ("upg-orb", "drawUpgOrb", "upg-orb-name",
+                       "Aronic living core", "#ff303b"):
             self.assertIn(marker, HTML, marker)
 
     def test_features_scattered_both_sides_circuit_lines(self):
-        for marker in ("pd-workspace", "pd-circuit", "pdDash",
-                       "pd-modules", "pd-extra", "pd-orbit"):
+        for marker in ("simple-panels", "simple-core",
+                       "simple-grid", "simple-output"):
             self.assertIn(marker, HTML, marker)
         for title in ("Chat", "Voice", "Vision", "Operator", "Research",
                       "Documents", "Automation", "Plugins", "Memory",
@@ -222,11 +220,9 @@ class AgentWorkstationTests(unittest.TestCase):
             self.assertIn('"' + title + '"', HTML, title)
 
     def test_backdrop_panels_real_data(self):
-        for marker in ("COMMUNICATION OVERVIEW", "TASKS", "AGENT STATUS",
-                       "ACTIVE PROJECTS", "SYSTEM LOAD",
+        for marker in ("Communication", "Tasks", "Agent Status",
                        "agentComm", "agentTasks", "agentStatus",
-                       "agentProjects", "agentNetwork",
-                       'api("/api/v5/status"', 'api("/api/v5/projects"',
+                       'api("/api/v5/status"',
                        'api("/api/final/tasks"', 'api("/api/nextgen"'):
             self.assertIn(marker, HTML, marker)
 
@@ -263,17 +259,18 @@ class Agent2WorkstationCopyTests(unittest.TestCase):
                      'class="nav-item"', "38bdf8", "7dd3fc", "04101f"):
             self.assertNotIn(gone, HTML, gone)
         for marker in ('id="viewJump"', 'id="homeBtn"', 'id="stopBtn"',
-                       'class="foot-bar"', "build 2026-12-23-agent11"):
+                       'class="foot-bar"', "build 2026-12-24-agent20"):
             self.assertIn(marker, HTML, marker)
 
     def test_dashboard_copy_search_nav_monitors_platform(self):
-        for marker in ("pd-dashboard", "pd-workspace", "pd-circuit",
-                       "pd-robot", "pd-modules", "pd-rail",
-                       "COMMAND CENTER / OVERVIEW",
-                       "COMMUNICATION OVERVIEW", "AGENT STATUS",
-                       "ACTIVE PROJECTS", "SYSTEM LOAD",
-                       "AI CORE: PERSONAL AGENT"):
+        for marker in ("simple-home", "simple-topbar", "simple-panels",
+                       "pd-robot", "simple-grid", "simple-output",
+                       "Communication", "Tasks", "Agent Status"):
             self.assertIn(marker, HTML, marker)
+
+    def test_no_iso_3d_deck(self):
+        for gone in ("iso-", "conduit", "pedestal", "rotateX(2deg)"):
+            self.assertNotIn(gone, HTML, gone)
 
     def test_black_blood_red_hacker_palette(self):
         for marker in ("--bg:#050505", "--red:#e00000",
@@ -289,9 +286,9 @@ class Agent3ViewportTests(unittest.TestCase):
     4+4 tiles nerve lines se robot se jude."""
 
     def test_robot_layout_before_dashboard(self):
-        for marker in ("pd-extra", "pd-circuit", "pd-stage",
-                       '["chat","💬","Chat"]', '["system","⚙","System"]',
-                       '["documents","📄","Documents"]',
+        for marker in ("simple-grid", "simple-ring", "simple-output",
+                       '["chat","💬","Chat","Dialogue engine"]', '["system","⚙️","System","Settings & UI"]',
+                       '["documents","📄","Documents","Files & docs"]',
                        "Developed by", "Malik Ahsan"):
             self.assertIn(marker, HTML, marker)
         self.assertNotIn("UPTIME</small>", HTML)
@@ -343,7 +340,7 @@ class Agent7ActiveButtonTests(unittest.TestCase):
     def test_navigate_marks_active_view(self):
         for marker in ('querySelectorAll("[data-view]")',
                        'b.setAttribute("aria-current", "page")',
-                       'c.dataset.view = view',
+                       "card.dataset.view = id",
                        'data-view="home"', 'data-view="settings"'):
             self.assertIn(marker, HTML, marker)
 
@@ -353,3 +350,9 @@ class Agent7ActiveButtonTests(unittest.TestCase):
                        'markToggle("autoModeBtn", autoMode)',
                        'markToggle("geminiLiveBtn", true)'):
             self.assertIn(marker, HTML, marker)
+
+class UpgradedZipUiTests(unittest.TestCase):
+    def test_upgraded_orb_shell(self):
+        for token in ("upg-orb", "drawUpgOrb", "Aronic living core",
+                      "grid-template-areas", "simple-panels", "simple-grid"):
+            self.assertIn(token, HTML)

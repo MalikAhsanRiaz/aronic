@@ -1,3 +1,56 @@
+## Final ZIP (build 2026-12-24-agent20)
+
+## 2026-12-24-agent20 — har installed app + strong mind
+- App discovery: Start Menu/Desktop shortcuts, UWP AppsFolder, registry (Uninstall/App Paths), common install folders; cache refresh.
+- Fuzzy/Roman Urdu naam match (vs code, word, eksel, krom, watsap), ambiguous naam par sawal, na mile to Roman Urdu error + qareebi tajweez, mashhoor site browser fallback sirf installed na ho to, window saamne.
+- Mind (aronic_core/mind.py): Urdu/Roman/English mixed samajh, context (us ko/wo wala), task planning, tool selection, ambiguity par clarification, action se pehle self-check, correction/preference se seekhna, deterministic command pehle aur qwen3:8b LLM fallback.
+- 625 tests pass (186 main + 439 core).
+
+
+## 2026-12-24-agent19 — social apps + shutdown/restart fix
+
+- WhatsApp/Facebook/Instagram/TikTok/YouTube har shakal mein khulte hain (kholo/open karo/open X/insta/fb/yt), installed app pehle warna browser, WhatsApp web fallback.
+- Shutdown/restart ki Dec22 wali shaklein wapis (laptop band kar do/off karo/restart kar do), bare "band karo" awaz rokna hi hai, shutdown cancel alag.
+
+## 2026-12-24-agent18 — upgraded zip orb-core UI
+
+- Malik ke aronic-upgraded.zip wala UI: app-shell (feature sidebar | living orb stage | right panels), particle orb core, asal data/views, features preserve.
+
+## 2026-12-24-agent17 — optional Ursina 3D mode
+- Malik ka Ursina 3D HUD code optional mode bana: aronic_3d.py + START-3D.bat.
+- Card click par browser mein asal Aronic view khulta hai, status /api/status se asal data, server band ho to offline.
+- Web UI (agent16 simple home) bilkul waisi hi hai. Ursina optional hai, requirements mein note hai.
+
+## 2026-12-24-agent16 — simple home UI, 3D iso hataya
+- Malik: agent15 3D UI tabah ho gaya — iso deck/conduits/pedestal khatam.
+- Simple home: topbar ARONIC + status, Communication/Tasks/Agent Status panels asal API data, center robot ring, feature grid cards (active solid red), output panel.
+- Backend/security/voice/model/settings sab preserve. 582 tests pass (186 main + 396 core).
+
+
+## 2026-12-24-agent15 — 3D Isometric Command Center
+- Malik reference UI exact baseline: deck perspective, HUD cards asal API data, left/right tile rails conduits robot pedestal, state bar asal voice state se sync.
+- 583 tests pass (186 main + 397 core).
+
+
+## 2026-12-24-agent14 — zero-bloat cleanup + UI arrangement settings
+- Docs 25 stub files hataye; sirf README, ARCHITECTURE, SECURITY, AUDIT, CHANGELOG (era map AUDIT mein merge).
+- Dead duplicate ultimate._PLUGIN_RUNNER hataya (live copy ultimate_pro mein).
+- Monolith extraction: server config/security aronic_core/server_security.py mein, aronic.py re-export (compat).
+- UI Arrangement settings (ui-settings.css/js): presets Focus/Voice-Live/Workstation/Reset, panel toggle, dock, density, accent, typography, motion toggle, Alt+1/2/3/0 shortcuts, mic/VAD/barge-in/trust indicator, localStorage schema v1 + export/import + corrupt fallback.
+- 581 tests pass (186 main + 395 core).
+
+
+## 2026-12-24-agent13 — upgrade pass (jo refactor reh gaya tha)
+- Security enforcement: action-name variants (email.send, EmailSend) ab confirmation se nahi bachte; unknown action power-user tier; ghalat trust-tier fail-closed read-only; cloud URL SSRF (private/metadata/numeric IP) band, redirect par Authorization leak band, 2MB response cap; plugin manifest strict (env sirf apni service, nested secret reject, symlink state write refuse); browser_open private host band.
+- Voice: core VAD (800ms hangover, pre-roll, adaptive noise floor), mic device selection stale-id safe, STT Roman Urdu config (invalid roman_ur language fix, model cache, hallucination safai), wake sirf jumlay ke shuru par, stop words ruko/band karo (bare band karo ab shutdown NAHI, sirf pc/laptop band karo), UI voice state sync.
+- Monolith pehli extraction: aronic_core/textutil.py (TTS/transcript/model-name helpers), naam wohi, behavior wohi. Era modules ka map docs/AUDIT.md mein — koi dead nahi, rename/shim plan likha hai.
+- Env examples runtime keys se match; requirements upper bounds + lock dobara banane ka tareeqa.
+- 576 tests pass (186 main + 390 core).
+
+- Audit security patches, tiered trust modes aur voice state ke saath
+  final saaf ZIP dobara banayi gayi.
+- 517 tests pass (186 main + 331 core), dobara run karke verify.
+
 ## Audit security patches
 
 - Provider URL validation sakht (spoof local URL reject), persisted
@@ -222,4 +275,4 @@
 
 ## New UI — build 2026-12-23-newui1
 
-UI completely scratch se dobara bani (purana markup/CSS kuch nahi bacha), saare features nayi UI mein wire hain. 464 tests pass (186 main + 278 core). Tafseel: docs/NEW-UI.md
+UI completely scratch se dobara bani (purana markup/CSS kuch nahi bacha), saare features nayi UI mein wire hain. 464 tests pass (186 main + 278 core). Tafseel: docs/AUDIT.md

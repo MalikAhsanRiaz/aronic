@@ -34,6 +34,7 @@ import re
 
 from .language import detect_language, normalize
 from .models import Intent
+from .voice import is_stop_command
 
 SERVICES = {
     "fiverr": "fiverr", "upwork": "upwork", "linkedin": "linkedin",
@@ -44,6 +45,15 @@ SERVICES = {
     "google mail": "gmail",
 }
 _BROWSERS = {"chrome", "browser", "google chrome", "edge", "firefox"}
+# Social sites: app installed ho to wo, warna browser URL (aronic.py
+# open_site). Pehle ye generic open_app mein girte thay aur installed
+# na hon to kuch khulta hi nahi tha.
+SOCIAL_SITES = {
+    "facebook": "https://www.facebook.com", "fb": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com",
+    "insta": "https://www.instagram.com", "ig": "https://www.instagram.com",
+    "tiktok": "https://www.tiktok.com", "tik tok": "https://www.tiktok.com",
+}
 _OPEN_WORDS = ("open", "launch", "start", "kholo", "khol", "kholna",
                "کھولو", "کھول")
 # Urdu-script keyword -> latin concept, used for substring checks.
@@ -165,10 +175,12 @@ def _parse_segment(raw: str, lang: str) -> Intent:
         return any(p in low or p in norm for p in phrases)
 
     # 1. Emergency stop -------------------------------------------------
-    if norm in ("aroni stop", "stop aroni", "aronic stop", "stop", "stop aronic", "emergency stop",
-                "ruk jao", "rukjao", "ruk ja", "رک جاؤ", "رک جاو", "رکو") \
-            or re.search(r"\b((?:aroni|aronic)\s+stop|ruk\s+jao)\b", norm) \
-            or "رک جاؤ" in text or "رک جاو" in text:
+    # Poora jumla sirf rukne ka hukm ho tab hi (is_stop_command):
+    # stop/ruko/band karo/chup karo/bas karo + Urdu shaklain, wake
+    # naam ke saath bhi. "chrome band karo" / "youtube roko" mein
+    # cheez ka naam hai, wo close/pause hi rahega, stop nahi.
+    if is_stop_command(text) or norm in ("stop aroni", "stop aronic",
+                                         "rukjao"):
         return _intent("emergency_stop", text, lang, {}, 1.0)
 
     # 2. Email send (before generic message/whatsapp) -------------------
@@ -236,7 +248,7 @@ def _parse_segment(raw: str, lang: str) -> Intent:
                        {"contact": contact, "message": message})
 
     # 4. YouTube ---------------------------------------------------------
-    is_yt = has("youtube", "you tube", _UR["youtube"])
+    is_yt = has("youtube", "you tube", _UR["youtube"]) or bool(re.search(r"\byt\b", low))
     if is_yt or (has("video", "gana", "song") and has("chalao", "play")):
         if has("pause", "roko", "rok do"):
             return _intent("youtube_control", text, lang,
@@ -302,6 +314,16 @@ def _parse_segment(raw: str, lang: str) -> Intent:
                 slots["contact"] = _clean(m.group(1))
             return _intent("whatsapp_read", text, lang, slots)
         return _intent("whatsapp_open", text, lang, {})
+
+    # 5b. Facebook / Instagram / TikTok open -----------------------------
+    for _alias, _url in SOCIAL_SITES.items():
+        _hit = bool(re.search(r"\b" + re.escape(_alias) + r"\b", low)) \
+            if len(_alias) <= 3 else has(_alias)
+        if _hit and has(*_OPEN_WORDS, "chalao", "chala"):
+            _site = {"fb": "facebook", "insta": "instagram",
+                     "ig": "instagram", "tik tok": "tiktok"}.get(_alias, _alias)
+            return _intent("browser_open", text, lang,
+                           {"app": _site, "url": _url})
 
     # 6. Freelancing inbox / drafts --------------------------------------
     service = _service_in(low)
@@ -573,14 +595,17 @@ def _parse_segment(raw: str, lang: str) -> Intent:
     # 14. Open app / browser -------------------------------------------------
     if has(*_OPEN_WORDS) or _UR["chrome"] in text:
         app = ""
-        m = re.search(r"\b(?:open|launch|start)\s+(?:the\s+|a\s+)?(.+?)$",
+        # "facebook open karo" pehle app="karo" ban raha tha: X-verb
+        # wali shakal pehle, verb-X baad mein.
+        m = re.search(r"^(.+?)\s+(?:kholo|khol|open|launch|start|کھولو|کھول)\b",
                       text, re.I)
-        if m:
+        if m and _clean(m.group(1)).lower() not in ("open", "launch", "start"):
             app = _clean(m.group(1))
         if not app:
-            m = re.search(r"^(.+?)\s+(?:kholo|khol|open|کھولو|کھول)\b",
+            m = re.search(r"\b(?:open|launch|start)\s+(?:the\s+|a\s+)?(.+?)$",
                           text, re.I)
-            app = _clean(m.group(1)) if m else ""
+            if m:
+                app = _clean(m.group(1))
         if _UR["chrome"] in text:
             app = "chrome"
         app = re.sub(r"\s+(karo|kar do|please)$", "", app, flags=re.I)
@@ -617,8 +642,9 @@ def parse_intents(text: str) -> list[Intent]:
     text = str(text).strip()
     lang = detect_language(text)
     # Whole-command emergency stop wins over compound splitting.
-    if normalize(_strip_wake(text)) in ("stop",) or \
-            normalize(text) in ("aroni stop", "aronic stop", "ruk jao", "رک جاؤ"):
+    # (Message body wala "ke ruko" poora jumla nahi, is liye safe hai.)
+    if is_stop_command(text) or \
+            normalize(text) in ("stop aroni", "stop aronic", "rukjao"):
         return [_intent("emergency_stop", text, lang, {}, 1.0)]
     segments = _split_compound(text)
     if not segments:

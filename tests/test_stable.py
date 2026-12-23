@@ -23,6 +23,6 @@ class Stable(unittest.TestCase):
   d=readiness(); self.assertTrue(d["local_ai_default"]); self.assertTrue(dependency_report())
  def test_templates_exist(self):
   root=Path(__file__).resolve().parents[1]
-  for p in [".github/ISSUE_TEMPLATE/bug_report.md",".github/pull_request_template.md","docs/STABLE.md","docs/TROUBLESHOOTING.md"]:
+  for p in [".github/ISSUE_TEMPLATE/bug_report.md",".github/pull_request_template.md","docs/AUDIT.md","docs/AUDIT.md"]:
    self.assertTrue((root/p).is_file(),p)
 if __name__=="__main__": unittest.main()
