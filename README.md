@@ -26,11 +26,10 @@ karo, istemaal karo, badlo, contribute karo.
 
 ![Aronic screenshot](docs/screenshot.png)
 
-*Ye mojooda build ki asal screenshot hai — living orb core, left
-feature tiles, right live panels. Upar "Gemini + Local · qwen3:8b
-tayyar hai" aur Agent Status mein LISTENING nazar aa raha hai.
-Communication/Tasks panels us lamhay load ho rahay thay, is liye
-wahan dash nazar aa raha hai.*
+*Ye tasveer purani screen ki hai. Mojooda build ki screen living orb
+core wali hai — left feature tiles, right live panels, upar
+"Gemini + Local · qwen3:8b tayyar hai" aur Agent Status mein
+LISTENING. Nayi asal screenshot jald yahan update hogi.*
 
 ## Kya kya karta hai
 
