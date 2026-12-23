@@ -179,7 +179,7 @@ class InterfaceTests(unittest.TestCase):
                      "pc-examples", 'class="eyebrow"',
                      "Voice input works best"):
             self.assertNotIn(gone, body)
-        for marker in ('<details class="settings">', ">Settings<",
+        for marker in ('<details class="settings"', ">Settings<",
                        'id="micBtn"', ">Bolo<", 'id="autoModeToggle"',
                        'id="roomModeToggle"', 'id="checkLink"'):
             self.assertIn(marker, body)
@@ -278,10 +278,11 @@ class DesktopAppTests(unittest.TestCase):
         self.assertTrue(path.endswith("webview"))
         clean = self.read_file("CLEAN-OLD.bat")
         self.assertIn('cd /d "%~dp0"', clean)
-        # Settings folder (%APPDATA%\ARONIC AI\webview) ko haath nahi
-        # lagna chahiye; sirf puranay shortcuts/exe saaf hon
-        self.assertNotIn("ARONIC AI\\webview", clean)
-        self.assertNotIn('rmdir /s /q "%APPDATA%', clean)
+        # Settings/Local Storage ko haath nahi lagna chahiye; sirf
+        # WebView2 HTTP cache (purani UI) saaf ho, poora folder nahi
+        self.assertNotIn("Default\\\\Local Storage", clean)
+        self.assertNotIn('rmdir /s /q "%APPDATA%\\ARONIC AI\\webview"', clean)
+        self.assertIn("EBWebView\\Default\\Cache", clean)
         self.assertIn("Startup\\ARONIC AI.lnk", clean)
         self.assertIn("Programs\\ARONIC AI.lnk", clean)
 
@@ -1147,10 +1148,11 @@ class VisualDesktopTests(unittest.TestCase):
                 "aronic-pin": "123456",
                 "aronic-gemini-reply-cache": "{}",
                 "other": "x"}, path=path)
-            self.assertIn("aronic-gemini-key", saved)
+            # Professional: API key plaintext backup mein kabhi nahi
+            self.assertNotIn("aronic-gemini-key", saved)
             self.assertNotIn("aronic-pin", saved)
             loaded = aronic.load_settings_backup(path)
-            self.assertEqual(loaded["aronic-gemini-key"], "key1,key2")
+            self.assertNotIn("aronic-gemini-key", loaded)
             self.assertIn("Malik", loaded["aronic-memory-v1"])
             self.assertEqual(aronic.load_settings_backup(
                 os.path.join(tmp, "nahi.json")), {})
@@ -1174,7 +1176,7 @@ class VisualDesktopTests(unittest.TestCase):
                  "aronic-memory-v1": "{}"}, path=path)
             aronic.save_settings_backup({}, path=path)
             loaded = aronic.load_settings_backup(path)
-            self.assertEqual(loaded["aronic-gemini-key"], "k1")
+            self.assertNotIn("aronic-gemini-key", loaded)
             aronic.save_settings_backup(
                 {}, path=path, deleted=["aronic-gemini-key"])
             loaded = aronic.load_settings_backup(path)

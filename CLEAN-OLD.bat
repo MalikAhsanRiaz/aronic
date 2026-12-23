@@ -1,6 +1,15 @@
 @echo off
 cd /d "%~dp0"
 echo Purana ARONIC AI data saaf ho raha hai...
+rem Chalti hui purani app pehle band karo, warna Desktop wali
+rem purani exe delete/copy nahi hoti aur purani screen khulti hai
+taskkill /IM ARONIC.exe /F >nul 2>nul
+timeout /t 2 /nobreak >nul
+rem WebView2 ka HTTP cache saaf karo (purani UI wahi se ati thi).
+rem Local Storage (keys/settings/memory) ko haath NAHI lagana.
+rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\Cache" 2>nul
+rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\Code Cache" 2>nul
+rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\GPUCache" 2>nul
 rmdir /s /q dist 2>nul
 rmdir /s /q build 2>nul
 rmdir /s /q __pycache__ 2>nul

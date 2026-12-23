@@ -6,6 +6,8 @@ if not exist "dist\ARONIC.exe" (
     pause
     exit /b 1
 )
+taskkill /IM ARONIC.exe /F >nul 2>nul
+timeout /t 2 /nobreak >nul
 copy /y "dist\ARONIC.exe" "%USERPROFILE%\Desktop\ARONIC.exe" >nul
 if errorlevel 1 (
     echo Desktop par copy nahi hua. ARONIC AI agar chal raha hai to band karke dobara try karo.
@@ -15,6 +17,15 @@ if errorlevel 1 (
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ARONIC AI.lnk\"); $s.TargetPath=\"$env:USERPROFILE\Desktop\ARONIC.exe\"; $s.WorkingDirectory=\"$env:USERPROFILE\Desktop\"; $s.IconLocation=\"$env:USERPROFILE\Desktop\ARONIC.exe\"; $s.Save()"
 if errorlevel 1 echo Start Menu shortcut nahi bana, Desktop wali app phir bhi chalegi.
 echo.
+rem Pakka karo Desktop par NAYI exe gayi hai, purani nahi reh gayi
+for /f %%H in ('certutil -hashfile "dist\ARONIC.exe" SHA256 ^| findstr /r /v "hash CertUtil"') do set NEWHASH=%%H
+for /f %%H in ('certutil -hashfile "%USERPROFILE%\Desktop\ARONIC.exe" SHA256 ^| findstr /r /v "hash CertUtil"') do set DESKHASH=%%H
+if not "%NEWHASH%"=="%DESKHASH%" (
+    echo Desktop par purani app reh gayi hai. ARONIC band karke INSTALL-APP.bat dobara chalao.
+    pause
+    exit /b 1
+)
+echo Nayi app pakki lag gayi. Screen ke neeche dayein taraf build number dikhega.
 echo ARONIC AI Desktop aur Start Menu mein lag gaya.
 set /p AUTO="Laptop on hote hi ARONIC AI khud khule? (Y/N) "
 if /i "%AUTO%"=="Y" (

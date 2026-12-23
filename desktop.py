@@ -170,10 +170,26 @@ def start_server(lan=False):
     thread.start()
     aronic.preload_ollama_async()  # local model garam, pehla jawab fori
     aronic.warm_caches_async()  # app/profile scan pehle se tayyar
-    return server, "http://127.0.0.1:%d/" % server.server_address[1]
+    return server, ("http://127.0.0.1:%d/?v=%s"
+                    % (server.server_address[1], aronic.BUILD_ID))
+
+
+def check_ui():
+    """Bundle ke andar nayi UI hai ya nahi — build marker check."""
+    try:
+        with open(os.path.join(resource_dir(), "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+    except Exception as exc:
+        print("UI nahi mili:", exc); return 1
+    if aronic.BUILD_ID in html and "build-marker" in html:
+        print("UI build tayyar hai:", aronic.BUILD_ID); return 0
+    print("Purani UI bundle mein hai, build marker nahi mila."); return 1
 
 
 def main():
+    if "--check-ui" in sys.argv:
+        return check_ui()
     if "--check-visual" in sys.argv:
         return check_visual()
     if webview is None:

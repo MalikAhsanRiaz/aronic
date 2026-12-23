@@ -39,6 +39,12 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+findstr /c:"2026-12-23-stylish2" index.html >nul
+if errorlevel 1 (
+    echo index.html purana hai, build marker nahi mila. Nayi zip dobara extract karo.
+    pause
+    exit /b 1
+)
 python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "aronic.ico;." --add-data "docs;docs" --add-data "plugins;plugins" --add-data "marketplace;marketplace" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --collect-submodules aronic_core --hidden-import keyring --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
@@ -49,6 +55,12 @@ if not exist "dist\ARONIC.exe" (
 rem Exe ke ANDAR visual hissa hai ya nahi, ye bhi pakka karo - pehle
 rem sirf build walay Python mein check hota tha, bundle se hissa
 rem ghayab ho to WhatsApp/YouTube wala kaam khamoshi se fail hota tha
+"dist\ARONIC.exe" --check-ui
+if errorlevel 1 (
+    echo Exe ke andar purani UI hai. BUILD-APP.bat dobara chalao.
+    pause
+    exit /b 1
+)
 "dist\ARONIC.exe" --check-visual
 if errorlevel 1 (
     echo.

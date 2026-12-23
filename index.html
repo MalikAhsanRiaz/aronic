@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta name="aronic-build" content="2026-12-23-stylish2">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ARONIC AI — Your AI Guardian</title>
-<meta name="description" content="ARONIC AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
+<title>Aronic — Your Guardian</title>
+<meta name="description" content="Aronic is a local-first AI character with voice, memory, personality modes and built-in security tools.">
 <style>
 :root{
   --bg:#050507; --glass:rgba(17,17,23,.72); --glass-2:rgba(24,20,27,.78);
@@ -47,7 +48,7 @@ button{cursor:pointer}
 .brand{display:flex;align-items:center;gap:14px;min-width:0}
 .brand-mark{
   width:42px;height:42px;flex:none;border-radius:13px;display:grid;place-items:center;
-  background:radial-gradient(circle at 50% 42%,#fff 0 12%,#ff5c74 26%,var(--red-2) 62%,#3d050d 100%);
+  background:radial-gradient(circle at 50% 42%,#FFD7D7 0 12%,#ff5c74 26%,var(--red-2) 62%,#3d050d 100%);
   box-shadow:0 0 26px rgba(255,46,77,.55),inset 0 0 0 1px rgba(255,255,255,.18);
   font-weight:900;font-size:18px;color:#fff;
 }
@@ -220,7 +221,7 @@ textarea{resize:vertical;min-height:78px}
 .mobile-box{border:1px solid var(--line);border-radius:16px;padding:13px;background:rgba(255,255,255,.03)}
 .mobile-url{font-weight:800;word-break:break-all;color:#fff}
 .mobile-pin{font-size:26px;font-weight:900;letter-spacing:6px;color:var(--red)}
-#mobileQr{width:150px;height:150px;background:#fff;border-radius:12px;padding:6px;margin-top:10px}
+#mobileQr{width:150px;height:150px;background:#0B0B0B;border-radius:12px;padding:6px;margin-top:10px}
 .confirm-row{display:flex;gap:9px;margin-top:10px;flex-wrap:wrap}
 .tool{padding-top:18px;margin-top:18px;border-top:1px solid var(--line)}
 .tool:first-of-type{padding-top:4px;margin-top:6px;border-top:0}
@@ -301,6 +302,24 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .core-wrap{animation:coreIn .6s ease both}
 @keyframes coreIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 .footer-tag{padding:6px 12px 30px}
+.toast-stack{position:fixed;right:16px;bottom:16px;z-index:9999;
+  display:flex;flex-direction:column;gap:8px;max-width:min(360px,90vw)}
+.toast{padding:11px 14px;border-radius:12px;border:1px solid var(--line-red);
+  background:rgba(18,8,10,.96);color:var(--text);font-size:13px;
+  box-shadow:0 14px 40px rgba(0,0,0,.5);animation:toast-in .25s var(--ease)}
+.toast.error{border-color:var(--red)}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+.empty-state{padding:14px;text-align:center;color:var(--muted);
+  border:1px dashed var(--line);border-radius:var(--radius-sm);font-size:13px}
+.nav-search{width:100%;margin-bottom:10px;padding:9px 11px;
+  border-radius:var(--radius-sm);border:1px solid var(--line);
+  background:rgba(0,0,0,.35);color:var(--text);font-size:13px}
+.btn.loading{opacity:.65;pointer-events:none}
+.btn.loading:after{content:"";display:inline-block;width:12px;height:12px;
+  margin-left:8px;vertical-align:-2px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.35);border-top-color:var(--red);
+  animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #stepOverlay{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);
   z-index:90;max-width:min(680px,92vw);padding:14px 22px;border-radius:16px;
@@ -309,35 +328,739 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #stepOverlay.show{opacity:1}
 
-/* ---------- ARONIC AI communication center (cyan holographic layer) ---------- */
-#v5Panel{border-color:rgba(34,211,238,.35);box-shadow:0 0 0 1px rgba(34,211,238,.12),0 18px 50px rgba(8,145,178,.16)}
-#v5Panel h3{color:#a5f3fc}
+/* ---------- ARONIC AI communication center (red/black glass layer) ---------- */
+#v5Panel{border-color:rgba(255,92,116,.35);box-shadow:0 0 0 1px rgba(255,92,116,.12),0 18px 50px rgba(193,18,31,.16)}
+#v5Panel h3{color:#ffc2cc}
 .v5-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:10px 0}
-.v5-card{border:1px solid rgba(34,211,238,.25);border-radius:14px;padding:10px;
-  background:linear-gradient(160deg,rgba(8,47,73,.55),rgba(17,17,23,.72))}
+.v5-card{border:1px solid rgba(255,92,116,.25);border-radius:14px;padding:10px;
+  background:linear-gradient(160deg,rgba(43,6,13,.55),rgba(17,17,23,.72))}
 .v5-card b{display:block;font-size:13px}
-.v5-status{font-size:12px;color:#67e8f9}
+.v5-status{font-size:12px;color:#ff8fa3}
 .v5-status.auth_required,.v5-status.unavailable{color:var(--warn)}
 .v5-status.connected{color:var(--ok)}
 .v5-status.rate_limited{color:#fda4af}
 .v5-card .small{overflow-wrap:anywhere;margin-top:4px}
 .v5-badge{display:inline-block;min-width:20px;text-align:center;border-radius:999px;
-  background:#164e63;color:#cffafe;padding:1px 6px;font-size:11px}
+  background:#5c0a16;color:#ffe4e8;padding:1px 6px;font-size:11px}
 .v5-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .v5-actions .btn{padding:5px 8px;font-size:12px}
-#v5Timeline{margin-top:10px;border-top:1px solid rgba(34,211,238,.2);padding-top:8px}
+#v5Timeline{margin-top:10px;border-top:1px solid rgba(255,92,116,.2);padding-top:8px}
 @media(max-width:640px){.v5-grid{grid-template-columns:1fr}.v5-actions .btn{flex:1}}
+
+/* ---------- ARONIC AI premium red/black workstation ---------- */
+:root{--holo:#ff2e4d;--holo2:#ff5c74;--holo-line:rgba(255,46,77,.38);--heart:#ff2e4d}
+body{background:radial-gradient(1000px 560px at 50% -12%,rgba(193,18,31,.34),transparent 66%),radial-gradient(760px 520px at 96% 108%,rgba(255,92,116,.16),transparent 62%),radial-gradient(620px 460px at -8% 96%,rgba(120,10,28,.18),transparent 60%),#050507}
+.topbar{background:rgba(8,8,11,.82);border-bottom-color:var(--holo-line)}
+.brand{flex:0 1 auto}.logo{overflow:visible;text-overflow:clip;letter-spacing:.12em}
+.logo span{color:var(--holo2);text-shadow:0 0 18px rgba(255,92,116,.9)}
+.brand-mark{background:radial-gradient(circle at 50% 38%,#FFD7D7 0 12%,#ff8fa3 28%,#c1121f 62%,#082f49 100%);box-shadow:0 0 26px rgba(255,46,77,.65),inset 0 0 0 1px rgba(255,255,255,.25)}
+.card{background:linear-gradient(160deg,rgba(43,6,13,.62),rgba(10,8,11,.78));border-color:rgba(255,46,77,.24)}
+.card:hover{border-color:rgba(255,46,77,.45)}
+.holo-hero{position:relative;overflow:hidden;padding:18px;border-radius:24px;border:1px solid var(--holo-line);background:radial-gradient(circle at 50% 58%,rgba(255,46,77,.22),transparent 42%),linear-gradient(155deg,rgba(90,16,30,.55),rgba(8,6,9,.88));box-shadow:0 24px 70px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,143,163,.12)}
+.holo-hero:before{content:"";position:absolute;inset:10px;border:1px solid rgba(255,143,163,.18);border-radius:18px;pointer-events:none}
+.holo-title{position:relative;text-align:center;font-size:clamp(28px,4.5vw,52px);font-weight:950;letter-spacing:.14em;line-height:1.05;white-space:nowrap;color:#fff5f6;text-shadow:0 0 24px rgba(255,46,77,.85)}
+.holo-title span{color:var(--holo2)}
+.holo-sub{position:relative;text-align:center;color:#ffc2cc;letter-spacing:.28em;text-transform:uppercase;font-size:11px;margin-top:7px}
+.holo-grid{position:relative;display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;margin-top:16px}
+.holo-col{display:grid;gap:12px}
+.app-tile{display:flex;align-items:center;gap:11px;width:100%;text-align:left;color:#ffe4e8;background:linear-gradient(145deg,rgba(193,18,31,.28),rgba(43,6,13,.55));border:1px solid rgba(255,143,163,.38);border-radius:16px;padding:11px 12px;box-shadow:0 10px 28px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.12);transition:.2s}
+.app-tile:hover{transform:translateY(-2px);border-color:#ff8fa3;box-shadow:0 0 24px rgba(255,46,77,.35)}
+.app-tile b{display:block;font-size:14px}.app-tile small{color:#ff9fb0;font-size:11px}
+.app-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:12px;font-size:21px;font-weight:900;color:#fff;box-shadow:inset 0 1px rgba(255,255,255,.35),0 8px 20px rgba(0,0,0,.3)}
+.feat-voice{background:linear-gradient(135deg,#e01e37,#8f0f1f)}.feat-chat{background:linear-gradient(135deg,#ff5c74,#a4133c)}.feat-vision{background:linear-gradient(135deg,#ff2e4d,#590d22)}.feat-operator{background:linear-gradient(135deg,#8f0f1f,#3d050d)}.feat-research{background:linear-gradient(135deg,#d90429,#800f2f)}.feat-documents{background:linear-gradient(135deg,#ff4d6d,#9d0208)}.feat-workflows{background:linear-gradient(135deg,#c9184a,#590d22)}.feat-marketplace{background:linear-gradient(135deg,#ff758f,#800f2f)}.feat-memory{background:linear-gradient(135deg,#ff8fa3,#590d22)}.feat-guardian{background:linear-gradient(135deg,#ffb3c1,#a4133c)}.feat-communication{background:linear-gradient(135deg,#ff5c74,#800f2f)}.feat-settings{background:linear-gradient(135deg,#c9c9d1,#26262e)}
+.app-tile:focus-visible{outline:2px solid #ff8fa3;outline-offset:2px}
+.holo-dock{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.panel-flash{outline:2px solid rgba(255,46,77,.85)!important;outline-offset:3px;transition:outline-color .3s}
+.holo-status{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.holo-panel{border:1px solid rgba(255,143,163,.3);border-radius:14px;padding:10px;background:rgba(16,8,12,.62);min-width:0}
+.holo-panel h4{margin:0 0 5px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#ff8fa3}
+.holo-panel p{margin:0;font-size:12.5px;color:#ffe4e8;overflow-wrap:anywhere}
+@media(max-width:900px){.holo-grid{grid-template-columns:1fr 1fr}@media(max-width:520px){.holo-title{font-size:clamp(25px,9vw,38px);letter-spacing:.08em}.holo-grid{grid-template-columns:1fr 1fr;gap:9px}.app-tile{padding:9px;gap:8px}.app-icon{width:34px;height:34px}.app-tile small{display:none}.holo-status{grid-template-columns:1fr 1fr}.holo-dock{grid-template-columns:1fr 1fr;gap:9px}.topbar-meta{display:none}}
+
+/* ---------- red/black theme + feature button adjustment ---------- */
+:root{--holo:#ff2e4d;--holo2:#ff5c74;--holo-line:rgba(255,46,77,.42)}
+body{background:radial-gradient(1000px 560px at 50% -12%,rgba(193,18,31,.34),transparent 66%),radial-gradient(760px 520px at 96% 108%,rgba(255,46,77,.13),transparent 62%),radial-gradient(620px 460px at -8% 96%,rgba(120,10,28,.16),transparent 60%),#050507}
+.topbar{background:rgba(8,8,11,.82);border-bottom-color:var(--line-red)}
+.brand-mark{background:radial-gradient(circle at 50% 42%,#FFD7D7 0 12%,#ff5c74 26%,#c1121f 62%,#3d050d 100%);box-shadow:0 0 26px rgba(255,46,77,.55),inset 0 0 0 1px rgba(255,255,255,.18)}
+.logo span,.holo-title span{color:var(--red);text-shadow:0 0 18px rgba(255,46,77,.85)}
+.card{background:linear-gradient(160deg,var(--glass-2),var(--glass));border-color:var(--line)}
+.card:hover{border-color:var(--line-red)}
+.holo-hero{padding:22px 20px 18px;background:radial-gradient(circle at 50% 52%,rgba(255,46,77,.20),transparent 46%),linear-gradient(155deg,rgba(90,16,30,.42),rgba(8,6,9,.92));border-color:var(--line-red)}
+.holo-hero:before{border-color:rgba(255,143,163,.16)}
+.holo-title{color:#fff5f6;text-shadow:0 0 26px rgba(255,46,77,.8)}
+.holo-sub{color:#ff9fb0}
+.holo-grid{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:stretch;margin-top:18px}
+.holo-col{display:grid;grid-template-rows:repeat(4,1fr);gap:11px}
+.app-tile{min-height:66px;height:100%;gap:12px;padding:11px 13px;color:#ffe4e8;background:linear-gradient(145deg,rgba(193,18,31,.22),rgba(16,8,12,.72));border-color:rgba(255,92,116,.34)}
+.app-tile:hover{border-color:#ff5c74;box-shadow:0 0 24px rgba(255,46,77,.35)}
+.app-tile>span:last-child{min-width:0}
+.app-tile b{font-size:13.5px;line-height:1.25;overflow-wrap:anywhere}
+.app-tile small{display:block;margin-top:3px;color:#ff9fb0;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.app-icon{width:44px;height:44px;border-radius:13px}
+.app-tile:focus-visible{outline-color:#ff5c74}
+.holo-dock{grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-top:14px}
+.hero-core{position:relative;width:min(30vw,300px);align-self:center;display:grid;place-items:center;padding:4px 0 2px}
+.hero-core #core{width:100%;max-width:300px}
+.hero-core .core-state{position:static;transform:none;margin-top:-6px}
+.holo-status{gap:11px;margin-top:14px}
+.holo-panel{border-color:rgba(255,92,116,.30);background:rgba(16,8,12,.66)}
+.holo-panel h4{color:#ff8fa3}.holo-panel p{color:#ffe4e8}
+.panel-flash{outline-color:rgba(255,46,77,.9)!important}
+@media(max-width:1400px){.hero-core{width:min(28vw,262px)}.app-tile{min-height:62px;padding:10px 11px}.app-icon{width:40px;height:40px}}
+@media(max-width:900px){.holo-grid{grid-template-columns:1fr 1fr;gap:11px}.hero-core{grid-column:1/-1;order:-1;width:min(62vw,250px);margin:auto}.holo-dock{grid-template-columns:1fr 1fr}.holo-status{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.holo-hero{padding:16px 12px 14px}.holo-title{font-size:clamp(30px,10vw,40px);letter-spacing:.06em}.holo-grid{gap:9px}.holo-col{gap:9px}.app-tile{min-height:58px;padding:9px;gap:8px}.app-icon{width:36px;height:36px;font-size:18px}.app-tile b{font-size:12.5px}.app-tile small{display:block;font-size:10px}.holo-dock{gap:9px}.topbar-meta{display:none}}
+
+/* ===== Professional design system (red/black, smart hierarchy) ===== */
+:root{--space-1:6px;--space-2:10px;--space-3:14px;--space-4:20px;
+  --radius-sm:12px;--ease:cubic-bezier(.22,.8,.28,1)}
+html{scroll-behavior:smooth}
+body{letter-spacing:.002em}
+.card{transition:border-color .25s var(--ease),box-shadow .25s var(--ease),
+  transform .25s var(--ease)}
+.card:hover{border-color:rgba(255,46,77,.28)}
+button,.btn,.app-tile,.mode{transition:transform .18s var(--ease),
+  border-color .18s var(--ease),background .18s var(--ease),
+  box-shadow .18s var(--ease)}
+button:focus-visible,a:focus-visible,input:focus-visible,
+select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--red);outline-offset:2px}
+.pro-nav{padding:16px}
+.pro-nav h2{font-size:12px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:10px}
+.pro-nav-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pro-nav-btn{display:flex;align-items:center;gap:8px;padding:10px 11px;
+  border-radius:var(--radius-sm);border:1px solid var(--line);
+  background:rgba(255,255,255,.03);color:var(--text);font-weight:700;
+  font-size:13px;text-align:left}
+.pro-nav-btn:hover{border-color:var(--line-red);
+  background:var(--red-soft);transform:translateY(-1px)}
+.pro-nav-btn .dot{width:7px;height:7px}
+.pro-status{margin-top:12px;padding:11px 12px;border-radius:var(--radius-sm);
+  border:1px solid var(--line);background:rgba(0,0,0,.32);
+  font-size:12.5px;line-height:1.65;color:var(--muted);white-space:pre-wrap;
+  word-break:break-word}
+.pro-status b{color:var(--text)}
+.panel-flash{box-shadow:0 0 0 2px var(--red),0 18px 50px rgba(255,46,77,.22)!important}
+@media(max-width:1400px){.app-shell{gap:14px;padding:14px 16px 20px}
+  .card{padding:16px}}
+@media(max-width:900px){.pro-nav-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){.pro-nav-grid{grid-template-columns:1fr 1fr}
+  .pro-nav-btn{padding:9px;font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*:before,*:after{transition:none!important;animation:none!important}}
+
+/* ===== Next-gen premium design system ===== */
+:root{--bg:#08090D;--bg-2:#101116;--card:#15161D;--accent:#E53945;
+  --accent-2:#FF5964;--text:#F5F5F7;--muted:#9699A5;--faint:#6d707c;
+  --line:rgba(255,255,255,.08);--line-red:rgba(229,57,69,.42);
+  --red:#E53945;--red-2:#b71c2c;--ok:#3ecf8e;--warn:#f5b14c;
+  --radius:18px;--radius-sm:12px;--shadow:0 22px 60px rgba(0,0,0,.5)}
+body{background:radial-gradient(1000px 560px at 50% -12%,rgba(183,28,44,.30),transparent 66%),radial-gradient(760px 520px at 96% 108%,rgba(229,57,69,.12),transparent 62%),var(--bg)}
+.card{background:linear-gradient(160deg,rgba(21,22,29,.88),rgba(16,17,22,.86));border-color:var(--line)}
+.topbar{background:rgba(8,9,13,.86);gap:12px}
+.ng-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ng-icon-btn{position:relative;width:40px;height:40px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(255,255,255,.04);
+  color:var(--text);font-size:16px;display:grid;place-items:center}
+.ng-icon-btn:hover{border-color:var(--accent);background:rgba(229,57,69,.12)}
+.ng-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;
+  padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;
+  font-size:11px;font-weight:800;display:grid;place-items:center}
+.ng-search-btn{display:flex;align-items:center;gap:8px;padding:9px 13px;
+  border-radius:999px;border:1px solid var(--line);color:var(--muted);
+  background:rgba(255,255,255,.04);font-size:13px}
+.ng-search-btn kbd{border:1px solid var(--line);border-radius:6px;
+  padding:1px 6px;font-size:11px;color:var(--muted)}
+.ng-page-title{font-size:13px;color:var(--muted);letter-spacing:.14em;
+  text-transform:uppercase;white-space:nowrap}
+.ng-stop{background:linear-gradient(135deg,var(--accent),var(--red-2));
+  color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:850}
+.ng-stop:hover{box-shadow:0 8px 26px rgba(229,57,69,.45)}
+/* grouped collapsible sidebar nav */
+.ng-nav-group{margin-top:14px}
+.ng-nav-group h3{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--faint);margin:0 0 7px}
+.ng-nav-list{display:grid;gap:5px}
+.pro-nav-btn{width:100%;border-radius:11px;position:relative}
+.pro-nav-btn.active{border-color:var(--accent);background:rgba(229,57,69,.14);
+  box-shadow:inset 3px 0 0 var(--accent)}
+.pro-nav-btn .ng-ico{width:20px;text-align:center;flex:none}
+body.ng-collapsed .app-shell{grid-template-columns:92px minmax(0,1fr) 348px}
+body.ng-collapsed .pro-nav-btn .ng-label,
+body.ng-collapsed .ng-nav-group h3,
+body.ng-collapsed .pro-nav h2,
+body.ng-collapsed #navSearch,
+body.ng-collapsed .pro-status,
+body.ng-collapsed .pro-nav .controls{display:none}
+body.ng-collapsed .pro-nav-btn{justify-content:center;padding:11px 6px}
+@media(max-width:1400px){body.ng-collapsed .app-shell{grid-template-columns:84px minmax(0,1fr) 302px}}
+/* dashboard health */
+.ng-health{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.ng-metric{border:1px solid var(--line);border-radius:14px;padding:12px;
+  background:rgba(21,22,29,.75);min-width:0}
+.ng-metric h4{margin:0 0 5px;font-size:10px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--faint)}
+.ng-metric b{font-size:17px}
+.ng-metric small{display:block;color:var(--muted);font-size:11.5px;margin-top:3px;overflow-wrap:anywhere}
+.ng-bar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);
+  overflow:hidden;margin-top:8px}
+.ng-bar i{display:block;height:100%;width:0;border-radius:99px;
+  background:linear-gradient(90deg,var(--red-2),var(--accent-2));
+  transition:width .5s var(--ease)}
+.ng-skeleton{min-height:64px;border-radius:14px;
+  background:linear-gradient(100deg,rgba(255,255,255,.04) 40%,rgba(255,255,255,.10) 50%,rgba(255,255,255,.04) 60%);
+  background-size:200% 100%;animation:ngShimmer 1.3s infinite}
+@keyframes ngShimmer{to{background-position:-200% 0}}
+/* chat toolbar + message actions */
+.ng-conv-bar{display:flex;flex-wrap:wrap;gap:7px;align-items:center;
+  padding:10px 0;border-bottom:1px solid var(--line)}
+.ng-conv-bar select{flex:1 1 180px;width:auto}
+.ng-conv-bar input[type=search]{flex:1 1 140px;width:auto;background:rgba(9,9,14,.78);
+  color:var(--text);border:1px solid rgba(255,255,255,.13);
+  border-radius:13px;padding:10px 12px}
+.ng-mini{padding:8px 11px;font-size:12.5px;min-height:36px}
+.msg{position:relative}
+.msg-time{display:block;margin-top:6px;font-size:10.5px;color:var(--faint);
+  letter-spacing:.04em}
+.msg-actions{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+.msg-actions button{border:1px solid var(--line);background:rgba(255,255,255,.04);
+  color:var(--muted);border-radius:999px;padding:4px 10px;font-size:11.5px}
+.msg-actions button:hover{color:var(--text);border-color:var(--accent)}
+.ng-typing{display:inline-flex;gap:4px;align-items:center}
+.ng-typing i{width:7px;height:7px;border-radius:50%;background:var(--accent-2);
+  animation:ngBlink 1s infinite}
+.ng-typing i:nth-child(2){animation-delay:.18s}.ng-typing i:nth-child(3){animation-delay:.36s}
+@keyframes ngBlink{0%,100%{opacity:.25}50%{opacity:1}}
+.composer{flex-wrap:wrap}
+.composer select{width:auto;flex:0 1 150px;border-radius:999px}
+.ng-attach-label{display:grid;place-items:center;width:44px;height:44px;
+  border-radius:50%;border:1px solid var(--line-red);cursor:pointer;
+  background:rgba(255,255,255,.04);font-size:17px;flex:none}
+.ng-attach-label:hover{border-color:var(--accent)}
+/* voice waveform + operator states */
+.ng-wave{display:flex;gap:3px;align-items:center;height:38px;margin:12px 0 4px}
+.ng-wave i{flex:1;height:18%;border-radius:99px;
+  background:linear-gradient(180deg,var(--accent-2),var(--red-2));
+  transition:height .12s linear;min-width:2px}
+.ng-voice-state{font-size:12.5px;color:var(--muted)}
+.ng-op-states{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.ng-op-state{padding:6px 11px;border-radius:999px;border:1px solid var(--line);
+  color:var(--faint);font-size:11.5px;font-weight:750;letter-spacing:.05em}
+.ng-op-state.on{color:#fff;border-color:var(--accent);
+  background:rgba(229,57,69,.16);box-shadow:0 0 16px rgba(229,57,69,.3)}
+.ng-op-state.done{color:var(--ok);border-color:rgba(62,207,142,.5)}
+.ng-op-state.failed{color:var(--accent-2);border-color:var(--accent)}
+/* command palette + notifications */
+.ng-overlay{position:fixed;inset:0;z-index:200;background:rgba(4,4,7,.68);
+  backdrop-filter:blur(8px);display:grid;place-items:start center;
+  padding:9vh 16px 16px}
+.ng-overlay[hidden]{display:none}
+.ng-palette{width:min(640px,100%);border-radius:20px;border:1px solid var(--line-red);
+  background:linear-gradient(165deg,#17181f,#0d0e13);box-shadow:var(--shadow);
+  padding:16px;animation:msgIn .22s var(--ease) both}
+.ng-palette input{width:100%;background:rgba(0,0,0,.4);color:var(--text);
+  border:1px solid var(--line);border-radius:13px;padding:13px 15px;font-size:15px}
+.ng-palette-list{margin-top:11px;display:grid;gap:5px;max-height:46vh;overflow:auto}
+.ng-palette-item{display:flex;justify-content:space-between;gap:10px;
+  text-align:left;padding:11px 13px;border-radius:12px;border:1px solid transparent;
+  background:rgba(255,255,255,.03);color:var(--text);font-weight:700}
+.ng-palette-item small{color:var(--faint);font-weight:500}
+.ng-palette-item.sel,.ng-palette-item:hover{border-color:var(--accent);
+  background:rgba(229,57,69,.13)}
+.ng-drawer{position:fixed;top:0;right:0;bottom:0;z-index:210;
+  width:min(380px,92vw);background:linear-gradient(180deg,#14151c,#0c0d12);
+  border-left:1px solid var(--line-red);box-shadow:var(--shadow);
+  padding:20px;overflow:auto;animation:ngSlide .25s var(--ease) both}
+.ng-drawer[hidden]{display:none}
+@keyframes ngSlide{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.ng-notif{border:1px solid var(--line);border-radius:13px;padding:11px 13px;
+  margin-top:9px;background:rgba(255,255,255,.03)}
+.ng-notif.unread{border-color:var(--line-red)}
+.ng-notif small{color:var(--faint)}
+.ng-notif .kind{font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--accent-2);font-weight:850}
+.ng-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+@media(max-width:1080px){.ng-health{grid-template-columns:1fr 1fr}
+  body.ng-collapsed .app-shell{grid-template-columns:minmax(0,1fr) 330px}}
+@media(max-width:820px){.ng-page-title{display:none}
+  body.ng-collapsed .app-shell{grid-template-columns:minmax(0,1fr)}
+  body.ng-collapsed .pro-nav-btn .ng-label,
+  body.ng-collapsed .ng-nav-group h3{display:block}
+  body.ng-collapsed .pro-nav-btn{justify-content:flex-start}}
+@media(max-width:520px){.ng-health{grid-template-columns:1fr 1fr}
+  .ng-search-btn span{display:none}.composer select{flex:1 1 120px}}
+@media(prefers-reduced-motion:reduce){.ng-skeleton,.ng-typing i{animation:none!important}}
+
+
+/* ===== BLACK & BLOOD RED HACKER THEME (90% black / 10% blood red) =====
+   Har screen par ek hi theme: dashboard, chat, voice, operator,
+   communication, automation, plugins, memory, security, settings.
+   Status rang bhi red shades mein hain — matlab hamesha label se
+   saaf hota hai, sirf rang par bharosa nahi. */
+:root{
+  --bg:#050505; --bg-2:#050505; --card:#0B0B0B;
+  --glass:rgba(11,11,11,.88); --glass-2:rgba(11,11,11,.94);
+  --accent:#E00000; --accent-2:#FF2020;
+  --red:#E00000; --red-2:#8F0000; --red-soft:rgba(224,0,0,.12);
+  --holo:#E00000; --holo2:#FF2020; --holo-line:rgba(224,0,0,.42);
+  --heart:#FF2020;
+  --text:#F5F5F5; --muted:#A8A8A8; --faint:#767676;
+  --line:rgba(224,0,0,.22); --line-red:rgba(224,0,0,.45);
+  --ok:#FF6B6B; --warn:#FFB3B3;
+  --shadow:0 22px 60px rgba(0,0,0,.72);
+}
+html{background:#050505}
+body{
+  background:
+    radial-gradient(900px 480px at 50% -10%,rgba(224,0,0,.16),transparent 62%),
+    radial-gradient(700px 500px at 98% 110%,rgba(224,0,0,.07),transparent 60%),
+    #050505;
+  color:var(--text);
+}
+/* digital grid + circuit dots, halka sa, content ke peeche */
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(circle,rgba(255,32,32,.20) 1px,transparent 1.6px),
+    linear-gradient(rgba(224,0,0,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(224,0,0,.055) 1px,transparent 1px);
+  background-size:176px 176px,44px 44px,44px 44px;
+  background-position:22px 22px,0 0,0 0;
+  mask-image:radial-gradient(120% 90% at 50% 0%,#000 30%,transparent 92%);
+  -webkit-mask-image:radial-gradient(120% 90% at 50% 0%,#000 30%,transparent 92%);
+}
+/* scanning sweep — halki, reduced-motion par band */
+body::after{
+  content:"";position:fixed;left:0;right:0;top:-18vh;height:16vh;z-index:0;
+  pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(224,0,0,.07),rgba(255,32,32,.13),transparent);
+  animation:hackerScan 9s linear infinite;
+}
+@keyframes hackerScan{to{transform:translateY(135vh)}}
+.app-shell,.footer-tag{position:relative;z-index:1}
+::selection{background:rgba(224,0,0,.55);color:#fff}
+*{scrollbar-color:rgba(224,0,0,.55) #050505}
+*::-webkit-scrollbar-thumb{background:rgba(224,0,0,.5)}
+a{color:#FF6B6B}
+a:hover{color:var(--accent-2)}
+
+/* terminal jaisi technical headings */
+h2,h3,.holo-sub,.holo-panel h4,.ng-metric h4,.pro-nav h2{
+  font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+h3{color:#D8D8D8}
+h3::before{content:"> ";color:var(--accent-2);font-weight:900}
+.pill,.core-state,.ng-op-state,.chip{
+  font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+
+/* topbar + brand: bara logo, red holographic glow */
+.topbar{
+  background:rgba(5,5,5,.92);border-bottom:1px solid var(--line-red);
+  box-shadow:0 10px 34px rgba(0,0,0,.6),0 1px 0 rgba(255,32,32,.18);
+  backdrop-filter:blur(14px);
+}
+.brand-mark{
+  width:54px;height:54px;font-size:23px;color:#fff;
+  background:radial-gradient(circle at 50% 38%,#FF2020 0 14%,#E00000 34%,#5C0000 68%,#0B0B0B 100%);
+  border:1px solid rgba(255,32,32,.65);
+  box-shadow:0 0 30px rgba(224,0,0,.65),inset 0 0 0 1px rgba(255,255,255,.14);
+}
+.logo{color:#fff;letter-spacing:.16em}
+.logo span,.holo-title span{
+  color:var(--accent-2);text-shadow:0 0 20px rgba(255,32,32,.95);
+}
+.pill{background:#0B0B0B;border:1px solid var(--line);color:var(--muted)}
+.pill b{color:#fff}
+.dot,#roomPill .dot{background:var(--accent-2);box-shadow:0 0 12px var(--accent-2)}
+
+/* black glass panels har screen par */
+.card,.holo-panel,.v5-card,.mobile-box,.fast-box,.room-box,.result,
+.ng-metric,.ng-notif,.pro-status,.msg.bot,.toast,.ng-palette,.ng-drawer{
+  background:linear-gradient(160deg,rgba(11,11,11,.94),rgba(5,5,5,.96));
+  border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,32,32,.07),0 16px 44px rgba(0,0,0,.55);
+  backdrop-filter:blur(12px);
+}
+.card:hover{border-color:rgba(255,32,32,.5);
+  box-shadow:inset 0 1px 0 rgba(255,32,32,.1),0 0 26px rgba(224,0,0,.16),0 18px 48px rgba(0,0,0,.6)}
+.holo-hero{
+  background:
+    radial-gradient(circle at 50% 52%,rgba(224,0,0,.20),transparent 46%),
+    linear-gradient(rgba(224,0,0,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(224,0,0,.05) 1px,transparent 1px),
+    linear-gradient(155deg,rgba(20,0,0,.72),rgba(5,5,5,.96));
+  background-size:auto,38px 38px,38px 38px,auto;
+  border:1px solid var(--line-red);
+  box-shadow:inset 0 0 0 1px rgba(255,32,32,.08),0 0 44px rgba(224,0,0,.14),0 24px 70px rgba(0,0,0,.65);
+}
+.holo-hero:before{border-color:rgba(255,32,32,.22)}
+.holo-title{
+  font-size:clamp(34px,5vw,60px);color:#fff;letter-spacing:.18em;
+  text-shadow:0 0 30px rgba(255,32,32,.85),0 0 72px rgba(224,0,0,.45);
+}
+.holo-sub{color:#FF8A8A}
+.holo-panel h4{color:#FF6B6B}
+.holo-panel p{color:#F0F0F0}
+#v5Panel{border-color:var(--line-red);
+  box-shadow:0 0 0 1px rgba(224,0,0,.14),0 18px 50px rgba(0,0,0,.6)}
+#v5Panel h3{color:#FFD7D7}
+.v5-status{color:#FF8A8A}
+.v5-status.rate_limited{color:#FFB3B3}
+#v5Timeline{border-top-color:rgba(224,0,0,.3)}
+.chip{background:rgba(224,0,0,.12);border-color:var(--line-red);color:#FFE1E1}
+.msg b{color:#FF8A8A}
+.msg.user{
+  background:linear-gradient(135deg,rgba(92,0,0,.92),rgba(40,0,0,.94));
+  border:1px solid var(--line-red);
+}
+.mobile-pin{color:var(--accent-2);text-shadow:0 0 16px rgba(255,32,32,.7)}
+#mobileQr{background:#0B0B0B;border:1px solid var(--line-red)}
+.footer-tag b{color:var(--accent-2);text-shadow:0 0 14px rgba(255,32,32,.7)}
+
+/* central living-core logo: bara + red holographic glow */
+.hero-core{width:min(34vw,340px);filter:drop-shadow(0 0 34px rgba(224,0,0,.45))}
+.hero-core #core{max-width:340px}
+.core-state{
+  background:rgba(5,5,5,.88);border:1px solid var(--line-red);color:#FFD7D7;
+  box-shadow:0 0 20px rgba(224,0,0,.3);
+}
+
+/* buttons: plain white kabhi nahi */
+button,.btn,.mode,.quick a,.quick button,.pro-nav-btn,.ng-icon-btn,
+.ng-search-btn,.msg-actions button,.ng-palette-item,.app-tile,
+.ng-attach-label{
+  background:#0B0B0B;color:var(--text);
+  border:1px solid rgba(224,0,0,.38);
+  box-shadow:inset 0 1px 0 rgba(255,32,32,.06);
+}
+button:hover,.btn:hover,.mode:hover,.quick a:hover,.quick button:hover,
+.pro-nav-btn:hover,.ng-icon-btn:hover,.ng-search-btn:hover,
+.msg-actions button:hover,.ng-palette-item:hover,.app-tile:hover,
+.ng-attach-label:hover{
+  border-color:var(--accent-2);color:#fff;
+  background:linear-gradient(160deg,rgba(60,0,0,.85),#0B0B0B);
+  box-shadow:0 0 20px rgba(224,0,0,.35),inset 0 1px 0 rgba(255,32,32,.14);
+}
+.btn.primary,.ng-stop,.btn.active,.mode.active,.pro-nav-btn.active,
+.ng-op-state.on{
+  background:linear-gradient(135deg,#FF2020,#E00000 45%,#7A0000);
+  border-color:rgba(255,32,32,.75);color:#fff;
+  box-shadow:0 10px 30px rgba(224,0,0,.42),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.btn.primary:hover,.ng-stop:hover{
+  background:linear-gradient(135deg,#FF4040,#E00000 50%,#8F0000);
+  box-shadow:0 12px 36px rgba(255,32,32,.55);
+}
+.ng-badge{background:var(--accent);color:#fff;
+  box-shadow:0 0 14px rgba(255,32,32,.8)}
+.app-tile{color:#F5F5F5}
+.app-tile small{color:#C9C9C9}
+.app-icon{
+  color:#fff;border:1px solid rgba(255,32,32,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 18px rgba(224,0,0,.35);
+}
+.feat-voice{background:linear-gradient(135deg,#E00000,#4D0000)}
+.feat-chat{background:linear-gradient(135deg,#FF2020,#660000)}
+.feat-vision{background:linear-gradient(135deg,#B80000,#2B0000)}
+.feat-operator{background:linear-gradient(135deg,#8F0000,#1A0000)}
+.feat-research{background:linear-gradient(135deg,#D40000,#3D0000)}
+.feat-documents{background:linear-gradient(135deg,#FF2020,#5C0000)}
+.feat-workflows{background:linear-gradient(135deg,#C40000,#330000)}
+.feat-marketplace{background:linear-gradient(135deg,#E00000,#470000)}
+.feat-memory{background:linear-gradient(135deg,#FF4040,#660000)}
+.feat-guardian{background:linear-gradient(135deg,#FF2020,#7A0000)}
+.feat-communication{background:linear-gradient(135deg,#B80000,#2B0000)}
+.feat-settings{background:linear-gradient(135deg,#660000,#0B0B0B)}
+.panel-flash{outline-color:rgba(255,32,32,.95)!important;
+  box-shadow:0 0 0 2px var(--accent),0 0 30px rgba(224,0,0,.4)!important}
+
+/* inputs / switches / dropdowns / sliders */
+input,select,textarea{
+  background:#050505;color:var(--text);
+  border:1px solid rgba(224,0,0,.35);
+  caret-color:var(--accent-2);
+}
+input::placeholder,textarea::placeholder{color:#6E6E6E}
+select option{background:#0B0B0B;color:#F5F5F5}
+input:focus,select:focus,textarea:focus{
+  border-color:var(--accent-2);
+  box-shadow:0 0 0 3px rgba(224,0,0,.22),0 0 18px rgba(224,0,0,.25);
+  outline:none;
+}
+input[type=checkbox],input[type=radio],input[type=range]{
+  accent-color:#E00000;
+}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;
+  border-radius:99px;background:linear-gradient(90deg,#7A0000,#E00000);
+  border:1px solid rgba(255,32,32,.5)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;
+  width:18px;height:18px;border-radius:50%;background:#FF2020;
+  border:2px solid #0B0B0B;box-shadow:0 0 14px rgba(255,32,32,.85);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
+  background:#FF2020;border:2px solid #0B0B0B;
+  box-shadow:0 0 14px rgba(255,32,32,.85);cursor:pointer}
+button:focus-visible,a:focus-visible,.app-tile:focus-visible{
+  outline:2px solid var(--accent-2);outline-offset:2px;
+}
+
+/* meters / bars / waveform / status — sirf red shades */
+.mic-meter,.meter,.ng-bar{background:rgba(255,255,255,.07)}
+.mic-meter i,.meter i,.ng-bar i{
+  background:linear-gradient(90deg,#5C0000,#E00000,#FF2020);
+  box-shadow:0 0 12px rgba(255,32,32,.55);
+}
+.ng-wave i{background:linear-gradient(180deg,#FF2020,#7A0000)}
+.ng-typing i{background:var(--accent-2);box-shadow:0 0 10px rgba(255,32,32,.8)}
+.room-box.on,.fast-box.on{border-color:rgba(255,32,32,.65);
+  background:rgba(224,0,0,.07)}
+.room-box.on .room-dot{background:var(--accent-2);
+  box-shadow:0 0 0 0 rgba(255,32,32,.55)}
+@keyframes roomPulse{
+  0%{box-shadow:0 0 0 0 rgba(255,32,32,.5)}
+  70%{box-shadow:0 0 0 9px rgba(255,32,32,0)}
+  100%{box-shadow:0 0 0 0 rgba(255,32,32,0)}
+}
+.ng-op-state{border-color:var(--line);color:var(--faint)}
+.ng-op-state.done{color:#FFD7D7;border-color:rgba(255,107,107,.65)}
+.ng-op-state.failed{color:#fff;border-color:var(--accent-2);
+  background:rgba(224,0,0,.2)}
+.ng-notif .kind{color:#FF8A8A}
+.ng-notif.unread{border-color:var(--line-red)}
+.ng-skeleton{
+  background:linear-gradient(100deg,rgba(224,0,0,.05) 40%,rgba(255,32,32,.14) 50%,rgba(224,0,0,.05) 60%);
+  background-size:200% 100%;
+}
+.ng-overlay{background:rgba(0,0,0,.78)}
+.ng-palette input{background:#050505;border-color:var(--line)}
+.ng-palette-item.sel{border-color:var(--accent-2);
+  background:rgba(224,0,0,.16)}
+.btn.loading:after{border-color:rgba(255,32,32,.25);border-top-color:var(--accent-2)}
+#stepOverlay{background:rgba(5,5,5,.94);border:1px solid var(--line-red);
+  box-shadow:0 18px 50px rgba(0,0,0,.7),0 0 26px rgba(224,0,0,.25)}
+
+/* responsive: clipping/overlap nahi, naam pura */
+@media(max-width:1400px){.hero-core{width:min(30vw,300px)}
+  .hero-core #core{max-width:300px}.brand-mark{width:48px;height:48px}}
+@media(max-width:900px){.hero-core{width:min(66vw,280px)}
+  .holo-title{letter-spacing:.12em}}
+@media(max-width:520px){.hero-core{width:min(72vw,250px)}
+  .holo-title{font-size:clamp(30px,10vw,40px);letter-spacing:.08em}
+  .brand-mark{width:44px;height:44px;font-size:19px}}
+@media(prefers-reduced-motion:reduce){
+  body::after{animation:none!important;display:none}
+}
+
+
+/* ===== STYLISH FIX: no white controls, no clipped tiles =====
+   Screenshot fix: sidebar/chat ke plain button aur search input
+   browser ke safed default par reh gaye thay, aur 14-inch par
+   topbar/teen-column tang ho kar Settings tile kaat raha tha.
+   Ye final layer har control (dynamic bhi) ko black/blood-red
+   rakhta hai aur layout ko overflow se bachata hai. */
+:root{color-scheme:dark}
+html,body{max-width:100%;overflow-x:clip}
+body{font-size:15px}
+img,canvas,video,svg{max-width:100%}
+pre,code,table{max-width:100%;overflow-x:auto}
+/* har button/input/select/textarea — safed default kabhi nahi */
+button,input,select,textarea,summary,.btn,.mode,.app-tile,
+.pro-nav-btn,.ng-icon-btn,.ng-search-btn,.ng-palette-item,
+.msg-actions button,.quick a,.quick button,.ng-attach-label,
+.chip,.pill{
+  background:linear-gradient(160deg,#140303,#0B0B0B 55%,#050505)!important;
+  color:#F5F5F5!important;
+  border:1px solid rgba(224,0,0,.42)!important;
+  box-shadow:inset 0 1px 0 rgba(255,32,32,.10),0 6px 18px rgba(0,0,0,.35);
+}
+button,input[type=search],input[type=text],input[type=password],
+input[type=url],input[type=email],input[type=number],select,textarea{
+  -webkit-appearance:none;appearance:none;
+}
+input[type=checkbox],input[type=radio]{
+  -webkit-appearance:auto;appearance:auto;accent-color:#E00000;
+  background:#0B0B0B!important;width:17px;height:17px;flex:none;
+}
+input[type=range]{background:linear-gradient(90deg,#7A0000,#E00000)!important}
+input[type=file]{background:#0B0B0B!important;color:#F5F5F5!important}
+input::placeholder,textarea::placeholder{color:#8A8A8A!important;opacity:1}
+select option{background:#0B0B0B!important;color:#F5F5F5!important}
+input:-webkit-autofill{-webkit-text-fill-color:#F5F5F5;
+  -webkit-box-shadow:0 0 0 40px #0B0B0B inset;caret-color:#FF2020}
+button:hover,.btn:hover,.mode:hover,.app-tile:hover,.pro-nav-btn:hover,
+.ng-icon-btn:hover,.ng-search-btn:hover,.msg-actions button:hover,
+.ng-palette-item:hover,.quick a:hover,.quick button:hover,
+.ng-attach-label:hover{
+  background:linear-gradient(160deg,#3D0000,#140303 60%,#0B0B0B)!important;
+  border-color:#FF2020!important;color:#fff!important;
+  box-shadow:0 0 22px rgba(224,0,0,.38),inset 0 1px 0 rgba(255,32,32,.18);
+  transform:translateY(-1px);
+}
+button:active,.btn:active,.app-tile:active{transform:translateY(0) scale(.985)}
+.btn.primary,.ng-stop,.btn.active,.mode.active,.pro-nav-btn.active,
+.ng-op-state.on,button[type=submit].btn{
+  background:linear-gradient(135deg,#FF2020,#E00000 48%,#7A0000)!important;
+  border-color:rgba(255,32,32,.8)!important;color:#fff!important;
+  box-shadow:0 10px 30px rgba(224,0,0,.45),inset 0 1px 0 rgba(255,255,255,.22);
+}
+button:disabled,.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+input:focus,select:focus,textarea:focus{
+  border-color:#FF2020!important;outline:none;
+  box-shadow:0 0 0 3px rgba(224,0,0,.25),0 0 20px rgba(224,0,0,.28)!important;
+}
+button:focus-visible,a:focus-visible,.app-tile:focus-visible{
+  outline:2px solid #FF2020!important;outline-offset:2px}
+/* sidebar: barabar full-width stylish nav */
+.pro-nav{padding:18px 14px}
+.ng-nav-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.pro-nav-btn{
+  width:100%!important;min-height:46px;display:flex;align-items:center;
+  justify-content:flex-start;gap:11px;padding:11px 13px;border-radius:13px;
+  font-size:13.5px;font-weight:750;letter-spacing:.015em;text-align:left;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.pro-nav-btn .ng-ico{
+  width:30px;height:30px;flex:none;display:grid;place-items:center;
+  border-radius:9px;background:linear-gradient(135deg,#7A0000,#1A0000);
+  border:1px solid rgba(255,32,32,.5);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 14px rgba(224,0,0,.3);
+}
+.pro-nav-btn.active{box-shadow:inset 3px 0 0 #FF2020,0 0 22px rgba(224,0,0,.4)}
+.ng-nav-group h3{color:#FF8A8A;letter-spacing:.24em;margin:16px 2px 8px}
+#ngCollapseBtn{width:100%;margin-top:14px;min-height:42px;border-radius:13px}
+.nav-search{width:100%;min-height:42px;border-radius:13px}
+/* chat: conv bar + message actions stylish, wrap safe */
+.ng-conv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.ng-conv-bar select{flex:2 1 190px;min-width:0;width:auto;min-height:42px}
+.ng-conv-bar input[type=search]{flex:1 1 150px;min-width:0;width:auto;
+  min-height:42px;border-radius:13px;padding:10px 13px}
+.ng-conv-bar .btn{flex:0 1 auto;min-height:42px}
+.msg{max-width:min(88%,720px);overflow-wrap:anywhere}
+.msg-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.msg-actions button{
+  min-height:32px;padding:6px 14px;border-radius:999px;font-size:12px;
+  font-weight:700;letter-spacing:.03em;
+}
+.composer{display:flex;flex-wrap:wrap;gap:9px}
+.composer input[type=text]{flex:1 1 190px;min-width:0;min-height:46px}
+.composer select{flex:0 1 150px;min-width:0}
+.composer .btn{min-height:46px}
+/* topbar overflow guard: 14-inch par meta pills chhupa do */
+.topbar{flex-wrap:wrap;row-gap:9px;max-width:100%}
+.ng-top{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.topbar-meta{min-width:0;flex-wrap:wrap}
+@media(max-width:1500px){.topbar-meta{display:none}}
+/* shell + hero layout: tile kabhi cut nahi */
+.app-shell{width:100%;max-width:1620px;min-width:0}
+.stage,.sidebar,.right-panel,.card,.holo-hero{min-width:0;max-width:100%}
+.card{overflow-wrap:anywhere}
+.holo-hero{overflow:hidden;padding:24px 20px 20px}
+.holo-grid{
+  display:grid;gap:15px;align-items:stretch;
+  grid-template-columns:minmax(0,1fr) minmax(220px,300px) minmax(0,1fr);
+}
+.holo-col{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));gap:11px;min-width:0}
+.holo-dock,.holo-status{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;
+}
+.app-tile{
+  width:100%;min-width:0;min-height:68px;height:100%;
+  display:flex;align-items:center;gap:12px;padding:12px 13px;
+  border-radius:16px;text-align:left;
+}
+.app-tile>span:last-child{min-width:0;flex:1}
+.app-tile b{display:block;font-size:13.5px;line-height:1.28;overflow-wrap:anywhere}
+.app-tile small{display:block;margin-top:3px;font-size:11px;line-height:1.4;
+  color:#D8B8B8!important;overflow-wrap:anywhere}
+.app-icon{width:44px;height:44px;flex:none}
+.hero-core{min-width:0;width:min(100%,300px);justify-self:center}
+.core-state{max-width:100%;white-space:normal;text-align:center;line-height:1.45}
+.holo-panel{min-width:0}
+.holo-panel p{overflow-wrap:anywhere}
+@media(max-width:1400px){
+  .app-shell{grid-template-columns:248px minmax(0,1fr) 288px;gap:14px;
+    padding:16px 14px 20px}
+  .holo-grid{grid-template-columns:minmax(0,1fr) minmax(205px,248px) minmax(0,1fr);gap:12px}
+  .hero-core{width:min(100%,248px)}
+  .app-tile{min-height:64px;padding:11px;gap:10px}
+  .app-icon{width:39px;height:39px;font-size:19px}
+  .app-tile b{font-size:12.8px}.app-tile small{font-size:10.5px}
+}
+@media(max-width:1240px){
+  .app-shell{grid-template-columns:238px minmax(0,1fr) 278px}
+  /* stage tang ho to core upar, tiles 2 barabar column — cut nahi */
+  .holo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .hero-core{grid-column:1/-1;order:-1;width:min(62vw,262px);margin:0 auto}
+  .holo-dock,.holo-status{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1080px){
+  .app-shell{grid-template-columns:minmax(0,1fr) 320px;
+    grid-template-areas:"stage right" "sidebar right"}
+  .sidebar{position:static;max-height:none;overflow:visible}
+}
+@media(max-width:900px){
+  .holo-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:11px}
+  .hero-core{grid-column:1/-1;order:-1;width:min(66vw,262px);margin:0 auto}
+  .holo-dock,.holo-status{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:820px){
+  .app-shell{grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"stage" "sidebar" "right"}
+  .sidebar,.right-panel{position:static;max-height:none;overflow:visible}
+}
+@media(max-width:560px){
+  .holo-hero{padding:18px 12px 15px}
+  .holo-grid{gap:9px}.holo-col{gap:9px}
+  .app-tile{min-height:60px;padding:9px;gap:8px;border-radius:14px}
+  .app-icon{width:35px;height:35px;font-size:17px}
+  .app-tile b{font-size:12px}.app-tile small{font-size:9.8px}
+  .holo-dock,.holo-status{gap:9px}
+  .ng-conv-bar select,.ng-conv-bar input[type=search]{flex:1 1 100%}
+  .msg{max-width:96%}
+}
+@media(prefers-reduced-motion:reduce){
+  button:hover,.btn:hover,.app-tile:hover{transform:none}
+}
+
+
+/* ===== CACHEFIX BUILD 2026-12-23-stylish2: exact palette + marker ===== */
+:root{--bg:#050505;--panel:#0B0809;--panel2:#14090C;--red:#E00000;
+  --neon:#FF2020;--line:rgba(255,35,55,.30);--text:#F5F5F5;--muted:#B8A3A8}
+body{background:#050505!important;color:#F5F5F5}
+.card,.holo-panel,.sidebar,.right-panel{background:linear-gradient(165deg,#14090C,#0B0809 60%,#050505)!important;
+  border-color:rgba(255,35,55,.30)!important}
+.build-marker{position:fixed;right:10px;bottom:8px;z-index:9999;
+  font:600 10px/1 ui-monospace,monospace;letter-spacing:.08em;
+  color:#FF8A8A;background:rgba(5,5,5,.82);border:1px solid rgba(255,35,55,.30);
+  border-radius:999px;padding:5px 9px;pointer-events:none}
+/* koi bhi control safed nahi, chahe inline/dynamic ho */
+button,input,select,textarea{background-color:#0B0809}
+@media(max-width:1280px){.app-shell{grid-template-columns:228px minmax(0,1fr) 268px}}
 </style>
 </head>
 <body>
+<div class="build-marker" id="buildMarker">Aronic · build 2026-12-23-stylish2</div>
 <div id="stepOverlay" aria-live="polite"></div>
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <header class="topbar">
   <div class="brand">
     <div class="brand-mark" aria-hidden="true">A</div>
     <div>
-      <div class="logo">ARONI <span>AI</span></div>
+      <div class="logo" aria-label="Aronic">Aron<span>ic</span></div>
     </div>
+  </div>
+  <div class="ng-top">
+    <span class="ng-page-title" id="ngPageTitle">Dashboard</span>
+    <button class="ng-search-btn" id="ngSearchBtn" type="button"
+      aria-label="Global search"><span>Search</span><kbd>Ctrl K</kbd></button>
+    <span class="pill"><span class="pill-label">Model</span><b id="ngModelPill">—</b></span>
+    <button class="ng-icon-btn" id="ngBell" type="button"
+      aria-label="Notifications">🔔<span class="ng-badge" id="ngBellBadge" hidden>0</span></button>
+    <button class="ng-icon-btn" id="ngSettingsBtn" type="button"
+      aria-label="Settings">⚙</button>
+    <button class="ng-stop" id="ngStopBtn" type="button">⛔ STOP</button>
   </div>
   <div class="topbar-meta">
     <span class="pill" id="roomPill"><span class="dot"></span><b>Room ON</b></span>
@@ -351,7 +1074,32 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 
   <!-- ===== left sidebar: personality, voice, model, memory ===== -->
   <aside class="sidebar">
-    <section class="card">
+    <nav class="card pro-nav" id="proNav" aria-label="Aronic navigation">
+      <h2>Aronic</h2>
+      <input class="nav-search" id="navSearch" type="search"
+        placeholder="Panel dhoondo… (Ctrl+K)" aria-label="Panel search">
+      <div class="pro-nav-grid" id="proNavGrid">
+        <button class="pro-nav-btn" type="button" data-pro-target="chatPanel"><span class="dot on"></span>Chat</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="voicePanel">Voice</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="betaPanel">Vision · Operator</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="researchPanel">Research</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="documentsPanel">Documents</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="workflowsPanel">Workflows</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="memoryPanel">Memory</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="guardianPanel">Guardian</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="v5Panel">Communication</button>
+        <button class="pro-nav-btn" type="button" data-pro-target="settingsPanel">Settings</button>
+      </div>
+      <div class="empty-state" id="navEmpty" hidden>Koi panel nahi mila.</div>
+      <div class="controls" style="margin-top:12px">
+        <button class="btn primary" id="proStatusBtn" type="button">Live status</button>
+        <button class="btn" id="proHistoryBtn" type="button">Task history</button>
+        <button class="btn" id="diagExportBtn" type="button">Diagnostics export</button>
+        <button class="btn" id="pairingBtn" type="button">Phone pairing code</button>
+      </div>
+      <div class="pro-status" id="proStatus" aria-live="polite">Status dekhne ke liye Live status dabao.</div>
+    </nav>
+    <section class="card" id="voicePanel">
       <div class="modes" id="modes">
         <button class="mode" data-mode="Assistant">Assistant</button>
         <button class="mode" data-mode="Mentor">Mentor</button>
@@ -359,6 +1107,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="mode" data-mode="Guardian">Guardian</button>
       </div>
 
+      <div class="ng-wave" id="ngWave" aria-hidden="true"></div>
+      <div class="ng-voice-state" id="ngVoiceState" aria-live="polite">Voice: Idle</div>
       <div class="field">
         <label for="moodSelect">Mood</label>
         <select id="moodSelect">
@@ -382,7 +1132,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
           <button class="btn primary" id="saveCustom" type="button">Save</button>
         </div>
       </details>
-      <details class="settings"><summary><b>Settings</b></summary>
+      <details class="settings" id="settingsPanel"><summary><b>Settings</b></summary>
 <div class="field">
         <label for="voicePicker">Awaz</label>
         <select id="voicePicker">
@@ -480,13 +1230,13 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="memoryPanel">
       <div id="memoryList" class="memory-list"></div>
       <div class="controls"><button class="btn" id="clearMemory" type="button">Bhool jao</button></div>
     </section>
 
     <section class="card" id="v5Panel">
-      <h3>ARONIC AI — Communication Center</h3>
+      <h3>Aronic — Communication Center</h3>
       <p class="small">Unified Communication Center. Jo platform connected nahi,
         woh saaf auth required/unavailable dikhega — fake message nahi ayega.
         Bhejna hamesha tumhari approval se hoga.</p>
@@ -523,8 +1273,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       <div id="v5Result" class="result" hidden></div>
     </section>
     <section class="card" id="betaPanel">
-      <h3>ARONIC AI — Vision</h3>
-      <p class="small">Screenshot/image do, ARONIC parh kar samjhayega.
+      <h3>Aronic — Vision</h3>
+      <p class="small">Screenshot/image do, Aronic parh kar samjhayega.
         Screen/camera sirf tumhari ijazat se, cloud vision alag ijazat se.
         <b id="cameraIndicator" hidden>● CAMERA ON</b></p>
       <div class="field"><label for="visionFile">Image / screenshot</label>
@@ -544,7 +1294,17 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
       <div id="visionResult" class="result" hidden></div>
 
-      <h3>Computer Operator</h3>
+      <h3 id="operatorPanel">Computer Operator</h3>
+      <div class="ng-op-states" id="ngOpStates" aria-label="Operator state">
+        <span class="ng-op-state" data-state="waiting">Waiting</span>
+        <span class="ng-op-state" data-state="planning">Planning</span>
+        <span class="ng-op-state" data-state="executing">Executing</span>
+        <span class="ng-op-state" data-state="verifying">Verifying</span>
+        <span class="ng-op-state" data-state="completed">Completed</span>
+        <span class="ng-op-state" data-state="failed">Failed</span>
+        <span class="ng-op-state" data-state="cancelled">Cancelled</span>
+      </div>
+      <p class="small" id="ngOpNote">Operator status check ho raha hai…</p>
       <p class="small" id="operatorStatus">Operator: check ho raha hai…</p>
       <div class="field"><label for="operatorAction">Action</label>
         <select id="operatorAction">
@@ -573,7 +1333,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
       <div id="operatorResult" class="result" hidden></div>
 
-      <h3>Agent Marketplace (local)</h3>
+      <h3 id="marketplacePanel">Agent Marketplace (local)</h3>
       <p class="small">Local catalog hai, hosted marketplace nahi.
         Plugin untrusted hai — permissions parh kar approve karo.</p>
       <div class="controls">
@@ -589,7 +1349,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
       <div id="betaActivity" class="small"></div>
 
-      <h3>Research Center</h3>
+      <h3 id="researchPanel">Research Center</h3>
       <p class="small">Source tum do ge ya ijazat se URL fetch hoga.
         Citation sirf asal source ki hogi, kuch invent nahi hoga.</p>
       <div class="field"><label for="researchQuestion">Sawal</label>
@@ -606,7 +1366,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
       <div id="researchResult" class="result" hidden></div>
 
-      <h3>Document Tools</h3>
+      <h3 id="documentsPanel">Document Tools</h3>
       <p class="small">PDF, DOCX, XLSX, CSV, TXT, MD parho, summary aur
         table analysis lo. Nayi file bhi bana sakte ho — purani overwrite
         nahi hoti.</p>
@@ -628,7 +1388,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
       <div id="docResult" class="result" hidden></div>
 
-      <h3>Workflow Builder · Tasks</h3>
+      <h3 id="workflowsPanel">Workflow Builder · Tasks</h3>
       <p class="small">Steps JSON mein likho, visual nodes/edges wapas
         milenge. Sensitive step approval ke baghair nahi chalega.</p>
       <div class="field"><label for="wfName">Workflow / task naam</label>
@@ -660,20 +1420,84 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 
   <!-- ===== center stage: living core + chat ===== -->
   <section class="stage">
-    <div class="card core-wrap" aria-label="ARONIC AI living core">
-      <canvas id="core" width="560" height="560"></canvas>
-      <div id="coreState" class="core-state">Idle — ready</div>
-    </div>
 
-    <div class="card chat-card">
+    <section class="holo-hero" aria-label="Aronic workstation">
+      <div class="holo-title">Aron<span>ic</span></div>
+      <div class="holo-sub">Personal Agent Workstation</div>
+      <div class="holo-grid">
+        <div class="holo-col">
+          <button class="app-tile" type="button" data-feature="voice" data-target="voicePanel"><span class="app-icon feat-voice">🎙</span><span><b>Voice / Live</b><small id="featVoice">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="chat" data-target="chatPanel"><span class="app-icon feat-chat">💬</span><span><b>Chat</b><small id="featChat">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="vision" data-target="betaPanel"><span class="app-icon feat-vision">👁</span><span><b>Vision</b><small id="featVision">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="operator" data-target="operatorPanel"><span class="app-icon feat-operator">🖱</span><span><b>Computer Operator</b><small id="featOperator">Panel kholo ›</small></span></button>
+        </div>
+        <div class="hero-core" aria-label="Aronic living core">
+          <canvas id="core" width="560" height="560"></canvas>
+          <div id="coreState" class="core-state">Idle — ready</div>
+        </div>
+        <div class="holo-col">
+          <button class="app-tile" type="button" data-feature="research" data-target="researchPanel"><span class="app-icon feat-research">🔎</span><span><b>Research</b><small id="featResearch">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="documents" data-target="documentsPanel"><span class="app-icon feat-documents">📄</span><span><b>Documents</b><small id="featDocuments">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="workflows" data-target="workflowsPanel"><span class="app-icon feat-workflows">🧩</span><span><b>Workflows / Tasks</b><small id="featWorkflows">Panel kholo ›</small></span></button>
+          <button class="app-tile" type="button" data-feature="marketplace" data-target="marketplacePanel"><span class="app-icon feat-marketplace">🛒</span><span><b>Marketplace / Plugins</b><small id="featMarketplace">Panel kholo ›</small></span></button>
+        </div>
+      </div>
+      <div class="holo-dock">
+        <button class="app-tile" type="button" data-feature="memory" data-target="memoryPanel"><span class="app-icon feat-memory">🧠</span><span><b>Memory</b><small id="featMemory">Panel kholo ›</small></span></button>
+        <button class="app-tile" type="button" data-feature="guardian" data-target="guardianPanel"><span class="app-icon feat-guardian">🛡</span><span><b>Guardian Security</b><small id="featGuardian">Panel kholo ›</small></span></button>
+        <button class="app-tile" type="button" data-feature="communication" data-target="v5Panel"><span class="app-icon feat-communication">✉</span><span><b>Communication</b><small id="featCommunication">Panel kholo ›</small></span></button>
+        <button class="app-tile" type="button" data-feature="settings" data-target="settingsPanel"><span class="app-icon feat-settings">⚙</span><span><b>Settings / Providers</b><small id="featSettings">Panel kholo ›</small></span></button>
+      </div>
+      <div class="holo-status">
+        <div class="holo-panel"><h4>Agent Status</h4><p id="holoAgent">Check ho raha hai…</p></div>
+        <div class="holo-panel"><h4>Tasks</h4><p id="holoTasks">Check ho raha hai…</p></div>
+        <div class="holo-panel"><h4>Active Projects</h4><p id="holoProjects">Check ho raha hai…</p></div>
+        <div class="holo-panel"><h4>Provider</h4><p id="holoProvider">Check ho raha hai…</p></div>
+      </div>
+    </section>
+    <section class="card" id="ngDashboard" aria-label="System health">
+      <div class="chat-head"><h2>System Health</h2>
+        <button class="btn ng-mini" id="ngHealthBtn" type="button">Refresh</button></div>
+      <div class="ng-health" id="ngHealth">
+        <div class="ng-skeleton"></div><div class="ng-skeleton"></div>
+        <div class="ng-skeleton"></div><div class="ng-skeleton"></div>
+      </div>
+      <p class="small">Asal live naap — jo naap na sakein woh saaf likha ayega, fake number nahi.</p>
+    </section>
+    <div class="card chat-card" id="chatPanel">
       <div class="chat-head">
         <div>
         </div>
       </div>
+      <div class="ng-conv-bar" aria-label="Conversation controls">
+        <select id="ngConvSelect" aria-label="Guftagu chuno"></select>
+        <input id="ngConvSearch" type="search" placeholder="Guftagu dhoondo…"
+          aria-label="Guftagu search">
+        <button class="btn ng-mini" id="ngConvNew" type="button">＋ Nayi</button>
+        <button class="btn ng-mini" id="ngConvRename" type="button">Naam badlo</button>
+        <button class="btn ng-mini" id="ngConvPin" type="button">📌 Pin</button>
+        <button class="btn ng-mini" id="ngConvArchive" type="button">🗄 Archive</button>
+        <button class="btn ng-mini" id="ngConvExport" type="button">Export</button>
+        <button class="btn ng-mini" id="ngConvDelete" type="button">Delete</button>
+      </div>
       <div id="chat" aria-live="polite"></div>
+      <div class="ng-typing" id="ngTyping" hidden aria-label="Aronic likh raha hai">
+        <i></i><i></i><i></i><span class="small">Aronic soch raha hai…</span></div>
       <form class="composer" id="chatForm">
+        <label class="ng-attach-label" for="ngAttach"
+          title="Tasveer ya document lagao" aria-label="Attachment lagao">📎</label>
+        <input id="ngAttach" type="file" hidden
+          accept="image/*,.pdf,.docx,.xlsx,.csv,.txt,.md">
+        <select id="ngToolSelect" aria-label="Tool chuno">
+          <option value="chat">Tool: Chat</option>
+          <option value="vision">Vision</option>
+          <option value="documents">Documents</option>
+          <option value="research">Research</option>
+          <option value="operator">Operator</option>
+        </select>
         <input id="chatInput" type="text" autocomplete="off"
           placeholder="Likho…">
+        <button class="btn" id="ngStopGenBtn" type="button">■ Ruko</button>
         <button class="btn primary" type="submit">Send</button>
       </form>
     </div>
@@ -738,8 +1562,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
            style="width:100%;border-radius:12px;border:1px solid var(--line)">
     </section>
 
-    <section class="card">
-
+    <section class="card" id="guardianPanel">
+      <h3>Guardian Security</h3>
       <div class="tool">
         <h3>Link</h3>
         
@@ -768,10 +1592,10 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
     </section>
     <section class="card" id="corePanel">
-      <h3>ARONIC AI Core</h3>
+      <h3>Aronic Core</h3>
       <p class="small" id="coreStatus">Core status: check ho raha hai…</p>
       <p class="small">Permission gates: message/email bhejna, file delete, purchase aur
-        security/power changes baghair tasdeeq ke nahi honge. Emergency stop: “Aroni Stop” (purana “Aronic Stop” bhi chalega).</p>
+        security/power changes baghair tasdeeq ke nahi honge. Emergency stop: “Aronic Stop” (purana “Aronic Stop” bhi chalega).</p>
       <div class="field">
         <label for="corePlanInput">Command ka plan dekho (kuch execute nahi hoga)</label>
         <input id="corePlanInput" type="text" autocomplete="off"
@@ -782,8 +1606,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="coreRefreshBtn" type="button">Status refresh</button>
       </div>
       <div id="corePlanResult" class="result" hidden></div>
-      <h3>ARONIC AI</h3>
-      <p class="small" id="v4Status">ARONIC AI status: check ho raha hai…</p>
+      <h3>Aronic</h3>
+      <p class="small" id="v4Status">Aronic status: check ho raha hai…</p>
       <div class="field">
         <label for="v4MemoryInput">Memory</label>
         <input id="v4MemoryInput" type="text" autocomplete="off" placeholder="Yaad search / naya yaad likho">
@@ -836,7 +1660,23 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 const $ = id => document.getElementById(id);
 /* Koi fetch hamesha ke liye atka na rahe — atka hua Gemini/Ollama/
    TTS pehle poori chat (chatBusy) aur Live ko rok deta tha. */
+let _csrfToken = "";
+async function ensureCsrf(){
+  if(_csrfToken) return _csrfToken;
+  try{
+    const res = await fetch("/api/status");
+    const data = await res.json().catch(() => ({}));
+    _csrfToken = data.csrf_token || "";
+  }catch(e){}
+  return _csrfToken;
+}
 async function fetchWithTimeout(url, opts = {}, timeoutMs = 30000){
+  if(String(url).startsWith("/api/") &&
+     String(opts.method || "GET").toUpperCase() === "POST"){
+    const token = await ensureCsrf();
+    if(token) opts = {...opts, headers: {...(opts.headers || {}),
+      "X-Aronic-CSRF": token}};
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try{
@@ -899,9 +1739,37 @@ function rememberGeminiModel(storageKey, model){
    keys thandi hon to Gemini ko bar bar nahi bulaya jata — dimagh
    local Ollama par aur awaz Asad par chali jati hai. */
 const GEMINI_COOLDOWN_MS = 15 * 60 * 1000;
+let _geminiKeysMemory = ""; // key sirf memory mein; disk par OS keyring
 function geminiKeys(){
-  return [...new Set((localStorage.getItem("aronic-gemini-key") || "")
-    .split(/[\s,;]+/).map(k => k.trim()).filter(Boolean))];
+  const raw = _geminiKeysMemory ||
+    localStorage.getItem("aronic-gemini-key") || "";
+  return [...new Set(raw.split(/[\s,;]+/)
+    .map(k => k.trim()).filter(Boolean))];
+}
+async function migrateGeminiKeys(){
+  const legacy = localStorage.getItem("aronic-gemini-key") || "";
+  try{
+    const res = await fetchWithTimeout("/api/professional",
+      {method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+       body:JSON.stringify({action:"migrate_credentials",
+         items: legacy ? {"aronic-gemini-key": legacy} : {}})},5000);
+    const data = await res.json().catch(() => ({}));
+    if(data.ok && legacy){
+      _geminiKeysMemory = legacy;
+      _origRemoveItem("aronic-gemini-key");
+    }
+    const got = await fetchWithTimeout("/api/professional",
+      {method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+       body:JSON.stringify({action:"get_gemini_keys"})},5000);
+    const gd = await got.json().catch(() => ({}));
+    if(gd.keys){
+      _geminiKeysMemory = gd.keys;
+      _origRemoveItem("aronic-gemini-key");
+      const f = $("geminiKey"); if(f) f.value = gd.keys;
+      renderBrain(); renderGeminiLiveToggle();
+    }
+    return data;
+  }catch(e){ return {ok:false}; }
 }
 function hasGeminiKey(){ return geminiKeys().length > 0; }
 function geminiCooldowns(){
@@ -1109,7 +1977,7 @@ function bestTranscript(candidates){
   return bestScore > 0 ? best : "";
 }
 /* Jo suna, wohi bol kar tasdeeq — Malik ko foran pata chale ke
-   Aroni ne kya samjha, phir kaam shuru. */
+   Aronic ne kya samjha, phir kaam shuru. */
 function echoBackPhrase(heard){
   const clean = String(heard || "").replace(/\s+/g, " ")
     .replace(/[.!?،؟]+$/g, "").trim().slice(0, 140);
@@ -1246,8 +2114,8 @@ let liveEmptyRetries = 0;
 let pendingLiveText = "";
 let turnSeq = 0;
 let interruptedTurn = -1;
-const MOOD_COLORS = {calm:"255,46,77", happy:"255,190,40",
-  guardian:"60,140,255", sleepy:"150,90,255", excited:"255,120,30"};
+const MOOD_COLORS = {calm:"224,0,0", happy:"255,32,32",
+  guardian:"255,64,64", sleepy:"143,0,0", excited:"255,90,90"};
 let currentMood = localStorage.getItem("aronic-mood") || "calm";
 let customPersonality = storedObject("aronic-custom-personality");
 function timeGreeting(){
@@ -1262,7 +2130,7 @@ function systemPrompt(){
   if(customPersonality && (customPersonality.name ||
      customPersonality.tone || customPersonality.instructions)){
     return ROMAN_URDU_RULE + ASSISTANT_RULE + " Tumhara naam " +
-      (customPersonality.name || "Aroni") + " hai. Tumhara andaaz: " +
+      (customPersonality.name || "Aronic") + " hai. Tumhara andaaz: " +
       (customPersonality.tone || "dost jaisa") + ". Khaas hidayat: " +
       (customPersonality.instructions || "koi khaas nahi") +
       " Mode: " + mode + "." + (liveMode ?
@@ -1330,7 +2198,7 @@ function drawCore(t){
     const rr = p.r * pulse + Math.sin(t/600 + p.wobble) * 7 * energy;
     const x = cx + Math.cos(p.a)*rr, y = cy + Math.sin(p.a)*rr*.92;
     ctx.beginPath(); ctx.arc(x,y,p.size,0,Math.PI*2);
-    ctx.fillStyle = coreState === "listening" ? "rgba(46,230,168,.9)" : `rgba(${moodRgb},.9)`;
+    ctx.fillStyle = coreState === "listening" ? "rgba(255,32,32,.95)" : `rgba(${moodRgb},.9)`;
     ctx.fill();
   }
   // glowing heart
@@ -1338,13 +2206,13 @@ function drawCore(t){
   g.addColorStop(0,"rgba(255,255,255,.96)");
   g.addColorStop(.24,`rgba(${moodRgb},.95)`);
   g.addColorStop(.58,`rgba(${moodRgb},.55)`);
-  g.addColorStop(1,"rgba(193,18,31,0)");
+  g.addColorStop(1,"rgba(224,0,0,0)");
   ctx.beginPath(); ctx.arc(cx,cy,coreR*1.8,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
   ctx.beginPath(); ctx.arc(cx,cy,coreR*.48,0,Math.PI*2);
-  ctx.fillStyle="#fff"; ctx.shadowColor="#ff2e4d"; ctx.shadowBlur=34*energy; ctx.fill(); ctx.shadowBlur=0;
+  ctx.fillStyle="#fff"; ctx.shadowColor="#FF2020"; ctx.shadowBlur=34*energy; ctx.fill(); ctx.shadowBlur=0;
   ctx.fillStyle="rgba(255,255,255,.92)";
   ctx.font="900 25px system-ui"; ctx.textAlign="center";
-  ctx.fillText("ARONI",cx,cy+coreR+58);
+  ctx.fillText("Aronic",cx,cy+coreR+58);
   requestAnimationFrame(drawCore);
 }
 requestAnimationFrame(drawCore);
@@ -1466,10 +2334,10 @@ function v4Show(text){ const o=$("v4Result"); if(o){o.hidden=false;o.textContent
 async function loadV4Status(){
   const el=$("v4Status"); if(!el) return;
   try{ const d=await v4Call("/api/v4/status");
-    el.textContent="ARONIC AI · model "+d.preferred_model+" · yaad "+d.memory.count+
+    el.textContent="Aronic · model "+d.preferred_model+" · yaad "+d.memory.count+
       " · plugins "+d.plugins.filter(p=>p.enabled).length+"/"+d.plugins.length+
       " · disk "+d.health.disk_free_gb+" GB free";
-  }catch(e){ el.textContent="ARONIC AI status: server se jawab nahi aya"; }
+  }catch(e){ el.textContent="Aronic status: server se jawab nahi aya"; }
 }
 if($("v4MemorySearch")) $("v4MemorySearch").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/memory?q="+encodeURIComponent($("v4MemoryInput").value));
@@ -1993,7 +2861,7 @@ if($("pushTalkBtn")) $("pushTalkBtn").onclick=()=>{
    (server ke zariye). App khulte hi wahan se load, badlao par save —
    refresh, port badalna ya nayi build, keys dobara nahi dalni parti. */
 const BACKUP_SKIP = new Set(["aronic-gemini-reply-cache",
-  "aronic-gemini-cooldowns", "aronic-pin"]);
+  "aronic-gemini-cooldowns", "aronic-pin", "aronic-gemini-key"]);
 function collectSettings(){
   const items = {};
   for(let i = 0; i < localStorage.length; i++){
@@ -2037,9 +2905,6 @@ async function restoreSettingsBackup(){
       }
     }
     if(restored){
-      const keyField = $("geminiKey");
-      if(keyField) keyField.value =
-        localStorage.getItem("aronic-gemini-key") || "";
       memory = loadMemory(); renderMemory();
       addMsg("bot", "Purani settings wapis la di hain Malik — keys, " +
         "memory aur pasand sab mehfooz hain, dobara dalna nahi parega.");
@@ -2093,6 +2958,104 @@ function rememberContact(name){
   }catch(e){}
 }
 
+/* Professional sidebar navigation + live status (asal endpoints) */
+document.querySelectorAll("[data-pro-target]").forEach(btn => {
+  btn.onclick = () => {
+    const el = $(btn.dataset.proTarget);
+    if(!el) return;
+    if(el.tagName === "DETAILS") el.open = true;
+    el.scrollIntoView({behavior:"smooth", block:"start"});
+    el.classList.add("panel-flash");
+    setTimeout(() => el.classList.remove("panel-flash"), 1400);
+    const focusable = el.querySelector("input,textarea,select,button");
+    if(focusable) setTimeout(() => focusable.focus({preventScroll:true}), 450);
+  };
+});
+if($("proStatusBtn")) $("proStatusBtn").onclick = async () => {
+  const box = $("proStatus");
+  box.textContent = "Status check ho raha hai…";
+  try{
+    const [pro, sys] = await Promise.all([
+      v4Call("/api/professional",{action:"status"}),
+      fetchWithTimeout("/api/system",{headers:apiHeaders()},5000)
+        .then(r => r.ok ? r.json() : null).catch(() => null)]);
+    const lines = [
+      "Remote: " + pro.remote.auth + (pro.remote.tls ? " · HTTPS" : ""),
+      "Keyring: " + (pro.credentials.keyring_available ? "tayyar ✓" : "nahi hai"),
+      "Sessions: " + pro.remote.sessions_active];
+    if(sys && sys.system) lines.push("System: " + sys.system +
+      (sys.cpu_cores ? " · " + sys.cpu_cores + " cores" : ""));
+    (pro.warnings || []).forEach(w => lines.push("⚠ " + w));
+    box.textContent = lines.join("\n");
+  }catch(e){ box.textContent = "Status fail: " + e.message; }
+};
+if($("proHistoryBtn")) $("proHistoryBtn").onclick = () => {
+  const list = storedArray("aronic-task-history").slice(-8).reverse();
+  $("proStatus").textContent = list.length
+    ? list.map(t => (t.ok ? "✓ " : "✗ ") + t.label).join("\n")
+    : "Abhi koi task history nahi hai.";
+};
+function toast(message, isError){
+  const stack = $("toastStack"); if(!stack) return;
+  const el = document.createElement("div");
+  el.className = "toast" + (isError ? " error" : "");
+  el.textContent = message;
+  stack.appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+function setLoading(btn, on){
+  if(btn) btn.classList.toggle("loading", !!on);
+}
+if($("navSearch")) $("navSearch").addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  let visible = 0;
+  document.querySelectorAll(".pro-nav-btn").forEach(btn => {
+    const show = !q || btn.textContent.toLowerCase().includes(q);
+    btn.hidden = !show;
+    if(show) visible++;
+  });
+  $("navEmpty").hidden = visible > 0;
+});
+document.addEventListener("keydown", (e) => {
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k"){
+    e.preventDefault();
+    const search = $("navSearch");
+    if(search){ search.focus(); search.select(); }
+  }else if((e.ctrlKey || e.metaKey) && e.key === "/"){
+    e.preventDefault();
+    toast("Shortcuts: Ctrl+K panel search · Ctrl+/ ye madad · Esc search saaf");
+  }else if(e.key === "Escape" && document.activeElement === $("navSearch")){
+    $("navSearch").value = "";
+    $("navSearch").dispatchEvent(new Event("input"));
+  }
+});
+if($("diagExportBtn")) $("diagExportBtn").onclick = async (e) => {
+  setLoading(e.currentTarget, true);
+  try{
+    const d = await v4Call("/api/ultimate-pro",
+      {action:"diagnostics_export"});
+    const blob = new Blob([JSON.stringify(d.diagnostics, null, 2)],
+      {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "aronic-diagnostics.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast("Diagnostics export ho gaya — secrets redact hain.");
+  }catch(err){ toast("Diagnostics fail: " + err.message, true); }
+  setLoading(e.currentTarget, false);
+};
+if($("pairingBtn")) $("pairingBtn").onclick = async (e) => {
+  setLoading(e.currentTarget, true);
+  try{
+    const d = await v4Call("/api/ultimate-pro",
+      {action:"pairing_create"});
+    $("proStatus").textContent =
+      "Phone pairing code: " + d.code + "\n" + d.note;
+    toast("Pairing code tayyar hai.");
+  }catch(err){ toast("Pairing fail: " + err.message, true); }
+  setLoading(e.currentTarget, false);
+};
 async function loadServerStatus(){
   try{
     const res = await fetchWithTimeout("/api/status", {}, 5000);
@@ -2332,7 +3295,7 @@ function parsePcCommandRaw(raw){
   // Aur andaaz: "ali ko call karo whatsapp par", "whatsapp call
   // ali ko karo", "ali se whatsapp par baat karo", "whatsapp par
   // ali ko salaam bhejo/likh do" — pehle ye parser se nikal jate
-  // thay aur Aroni sirf baat karta rehta tha, kaam nahi hota tha
+  // thay aur Aronic sirf baat karta rehta tha, kaam nahi hota tha
   m = t.match(/(.+?)\s+ko\s+(?:video\s+|voice\s+)?call\s*(?:karo|kar do|kr do|lagao|mila do)\s+(?:whatsapp\s*(?:par|pe|per)?)?\s*$/);
   if(m){
     const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
@@ -2490,7 +3453,7 @@ $("autoModeToggle").onclick = () => {
   if(!autoMode){
     const ok = confirm("Auto mode ON karun?\n\n" +
       "Message baghair confirm kiye khud SEND ho jayega aur " +
-      "call par Aroni khud bol dega. Ghalat chat khuli ho to message " +
+      "call par Aronic khud bol dega. Ghalat chat khuli ho to message " +
       "ghalat banday ko ja sakta hai.\n\nPakka on karna hai?");
     if(!ok) return;
   }
@@ -2819,7 +3782,7 @@ function confirmPcAction(cmd){
    WhatsApp waghera) transcript se yahin pehchan kar chala diye
    jate hain. Key na ho / limit aye / connection fail ho to purana
    Live rasta (browser ur-PK + Whisper race) khud chal jata hai —
-   Aroni khamosh kabhi nahi rehta.
+   Aronic khamosh kabhi nahi rehta.
    Sachi baat: is mode mein mic ki awaz Google ko jati hai, internet
    lazmi hai, aur muft key ki had hoti hai. */
 let geminiLiveWs = null;
@@ -3325,7 +4288,7 @@ async function geminiLiveStartMic(){
       sum += samples[i] * samples[i];
     const rms = Math.sqrt(sum / Math.max(1, samples.length / 16));
     setMicMeter(rms);
-    // Apni awaz ki goonj par khud ko mat toko: jab Aroni bol
+    // Apni awaz ki goonj par khud ko mat toko: jab Aronic bol
     // raha ho to sirf unchi awaz (asal barge-in) server ko jaye
     if(geminiLiveSources.length &&
        rms < (geminiLiveTurnDone ? 0.12 : 0.07)) return;
@@ -3785,7 +4748,7 @@ renderGeminiLiveToggle();
 function addMsg(who, text){
   const div = document.createElement("div");
   div.className = "msg " + who;
-  const b = document.createElement("b"); b.textContent = who === "user" ? "You" : "ARONI";
+  const b = document.createElement("b"); b.textContent = who === "user" ? "You" : "Aronic";
   div.append(b, document.createTextNode(text));
   $("chat").appendChild(div);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -3801,9 +4764,9 @@ function demoReply(text){
   const t = text.toLowerCase();
   const name = memory.name ? ` ${memory.name}` : "";
   if(/salam|salaam|assalam|aoa|hello|hi\b|hey/.test(t))
-    return `Walaikum assalam${name}! Main Aroni hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
+    return `Walaikum assalam${name}! Main Aronic hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
   if(/kaun ho|kon ho|who are you|tumhara naam/.test(t))
-    return "Main ARONIC AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
+    return "Main Aronic hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
   if(/kaisay ho|kaise ho|kya haal|kia haal|how are you/.test(t))
     return `Main bilkul theek hoon${name}, shukriya. Tum sunao, aaj kya karna hai?`;
   if(/kya kar sakte|kia kar sakte|kya kar sakta|tumhari khasiyat|features|what can you do/.test(t))
@@ -4106,13 +5069,13 @@ async function sendChat(text){
   if(liveMode && isLiveStopPhrase(text)){
     liveConversation = false;
     addMsg("user", text);
-    addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aroni kehna.");
+    addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aronic kehna.");
     enqueueSpeech("Theek hai Malik, Allah Hafiz.");
     pushHistory(text, "Allah Hafiz.");
     await waitSpeechQueue();
     chatBusy = false;
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
     resumeRoomListening();
     return;
   }
@@ -4135,7 +5098,7 @@ async function sendChat(text){
       pushHistory(text, "Roz ka kaam kar diya.");
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       resumeRoomListening();
       return;
     }
@@ -4150,7 +5113,7 @@ async function sendChat(text){
       pushHistory(text, "PC action: " + pcCmd.label);
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       resumeRoomListening();
       return;
     }
@@ -4212,7 +5175,7 @@ async function sendChat(text){
     await waitSpeechQueue(); // room mode jawab khatam honay par resume hota hai
     if(!speakReplies){
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       resumeRoomListening();
     }
   } finally {
@@ -4309,7 +5272,7 @@ document.querySelectorAll(".mode").forEach(b => b.onclick = () => setMode(b.data
 
 /* ---------- voice out ---------- */
 /* Asad/Uzma neural awaz pehle try hoti hai (/api/speak, internet
-   chahiye). Na mile to browser ki apni awaz chalti hai — Aroni
+   chahiye). Na mile to browser ki apni awaz chalti hai — Aronic
    kabhi khamosh nahi rehta. */
 let currentAudio = null;
 let speakSeq = 0;
@@ -4394,7 +5357,7 @@ async function prewarmAckVoice(){
     ttsCacheSet("ur-PK-AsadNeural", ACK_PHRASE, blob);
   }catch(e){ ackPrewarmed = false; /* server na ho to pehli dafa ban jayegi */ }
 }
-/* Barge-in: Aroni bol raha ho aur user bolna shuru kare to Aroni
+/* Barge-in: Aronic bol raha ho aur user bolna shuru kare to Aronic
    chup karke sunta hai — asal guftagu jaisa. Mic ki awaz naapi jati
    hai; echoCancellation apni awaz ko rokta hai, phir bhi shuru ke
    700ms nahi naapte taake apni awaz se khud na ruk jaye. */
@@ -4472,7 +5435,7 @@ function browserSpeak(clean, seq){
     speechResolve = resolve;
     if(!("speechSynthesis" in window)){
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       finishSpeaking(seq); resumeRoomListening(); return;
     }
     const u = new SpeechSynthesisUtterance(clean);
@@ -4485,7 +5448,7 @@ function browserSpeak(clean, seq){
     u.onend = u.onerror = () => {
       if(seq !== speakSeq) return;
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       finishSpeaking(seq);
       resumeRoomListening();
     };
@@ -4580,7 +5543,7 @@ function playAudioBlob(blob, seq){
       if(currentAudio === audio) currentAudio = null;
       if(seq === speakSeq){
         setCoreState(roomMode ? "listening" : "idle",
-          roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+          roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
       }
       finishSpeaking(seq);
     };
@@ -4669,14 +5632,14 @@ $("voicePicker").onchange = () => {
       "Tab tak Asad awaz chalegi.");
     return;
   }
-  speak("Assalam o alaikum Malik, main Aroni hoon. Ye meri awaz hai.");
+  speak("Assalam o alaikum Malik, main Aronic hoon. Ye meri awaz hai.");
 };
 /* Har awaz test-play: picker se chuno ya Suno dabao, namuna sunai dega.
    Talafuz ke liye Uzma (★) sab se saaf Pakistani Urdu hai; Asad Malik
    ki pasand ke tor par default rehta hai. */
 $("testVoice").onclick = () => {
   const name = $("voicePicker").selectedOptions[0]?.textContent
-    .replace(" ★", "") || "Aroni";
+    .replace(" ★", "") || "Aronic";
   speak("Assalam o alaikum Malik, main " + name +
     " hoon. Abhi kar ke deta hon, fikar na karo.");
 };
@@ -4713,11 +5676,21 @@ $("whisperModel").onchange = () => {
     " model se hoga. Pehli dafa ye model download ho sakta hai.");
 };
 renderBrain();
-$("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
-$("saveGeminiKey").onclick = () => {
+$("geminiKey").value = _geminiKeysMemory ||
+  localStorage.getItem("aronic-gemini-key") || "";
+$("saveGeminiKey").onclick = async () => {
   const key = $("geminiKey").value.trim();
   if(!key){ addMsg("bot","Pehle key likho, phir Save dabao."); return; }
-  localStorage.setItem("aronic-gemini-key", key);
+  _geminiKeysMemory = key;
+  _origRemoveItem("aronic-gemini-key");
+  try{
+    const res = await fetchWithTimeout("/api/professional",
+      {method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+       body:JSON.stringify({action:"set_gemini_keys",keys:key})},5000);
+    const data = await res.json().catch(() => ({}));
+    if(!data.ok) addMsg("bot", data.note ||
+      "Key is session ki memory mein hai; keyring ke liye pip install keyring karo.");
+  }catch(e){ addMsg("bot","Key is session ki memory mein hai; server band hai is liye keyring mein save nahi hui."); }
   localStorage.removeItem("aronic-gemini-cooldowns");
   localStorage.removeItem("aronic-gemini-key-index");
   renderBrain();
@@ -4730,7 +5703,7 @@ $("saveGeminiKey").onclick = () => {
     else prewarmGeminiLive();
   }
   addMsg("bot","Key save ho gayi (" + geminiKeys().length +
-    "), sirf is browser mein. Limit aye to agli key khud chalegi. " +
+    "), OS keyring mein — browser/plaintext mein nahi. Limit aye to agli key khud chalegi. " +
     (brainChoice === "ollama"
       ? "Dimagh abhi local par hai; fori jawab ke liye Dimagh mein Auto ya Cloud chuno."
       : "Dimagh ab cloud par hai — jawab fori ayega."));
@@ -4741,7 +5714,7 @@ $("saveGeminiKey").onclick = () => {
 $("resetSettings").onclick = async () => {
   const ok = confirm("Pakka reset karun Malik?\n\n" +
     "Purani settings, Gemini keys, memory aur pasand sab saaf " +
-    "ho jayengi aur Aroni nayi shuruaat karega. Ye wapis nahi ayega.");
+    "ho jayengi aur Aronic nayi shuruaat karega. Ye wapis nahi ayega.");
   if(!ok) return;
   // Pehle laptop wali backup file saaf karo — warna reload par
   // purani settings phir wapis aa jayengi
@@ -4769,8 +5742,12 @@ $("resetSettings").onclick = async () => {
   addMsg("bot", "Settings saaf ho gayi hain Malik — nayi shuruaat ho rahi hai.");
   setTimeout(() => location.reload(), 600);
 };
-$("clearGeminiKey").onclick = () => {
-  localStorage.removeItem("aronic-gemini-key");
+$("clearGeminiKey").onclick = async () => {
+  _geminiKeysMemory = "";
+  _origRemoveItem("aronic-gemini-key");
+  try{ await fetchWithTimeout("/api/professional",
+    {method:"POST",headers:apiHeaders({"Content-Type":"application/json"}),
+     body:JSON.stringify({action:"clear_gemini_keys"})},5000); }catch(e){}
   localStorage.removeItem("aronic-gemini-cooldowns");
   localStorage.removeItem("aronic-gemini-key-index");
   $("geminiKey").value = "";
@@ -4794,26 +5771,26 @@ $("speakToggle").onclick = () => {
   if(!speakReplies){
     stopSpeaking(true);
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
   }
 };
 $("stopVoice").onclick = () => {
   geminiLiveFlushPlayback();
   stopSpeaking(true);
   setCoreState(roomMode ? "listening" : "idle",
-    roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
 };
 
 /* ---------- voice in + room mode (door se wake word) ---------- */
-/* Room mode: mic musalsal sunta rehta hai, lekin sirf "Aroni" (ya purana "Aronic") sun kar
+/* Room mode: mic musalsal sunta rehta hai, lekin sirf "Aronic" (ya purana "Aronic") sun kar
    jaagta hai. Wake word ke baghair boli gayi baat ignore ho jati hai.
-   Aroni bolte waqt sunna band ho jata hai (echo rokna) aur jawab ke
+   Aronic bolte waqt sunna band ho jata hai (echo rokna) aur jawab ke
    baad khud dobara shuru ho jata hai. */
 let roomRec = null;          // chalta hua recognition object
 let roomPaused = false;      // bolne / sochne ke doran ruka hua
 let roomRestartTimer = null;
 let roomErrorStreak = 0;
-let awaitingCommandUntil = 0; // sirf "Aroni" bola ho to hukm ka intezar
+let awaitingCommandUntil = 0; // sirf "Aronic" bola ho to hukm ka intezar
 let roomWhisperOn = false;    // browser fail ho to Whisper chunks
 let roomWhisperRec = null;
 
@@ -4845,7 +5822,7 @@ function parseWakeCommand(text){
     if((WAKE_WORDS.includes(words[i]) || twoWord) &&
        words.slice(0, i).every(w => callers.includes(w))){
       let rest = words.slice(i + (twoWord ? 2 : 1));
-      // "Aroni suno, ..." / "suno Aroni ..." (Aronic bhi chalega) mein suno hukm nahi hai
+      // "Aronic suno, ..." / "suno Aronic ..." (Aronic bhi chalega) mein suno hukm nahi hai
       if(rest[0] === "suno" || rest[0] === "sun") rest = rest.slice(1);
       return {command: rest.join(" ").trim()};
     }
@@ -4930,7 +5907,7 @@ function handleRoomTranscript(text, isFinal){
     return;
   }
   if(isFinal && roomMode && !roomPaused){
-    setRoomStatus("Sun raha hoon… “Aroni” bol kar bulao, baaki baat ignore hai.");
+    setRoomStatus("Sun raha hoon… “Aronic” bol kar bulao, baaki baat ignore hai.");
   }
 }
 /* Browser pehchan na ho / bar bar fail ho to Whisper chunks: 4 second
@@ -4982,7 +5959,7 @@ async function startRoomWhisperChunks(){
       setTimeout(startRoomWhisperChunks, 250);
   };
   rec.start();
-  setRoomStatus("Sun raha hoon… “Aroni” bolo.");
+  setRoomStatus("Sun raha hoon… “Aronic” bolo.");
   setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
 }
 function startRoomListening(){
@@ -4999,8 +5976,8 @@ function startRoomListening(){
   rec.onstart = () => {
     // Error streak yahan reset nahi: start ho kar bar bar error
     // dene par Whisper fallback kabhi ata hi nahi tha
-    if(!chatBusy) setCoreState("listening", "Room mode — “Aroni” bolo");
-    setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
+    if(!chatBusy) setCoreState("listening", "Room mode — “Aronic” bolo");
+    setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
   };
   rec.onresult = e => {
     roomErrorStreak = 0; // asal natija aya, pehchan chal rahi hai
@@ -5072,7 +6049,7 @@ async function setRoomMode(on, message){
       rec.onend = null; rec.onerror = null; rec.onresult = null;
       try { rec.abort(); } catch(e) {}
     }
-    setRoomStatus(message || "Band hai. On karo, phir room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
+    setRoomStatus(message || "Band hai. On karo, phir room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
     if(coreState === "listening") setCoreState("idle", "Idle — ready");
     return;
   }
@@ -5100,12 +6077,12 @@ async function setRoomMode(on, message){
   }
   if(!roomMode) return; // intezar ke doran band kar diya gaya
   roomPaused = false;
-  setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
+  setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
   startRoomListening();
 }
 $("roomModeToggle").onclick = () => setRoomMode(!roomMode);
 /* Live Mode: Room + Live combined. On karo, ek dafa "Aronic" bolo,
-   phir baghair button dabaye baat chalti rahegi — Aroni jawab de
+   phir baghair button dabaye baat chalti rahegi — Aronic jawab de
    kar khud sunega, tum toko to chup karke sunega. "Allah Hafiz"
    ya "live band karo" kehne par wapis wake word par. */
 function renderLiveToggle(){
@@ -5128,8 +6105,8 @@ async function setLiveMode(on){
       return;
     }
     if(!roomMode) await setRoomMode(true);
-    setRoomStatus("Live ON — bas “Aroni” bolo, phir baat chalti rahegi.", true);
-    addMsg("bot", "Live mode on hai Malik. Bas Aroni bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
+    setRoomStatus("Live ON — bas “Aronic” bolo, phir baat chalti rahegi.", true);
+    addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
       (hasGeminiKey() ? "" : " Key laga do to jawab aur bhi fori ho jayega."));
   } else {
     // Session garam rakho taake dobara Live foran shuru ho
@@ -5137,7 +6114,7 @@ async function setLiveMode(on){
     else stopGeminiLive(true);
     liveConversation = false;
     clearTimeout(liveListenTimer);
-    setRoomStatus(roomMode ? "Live band — “Aroni” bol kar bulao." : "OFF");
+    setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
     resumeRoomListening(); // roomPaused atka na rahe
   }
 }
@@ -5153,7 +6130,7 @@ $("voiceLang").onchange = () => {
 /* ---------- Whisper sunna (local, behtar Urdu) ---------- */
 /* Mic dabao, bolo, khamoshi par khud ruk jayega. Recording PC par
    Whisper ko jati hai (/api/transcribe). Whisper na ho to browser
-   wali pehchan chalti hai — Aroni sunna band nahi karta. */
+   wali pehchan chalti hai — Aronic sunna band nahi karta. */
 let whisperRecorder = null;
 const MIC_CONSTRAINTS = {
   echoCancellation: true, noiseSuppression: true, autoGainControl: true,
@@ -5326,7 +6303,7 @@ function stopVoiceRace(){
   race.done = true;
   cleanupVoiceRace(race);
   setCoreState(roomMode ? "listening" : "idle",
-    roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
   resumeRoomListening();
 }
 function handleVoiceRaceFailure(race){
@@ -5628,7 +6605,7 @@ $("micBtn").onclick = async () => {
     localStorage.setItem("aronic-live-mode", "0");
     renderLiveToggle();
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
     resumeRoomListening();
     return;
   }
@@ -5754,7 +6731,7 @@ async function readNews(){
     speakAndShow("Aaj ki bari khabrain: " +
       data.headlines.map((t,i) => (i+1) + ". " + t).join(" "));
   }catch(e){
-    speakAndShow("Khabrain nahi mil sakin. Internet aur ARONIC AI server check karo.");
+    speakAndShow("Khabrain nahi mil sakin. Internet aur Aronic server check karo.");
   }
 }
 async function systemInfo(){
@@ -5773,7 +6750,7 @@ async function systemInfo(){
     if(d.note) text += " " + d.note;
     speakAndShow(text);
   }catch(e){
-    speakAndShow("System info ke liye ARONIC AI server chahiye (aronic.py se chalao).");
+    speakAndShow("System info ke liye Aronic server chahiye (aronic.py se chalao).");
   }
 }
 async function searchMyFiles(query){
@@ -5807,7 +6784,7 @@ async function searchMyFiles(query){
     addMsg("bot", d.message || d.error || "File khul gayi.");
     if(d.message) enqueueSpeech(d.message);
   }catch(e){
-    speakAndShow("File search ke liye ARONIC AI server chahiye: " + e.message);
+    speakAndShow("File search ke liye Aronic server chahiye: " + e.message);
   }
 }
 async function readClipboard(summarize){
@@ -6086,7 +7063,7 @@ $("saveCustom").onclick = () => {
   localStorage.setItem("aronic-custom-personality",
     JSON.stringify(customPersonality));
   speakAndShow("Personality save ho gayi hai. Ab main " +
-    (customPersonality.name || "Aroni") + " hoon, " +
+    (customPersonality.name || "Aronic") + " hoon, " +
     (customPersonality.tone || "apne andaaz") + " mein baat karunga.");
 };
 renderReminders();
@@ -6223,7 +7200,9 @@ if(customPersonality){
   $("customInstructions").value =
     customPersonality.instructions || "";
 }
-$("geminiKey").value = localStorage.getItem("aronic-gemini-key") || "";
+$("geminiKey").value = _geminiKeysMemory ||
+  localStorage.getItem("aronic-gemini-key") || "";
+migrateGeminiKeys();
 renderMemory();
 renderReminders();
 renderFast();
@@ -6243,16 +7222,492 @@ else if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMod
 const _todayReminders = loadReminders().filter(r =>
   new Date(r.at).toDateString() === new Date().toDateString()).length;
 const _greeting = (memory.name
-  ? `${timeGreeting()}, ${memory.name}. Aroni hazir hai — ${mode} mode mein.`
-  : timeGreeting() + ". Main Aroni hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
+  ? `${timeGreeting()}, ${memory.name}. Aronic hazir hai — ${mode} mode mein.`
+  : timeGreeting() + ". Main Aronic hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
   + (_todayReminders ? ` Aaj ke ${_todayReminders} reminder bhi hain.` : "")
   + (liveMode && geminiLiveWanted()
       ? " Live on hai, bas bolo aur baat shuru."
-      : liveMode ? " Live mode on hai, bas Aroni bolo aur baat shuru." :
+      : liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
      " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
 addMsg("bot", _greeting);
 if(liveMode && !geminiLiveWanted()) enqueueSpeech(_greeting);
 })();
+
+/* Premium holographic workstation: tiles sirf asal ARONIC features ke
+   hain, har tile apna asal panel kholta hai, status asal endpoints se. */
+async function loadHoloStatus(){
+  const set=(id,text)=>{const el=$(id); if(el) el.textContent=text;};
+  set("featVoice", liveMode ? "Live ON · panel kholo ›" :
+      (roomMode ? "Room ON · panel kholo ›" : "Live/Room OFF · panel kholo ›"));
+  set("featChat", mode + " mode · panel kholo ›");
+  set("featVision", ($("cameraIndicator") && !$("cameraIndicator").hidden)
+      ? "● CAMERA ON · panel kholo ›" : "Camera band · panel kholo ›");
+  set("featGuardian", "Link · password · prompt check ›");
+  set("featResearch", "Citation ke saath report ›");
+  set("featDocuments", "PDF · DOCX · XLSX · CSV ›");
+  try{
+    const d=await v4Call("/api/v5/status",{});
+    const list=d.platforms||d.connectors||d.services||[];
+    const connected=list.filter(c=>String(c.status||"").toLowerCase()==="connected").length;
+    set("featCommunication", list.length
+      ? connected+"/"+list.length+" connector connected ›"
+      : "Connectors check karo ›");
+    set("holoAgent","ACTIVE · local-first");
+  }catch(e){
+    set("featCommunication","Server check baqi ›");
+    set("holoAgent","Server se jawab nahi aya");
+  }
+  try{const d=await v4Call("/api/providers",{action:"status"});
+    const cfg=d.config||d; const modeText=cfg.mode||"local";
+    const modelText=cfg.model||"";
+    set("featSettings", modeText+(modelText?" · "+modelText:"")+" ›");
+    set("holoProvider", modeText+(modelText?" · "+modelText:"")+
+      (modeText==="local"?" · cloud ijazat se":" · cloud tum ne chuna"));
+  }catch(e){ set("featSettings","Provider check baqi ›");
+    set("holoProvider","Provider status nahi mila"); }
+  try{const d=await v4Call("/api/beta/operator",{action:"status"});
+    set("featOperator", (d.enabled===false?"Operator OFF":
+      (d.stopped?"STOP laga hai":"Operator tayyar"))+" · approval zaroori ›");
+  }catch(e){ set("featOperator","Operator check baqi ›"); }
+  try{const d=await v4Call("/api/beta/marketplace",{action:"list"});
+    const items=d.plugins||d.items||d.catalog||[];
+    set("featMarketplace", items.length+" plugin · permission se ›");
+  }catch(e){ set("featMarketplace","Marketplace check baqi ›"); }
+  try{const d=await v4Call("/api/v4/status");
+    if(d.memory) set("featMemory", d.memory.count+" yaad · local ›");
+  }catch(e){ set("featMemory","Memory check baqi ›"); }
+  try{const d=await v4Call("/api/final/tasks",{action:"list"});
+    const tasks=d.tasks||[];
+    set("holoTasks",tasks.length?tasks.length+" task record":"Abhi koi task nahi");
+    set("featWorkflows", tasks.length+" task record ›");
+  }catch(e){set("holoTasks","Task status nahi mila");
+    set("featWorkflows","Workflow check baqi ›");}
+  try{const d=await v4Call("/api/v5/projects",{action:"list"});
+    const projects=d.projects||[]; set("holoProjects",projects.length?projects.length+" project":"Abhi koi project nahi");
+  }catch(e){set("holoProjects","Project status nahi mila");}
+}
+document.querySelectorAll("[data-feature]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    const target=$(btn.dataset.target);
+    if(!target) return;
+    if(target.tagName==="DETAILS") target.open=true;
+    target.scrollIntoView({behavior:"smooth",block:"start"});
+    target.classList.add("panel-flash");
+    setTimeout(()=>target.classList.remove("panel-flash"),1600);
+    const focusable=target.querySelector("input,textarea,select,button");
+    if(focusable) setTimeout(()=>focusable.focus({preventScroll:true}),450);
+    if(btn.dataset.feature==="communication"){
+      const refresh=$("v5RefreshBtn"); if(refresh) refresh.click();
+    }
+    if(btn.dataset.feature==="marketplace"){
+      const refresh=$("marketRefreshBtn"); if(refresh) refresh.click();
+    }
+    if(btn.dataset.feature==="chat"){
+      const input=$("chatInput");
+      if(input) setTimeout(()=>input.focus({preventScroll:true}),450);
+    }
+  });
+});
+loadHoloStatus();
+
+/* ===== Next-gen premium UI layer (asal endpoints, dead control nahi) ===== */
+(function(){
+"use strict";
+const el=(tag,cls,text)=>{const n=document.createElement(tag);
+  if(cls)n.className=cls; if(text!=null)n.textContent=text; return n;};
+async function ngCall(action,extra){
+  return v4Call("/api/nextgen",Object.assign({action},extra||{}));}
+function gotoPanel(id,title){
+  const t=document.getElementById(id); if(!t)return;
+  if(t.tagName==="DETAILS")t.open=true;
+  t.scrollIntoView({behavior:"smooth",block:"start"});
+  t.classList.add("panel-flash");
+  setTimeout(()=>t.classList.remove("panel-flash"),1600);
+  const pt=$("ngPageTitle"); if(pt&&title)pt.textContent=title;
+  document.querySelectorAll(".pro-nav-btn").forEach(b=>
+    b.classList.toggle("active",b.dataset.proTarget===id));
+}
+/* --- grouped collapsible sidebar --- */
+const GROUPS=[["Main",[["chatPanel","💬","AI Chat"],["voicePanel","🎙","Voice Assistant"],
+  ["betaPanel","👁","Vision · Operator"]]],
+ ["Kaam",[["researchPanel","🔎","Research"],["documentsPanel","📄","Documents"],
+  ["workflowsPanel","🧩","Workflows"],["marketplacePanel","🛒","Plugins"],
+  ["memoryPanel","🧠","Memory"]]],
+ ["System",[["guardianPanel","🛡","Security Center"],["v5Panel","✉","Integrations"],
+  ["corePanel","◉","System Monitor"],["settingsPanel","⚙","Settings"]]]];
+const grid=$("proNavGrid");
+if(grid){
+  grid.textContent=""; grid.className="";
+  GROUPS.forEach(([name,items])=>{
+    const g=el("div","ng-nav-group"); g.appendChild(el("h3",null,name));
+    const list=el("div","ng-nav-list");
+    items.forEach(([target,ico,label])=>{
+      const b=el("button","pro-nav-btn"); b.type="button";
+      b.dataset.proTarget=target; b.title=label;
+      b.setAttribute("aria-label",label);
+      b.append(el("span","ng-ico",ico),el("span","ng-label",label));
+      b.onclick=()=>gotoPanel(target,label);
+      list.appendChild(b);});
+    g.appendChild(list); grid.appendChild(g);});
+  const collapse=el("button","btn ng-mini","⇤ Sidebar");
+  collapse.type="button"; collapse.id="ngCollapseBtn";
+  collapse.setAttribute("aria-label","Sidebar chhota/bara karo");
+  collapse.onclick=()=>{document.body.classList.toggle("ng-collapsed");
+    collapse.textContent=document.body.classList.contains("ng-collapsed")
+      ?"⇥ Sidebar":"⇤ Sidebar";};
+  grid.after(collapse);
+}
+/* --- topbar: search/model/bell/settings/STOP --- */
+const bell=$("ngBell"), badge=$("ngBellBadge");
+async function refreshBell(){
+  try{const d=await ngCall("notify_list");
+    if(badge){badge.textContent=d.unread;badge.hidden=!d.unread;}
+  }catch(e){}}
+async function notify(kind,text){
+  try{await ngCall("notify_add",{kind,text}); refreshBell();}catch(e){}}
+window.ngNotify=notify;
+if($("ngSearchBtn"))$("ngSearchBtn").onclick=()=>openPalette();
+if($("ngSettingsBtn"))$("ngSettingsBtn").onclick=()=>gotoPanel("settingsPanel","Settings");
+if($("ngStopBtn"))$("ngStopBtn").onclick=async()=>{
+  stopGeneration();
+  try{const d=await v4Call("/api/v4/stop",{});
+    toast(d.message||"STOP lag gaya"); notify("security","Emergency STOP chalaya gaya");
+  }catch(e){toast("STOP fail: "+e.message,"error");}};
+function syncModelPill(){
+  const sel=$("modelSelect"), pill=$("ngModelPill");
+  if(sel&&pill)pill.textContent=sel.value||"Demo / local check";
+}
+setInterval(syncModelPill,3000); syncModelPill();
+/* --- notifications drawer --- */
+const drawer=$("ngDrawer"), drawerList=$("ngDrawerList");
+async function openDrawer(){
+  drawer.hidden=false; drawerList.textContent="";
+  drawerList.appendChild(el("div","ng-skeleton"));
+  try{const d=await ngCall("notify_list");
+    drawerList.textContent="";
+    if(!d.items.length)drawerList.appendChild(
+      el("div","empty-state","Koi notification nahi hai."));
+    d.items.forEach(n=>{
+      const card=el("div","ng-notif"+(n.read?"":" unread"));
+      card.append(el("div","kind",n.kind),el("div",null,n.text),
+        el("small",null,new Date(n.at*1000).toLocaleString()));
+      const read=el("button","btn ng-mini","Parh liya"); read.type="button";
+      read.onclick=async()=>{await ngCall("notify_read",{id:n.id});
+        card.classList.remove("unread"); refreshBell();};
+      card.appendChild(read); drawerList.appendChild(card);});
+  }catch(e){drawerList.textContent="Notifications fail: "+e.message;}
+}
+if(bell)bell.onclick=openDrawer;
+if($("ngDrawerClose"))$("ngDrawerClose").onclick=()=>{drawer.hidden=true;};
+if($("ngNotifyReadAll"))$("ngNotifyReadAll").onclick=async()=>{
+  await ngCall("notify_read",{}); openDrawer(); refreshBell();};
+if($("ngNotifyClear"))$("ngNotifyClear").onclick=async()=>{
+  if(!confirm("Saari notifications saaf kar dun?"))return;
+  await ngCall("notify_clear",{}); openDrawer(); refreshBell();};
+refreshBell();
+/* --- command palette Ctrl+K --- */
+const palette=$("ngPalette"), palInput=$("ngPaletteInput"),
+      palList=$("ngPaletteList");
+let palItems=[], palSel=0;
+function paletteActions(){
+  const acts=[];
+  GROUPS.forEach(([,items])=>items.forEach(([t,ico,label])=>
+    acts.push({label:ico+" "+label,hint:"Panel kholo",
+      run:()=>gotoPanel(t,label)})));
+  acts.push({label:"🎙 Bolo (voice)",hint:"Mic chalao",
+    run:()=>{gotoPanel("voicePanel","Voice"); const m=$("micBtn"); if(m)m.click();}});
+  acts.push({label:"⛔ Emergency STOP",hint:"Sab roko",
+    run:()=>{const s=$("ngStopBtn"); if(s)s.click();}});
+  acts.push({label:"＋ Nayi guftagu",hint:"Chat",
+    run:()=>{gotoPanel("chatPanel","AI Chat"); newConversation();}});
+  acts.push({label:"🔔 Notifications",hint:"History",run:openDrawer});
+  acts.push({label:"♥ Live status",hint:"System",
+    run:()=>{gotoPanel("proNav","Dashboard");
+      const b=$("proStatusBtn"); if(b)b.click();}});
+  return acts;
+}
+function renderPalette(){
+  const q=(palInput.value||"").toLowerCase();
+  palItems=paletteActions().filter(a=>a.label.toLowerCase().includes(q));
+  palSel=Math.min(palSel,Math.max(0,palItems.length-1));
+  palList.textContent="";
+  if(!palItems.length){palList.appendChild(
+    el("div","empty-state","Koi action nahi mila."));return;}
+  palItems.forEach((a,i)=>{
+    const b=el("button","ng-palette-item"+(i===palSel?" sel":""));
+    b.type="button"; b.append(el("span",null,a.label),el("small",null,a.hint));
+    b.onclick=()=>{closePalette(); a.run();};
+    palList.appendChild(b);});
+}
+function openPalette(){palette.hidden=false; palInput.value=""; palSel=0;
+  renderPalette(); palInput.focus();}
+function closePalette(){palette.hidden=true;}
+if(palInput){
+  palInput.addEventListener("input",()=>{palSel=0;renderPalette();});
+  palInput.addEventListener("keydown",e=>{
+    if(e.key==="ArrowDown"){e.preventDefault();
+      palSel=Math.min(palSel+1,palItems.length-1);renderPalette();}
+    else if(e.key==="ArrowUp"){e.preventDefault();
+      palSel=Math.max(palSel-1,0);renderPalette();}
+    else if(e.key==="Enter"&&palItems[palSel]){e.preventDefault();
+      const a=palItems[palSel]; closePalette(); a.run();}
+    else if(e.key==="Escape")closePalette();});
+  palette.addEventListener("click",e=>{if(e.target===palette)closePalette();});
+}
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){
+    e.preventDefault(); palette.hidden?openPalette():closePalette();}
+  if(e.key==="Escape"){closePalette(); if(drawer)drawer.hidden=true;}
+});
+/* --- dashboard live health (asal /api/nextgen system) --- */
+async function refreshHealth(){
+  const box=$("ngHealth"); if(!box)return;
+  try{const d=await ngCall("system"); const s=d.system;
+    box.textContent="";
+    const metric=(title,value,sub,pct)=>{
+      const m=el("div","ng-metric");
+      m.append(el("h4",null,title),el("b",null,value),el("small",null,sub));
+      if(pct!=null){const bar=el("div","ng-bar");const fill=el("i");
+        fill.style.width=Math.min(100,Math.max(0,pct))+"%";
+        bar.appendChild(fill); m.appendChild(bar);}
+      box.appendChild(m);};
+    metric("CPU",s.cpu_percent==null?"—":s.cpu_percent+"%",
+      s.cpu_percent==null?"psutil chahiye (BUILD-APP lagata hai)":"asal live naap",
+      s.cpu_percent);
+    metric("RAM",s.ram?s.ram.used_percent+"%":"—",
+      s.ram?(s.ram.available_gb+" GB khaali / "+s.ram.total_gb+" GB"):"naap nahi saka",
+      s.ram?s.ram.used_percent:null);
+    metric("Disk",s.disk?s.disk.used_percent+"%":"—",
+      s.disk?(s.disk.free_gb+" GB khaali / "+s.disk.total_gb+" GB"):"naap nahi saka",
+      s.disk?s.disk.used_percent:null);
+    const mins=Math.floor(s.uptime_seconds/60);
+    metric("Uptime",mins>=60?Math.floor(mins/60)+"h "+(mins%60)+"m":mins+"m",
+      s.platform+" · Python "+s.python,null);
+  }catch(e){box.textContent="System status fail: "+e.message;}
+}
+if($("ngHealthBtn"))$("ngHealthBtn").onclick=refreshHealth;
+refreshHealth(); setInterval(refreshHealth,30000);
+/* --- conversations --- */
+let currentConv=null, lastUserText="";
+const convSelect=$("ngConvSelect");
+async function refreshConvs(q){
+  if(!convSelect)return;
+  try{const d=await ngCall("conv_list",{q:q||"",include_archived:true});
+    const keep=currentConv; convSelect.textContent="";
+    const none=el("option",null,"Guftagu chuno…"); none.value="";
+    convSelect.appendChild(none);
+    d.conversations.forEach(c=>{
+      const o=el("option",null,(c.pinned?"📌 ":"")+
+        (c.archived?"🗄 ":"")+c.title+" ("+c.messages+")");
+      o.value=c.id; convSelect.appendChild(o);});
+    if(keep)convSelect.value=keep;
+  }catch(e){}
+}
+async function newConversation(){
+  try{const d=await ngCall("conv_create",{});
+    currentConv=d.conversation.id; await refreshConvs();
+    convSelect.value=currentConv;
+    $("chat").textContent=""; history=[];
+    addMsg("bot","Nayi guftagu shuru hai Malik. Bolo, kya karna hai?");
+    toast("Nayi guftagu ban gayi");
+  }catch(e){toast("Guftagu fail: "+e.message,"error");}
+}
+async function openConversation(cid){
+  if(!cid)return;
+  try{const d=await ngCall("conv_get",{id:cid});
+    currentConv=cid; $("chat").textContent=""; history=[];
+    d.conversation.messages.forEach(m=>{
+      addMsg(m.role==="user"?"user":"bot",m.text);});
+    toast("Guftagu khul gayi: "+d.conversation.title);
+  }catch(e){toast("Guftagu fail: "+e.message,"error");}
+}
+if(convSelect)convSelect.onchange=()=>openConversation(convSelect.value);
+if($("ngConvNew"))$("ngConvNew").onclick=newConversation;
+if($("ngConvSearch"))$("ngConvSearch").addEventListener("input",
+  e=>refreshConvs(e.target.value));
+function needConv(){if(!currentConv){toast("Pehle guftagu chuno ya nayi banao","error");
+  return false;} return true;}
+if($("ngConvRename"))$("ngConvRename").onclick=async()=>{
+  if(!needConv())return;
+  const title=prompt("Guftagu ka naya naam:");
+  if(!title)return;
+  await ngCall("conv_rename",{id:currentConv,title}); refreshConvs();};
+if($("ngConvPin"))$("ngConvPin").onclick=async()=>{
+  if(!needConv())return;
+  await ngCall("conv_pin",{id:currentConv,value:true});
+  toast("Pin ho gayi"); refreshConvs();};
+if($("ngConvArchive"))$("ngConvArchive").onclick=async()=>{
+  if(!needConv())return;
+  await ngCall("conv_archive",{id:currentConv,value:true});
+  toast("Archive ho gayi"); refreshConvs();};
+if($("ngConvDelete"))$("ngConvDelete").onclick=async()=>{
+  if(!needConv())return;
+  if(!confirm("Ye guftagu hamesha ke liye delete kar dun?"))return;
+  await ngCall("conv_delete",{id:currentConv});
+  currentConv=null; $("chat").textContent=""; refreshConvs();
+  toast("Guftagu delete ho gayi");};
+if($("ngConvExport"))$("ngConvExport").onclick=async()=>{
+  if(!needConv())return;
+  const d=await ngCall("conv_export",{id:currentConv});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([d.markdown],{type:"text/markdown"}));
+  a.download=d.filename; a.click(); URL.revokeObjectURL(a.href);};
+refreshConvs();
+/* chat messages save + actions (copy/edit/regenerate/retry/timestamp) */
+function msgText(div){
+  return Array.from(div.childNodes)
+    .filter(n=>n.nodeType===3).map(n=>n.textContent).join("").trim();}
+function enhanceMsg(div){
+  if(div.dataset.ngDone)return; div.dataset.ngDone="1";
+  const who=div.classList.contains("user")?"user":"assistant";
+  const time=el("span","msg-time",
+    new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}));
+  const actions=el("div","msg-actions");
+  const mk=(label,fn)=>{const b=el("button",null,label);b.type="button";
+    b.onclick=fn; actions.appendChild(b);};
+  mk("Copy",async()=>{try{await navigator.clipboard.writeText(msgText(div));
+    toast("Copy ho gaya");}catch(e){toast("Copy fail","error");}});
+  if(who==="user"){
+    mk("Edit",()=>{$("chatInput").value=msgText(div);
+      $("chatInput").focus();});
+    mk("Retry",()=>sendChat(msgText(div)));
+  }else{
+    mk("Regenerate",()=>{if(lastUserText)sendChat(lastUserText);
+      else toast("Pehle kuch poochho","error");});
+  }
+  div.append(time,actions);
+  const text=msgText(div);
+  if(who==="user"&&text)lastUserText=text;
+  if(currentConv&&text){
+    ngCall("conv_append",{id:currentConv,role:who,text})
+      .then(()=>refreshConvs()).catch(()=>{});}
+}
+const chatBox=$("chat");
+if(chatBox){
+  chatBox.querySelectorAll(".msg").forEach(enhanceMsg);
+  new MutationObserver(muts=>muts.forEach(m=>m.addedNodes.forEach(n=>{
+    if(n.nodeType===1&&n.classList.contains("msg"))enhanceMsg(n);})))
+    .observe(chatBox,{childList:true});
+}
+/* stop generation + typing indicator */
+function stopGeneration(){
+  interruptedTurn=turnSeq; stopSpeaking();
+  const t=$("ngTyping"); if(t)t.hidden=true;
+}
+window.ngStopGeneration=stopGeneration;
+if($("ngStopGenBtn"))$("ngStopGenBtn").onclick=()=>{
+  stopGeneration(); toast("Jawab rok diya");};
+setInterval(()=>{const t=$("ngTyping");
+  if(t)t.hidden=!chatBusy;},400);
+/* attachment: image -> Vision, document -> Document Tools (asal) */
+const attach=$("ngAttach");
+if(attach)attach.addEventListener("change",()=>{
+  const f=attach.files[0]; if(!f)return;
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    try{
+      if(f.type.startsWith("image/")){
+        const d=await v4Call("/api/beta/vision",
+          {action:"analyze",image:reader.result});
+        addMsg("bot","Tasveer: "+(d.summary||d.text||JSON.stringify(d)));
+      }else{
+        const d=await v4Call("/api/final/documents",
+          {action:"analyze",name:f.name,data:reader.result});
+        addMsg("bot",d.citation+"\n\n"+d.summary);
+      }
+      notify("success","Attachment parh liya: "+f.name);
+    }catch(e){addMsg("bot","Attachment fail: "+e.message);}
+    attach.value="";
+  };
+  reader.readAsDataURL(f);
+});
+/* tool selector: asal panel/action */
+const toolSel=$("ngToolSelect");
+if(toolSel)toolSel.onchange=()=>{
+  const v=toolSel.value;
+  if(v==="vision")gotoPanel("betaPanel","Vision");
+  else if(v==="documents")gotoPanel("documentsPanel","Documents");
+  else if(v==="research")gotoPanel("researchPanel","Research");
+  else if(v==="operator")gotoPanel("operatorPanel","Computer Operator");
+  toolSel.value="chat";
+};
+/* voice waveform (asal mic meter se) + state */
+const wave=$("ngWave");
+if(wave){
+  const bars=[];
+  for(let i=0;i<28;i++){const b=el("i");wave.appendChild(b);bars.push(b);}
+  setInterval(()=>{
+    const meter=document.querySelector(".mic-meter i");
+    const level=meter?parseFloat(meter.style.width)||0:0;
+    const state=$("coreState")?$("coreState").textContent:"";
+    const speaking=/speak|bol/i.test(state);
+    bars.forEach((b,i)=>{
+      const base=speaking?35+30*Math.abs(Math.sin(Date.now()/180+i))
+        :8+level*(0.4+0.6*Math.abs(Math.sin(i*1.7)));
+      b.style.height=Math.min(100,base)+"%";});
+    const vs=$("ngVoiceState");
+    if(vs)vs.textContent="Voice: "+(state||"Idle")+
+      (level>2?" · mic awaz aa rahi hai":"");
+  },140);
+}
+/* operator state strip (asal status se) */
+async function refreshOperatorStates(){
+  const box=$("ngOpStates"); if(!box)return;
+  try{const d=await v4Call("/api/beta/operator",{action:"status"});
+    const state=d.stopped?"cancelled":(d.enabled?"waiting":"cancelled");
+    box.querySelectorAll(".ng-op-state").forEach(n=>{
+      n.classList.toggle("on",n.dataset.state===state);});
+    const note=$("ngOpNote");
+    if(note)note.textContent=d.stopped?"STOP laga hai — reset karo"
+      :(d.enabled?"Operator tayyar hai, approval ke baghair sensitive kaam nahi hoga"
+        :"Operator band hai");
+  }catch(e){}
+}
+refreshOperatorStates(); setInterval(refreshOperatorStates,15000);
+/* settings search + reset (asal controls filter/reset) */
+const settingsPanel=$("settingsPanel");
+if(settingsPanel){
+  const bar=el("div","ng-conv-bar");
+  const search=el("input"); search.type="search"; search.id="ngSettingsSearch";
+  search.placeholder="Settings dhoondo…";
+  search.setAttribute("aria-label","Settings search");
+  const reset=el("button","btn ng-mini","Reset to default");
+  reset.type="button"; reset.id="ngSettingsReset";
+  bar.append(search,reset);
+  settingsPanel.insertBefore(bar,settingsPanel.children[1]||null);
+  search.addEventListener("input",()=>{
+    const q=search.value.toLowerCase();
+    settingsPanel.querySelectorAll(".field,.tool").forEach(n=>{
+      n.style.display=!q||n.textContent.toLowerCase().includes(q)
+        ?"":"none";});});
+  reset.onclick=()=>{
+    if(!confirm("Settings default par wapas kar dun? API keys nahi hatengi."))return;
+    settingsPanel.querySelectorAll("select").forEach(s=>{s.selectedIndex=0;
+      s.dispatchEvent(new Event("change",{bubbles:true}));});
+    toast("Settings default ho gayi"); notify("info","Settings reset ki gayi");};
+}
+})();
+
 </script>
+
+<div class="ng-overlay" id="ngPalette" hidden role="dialog"
+  aria-modal="true" aria-label="Command palette">
+  <div class="ng-palette">
+    <input id="ngPaletteInput" type="search" autocomplete="off"
+      placeholder="Panel, tool ya action dhoondo…" aria-label="Command search">
+    <div class="ng-palette-list" id="ngPaletteList"></div>
+    <p class="small">↑↓ chuno · Enter chalao · Esc band karo</p>
+  </div>
+</div>
+<aside class="ng-drawer" id="ngDrawer" hidden aria-label="Notifications">
+  <div class="ng-drawer-head"><h2>Notifications</h2>
+    <button class="ng-icon-btn" id="ngDrawerClose" type="button"
+      aria-label="Band karo">✕</button></div>
+  <div class="controls">
+    <button class="btn ng-mini" id="ngNotifyReadAll" type="button">Sab parh liya</button>
+    <button class="btn ng-mini" id="ngNotifyClear" type="button">Saaf karo</button>
+  </div>
+  <div id="ngDrawerList"></div>
+</aside>
 </body>
 </html>

@@ -45,6 +45,7 @@ import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
+BUILD_ID = "2026-12-23-stylish2"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
@@ -3733,7 +3734,10 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
 # hi wahan se load, badlao par wahan save. CLEAN-OLD isay nahi chherta.
 SETTINGS_BACKUP_KEYS_PREFIX = "aronic-"
 SETTINGS_BACKUP_SKIP = {"aronic-gemini-reply-cache",
-                        "aronic-gemini-cooldowns", "aronic-pin"}
+                        "aronic-gemini-cooldowns", "aronic-pin",
+                        # Professional: API keys plaintext backup mein
+                        # kabhi nahi; OS keyring unka ghar hai.
+                        "aronic-gemini-key"}
 
 
 def settings_backup_path():
@@ -3757,10 +3761,12 @@ def load_settings_backup(path=None):
         if isinstance(items, dict):
             # Sirf asal string values — None/number ko "None" bana kar
             # restore karna settings kharab kar deta tha
+            from aronic_core.professional import is_secret_setting
             return {k: v for k, v in items.items()
                     if isinstance(k, str) and isinstance(v, str)
                     and k.startswith(SETTINGS_BACKUP_KEYS_PREFIX)
-                    and k not in SETTINGS_BACKUP_SKIP}
+                    and k not in SETTINGS_BACKUP_SKIP
+                    and not is_secret_setting(k)}
     except Exception:
         pass
     return {}
@@ -3785,8 +3791,10 @@ def save_settings_backup(items, path=None, deleted=None):
             # Bohat bari value kaat kar likhne se JSON (memory)
             # adhoora ho jata tha; kaatne ki bajaye wo value chhoro,
             # purani sahi value backup mein mehfooz rahegi
+            from aronic_core.professional import is_secret_setting
             if (k.startswith(SETTINGS_BACKUP_KEYS_PREFIX)
                     and k not in SETTINGS_BACKUP_SKIP
+                    and not is_secret_setting(k)
                     and isinstance(v, str) and len(v) <= 200000):
                 clean[k] = v
         for key in (deleted or []):
@@ -4028,14 +4036,19 @@ def lan_ip():
 
 
 class ServerConfig:
-    def __init__(self, lan=False, pin=None, port=DEFAULT_PORT):
+    def __init__(self, lan=False, pin=None, port=DEFAULT_PORT,
+                 tls_cert=None, tls_key=None):
         self.lan = bool(lan)
         self.port = port
+        self.tls_cert = tls_cert
+        self.tls_key = tls_key
+        self.tls = bool(tls_cert and tls_key)
         self.pin = pin or (("%06d" % secrets.randbelow(1000000))
                            if self.lan else None)
 
     def mobile_url(self):
-        return "http://%s:%d/" % (lan_ip(), self.port)
+        scheme = "https" if self.tls else "http"
+        return "%s://%s:%d/" % (scheme, lan_ip(), self.port)
 
 
 def check_pin(config, client_ip, supplied):
@@ -4359,6 +4372,272 @@ def _final_services():
             "reminders": ReminderCenter(_v4_dir())}
     return _v4_state["final"]
 
+def _credential_store():
+    if "credentials" not in _v4_state:
+        from aronic_core.credentials import CredentialStore
+        _v4_state["credentials"] = CredentialStore()
+    return _v4_state["credentials"]
+
+
+def _remote_sessions():
+    if "sessions" not in _v4_state:
+        from aronic_core.professional import RemoteSessions
+        _v4_state["sessions"] = RemoteSessions()
+    return _v4_state["sessions"]
+
+
+def _professional(action, data, config):
+    """Professional edition endpoint logic (PIN protected by caller).
+
+    Secret values are only returned for action=get_gemini_keys to the
+    already PIN/local-authorized dashboard, which needs them in
+    memory to call Gemini; they are never logged or backed up.
+    """
+    from aronic_core import professional as pro
+    store = _credential_store()
+    if action == "status":
+        return pro.readiness(
+            lan=config.lan, tls=getattr(config, "tls", False),
+            keyring_available=store.available(),
+            sessions_active=_remote_sessions().active())
+    if action == "migrate_credentials":
+        items = data.get("items") or {}
+        if not isinstance(items, dict):
+            raise ValueError("items object chahiye")
+        report = pro.migrate_secret_settings(items, store)
+        # Purani plaintext backup file mein bhi key ho to wahan se
+        # migrate karke file saaf karo (keyring ho tab hi delete).
+        try:
+            with open(settings_backup_path(), encoding="utf-8") as fh:
+                raw = (json.load(fh) or {}).get("items") or {}
+        except Exception:
+            raw = {}
+        old = {k: v for k, v in raw.items()
+               if k in pro.SECRET_SETTING_KEYS and isinstance(v, str)}
+        if old and store.available():
+            pro.migrate_secret_settings(old, store)
+            save_settings_backup({}, deleted=list(old))
+            report["backup_cleaned"] = len(old)
+        return {"ok": report["ok"], **report}
+    if action == "get_gemini_keys":
+        return {"ok": True,
+                "keys": store.get("gemini_api_keys") or "",
+                "keyring_available": store.available()}
+    if action == "set_gemini_keys":
+        keys = str(data.get("keys") or "").strip()
+        if not keys:
+            raise ValueError("key khaali hai")
+        if not store.available():
+            return {"ok": False, "pending": 1,
+                    "keyring_available": False,
+                    "note": "OS keyring nahi hai; key sirf is session "
+                            "ki memory mein rahegi, disk par nahi. "
+                            "pip install keyring karo."}
+        store.set("gemini_api_keys", keys)
+        return {"ok": True, "stored": "os_keyring"}
+    if action == "clear_gemini_keys":
+        try:
+            store.delete("gemini_api_keys")
+        except Exception:
+            pass
+        return {"ok": True, "cleared": True}
+    if action == "memory_summary":
+        mem = _v4_memory()
+        return {"ok": True, **mem.summarize(),
+                "dedup": mem.dedup()}
+    if action == "conversation_summary":
+        return pro.summarize_conversation(data.get("messages") or [])
+    if action == "revoke_sessions":
+        return {"ok": True,
+                "revoked": _remote_sessions().revoke_all()}
+    raise ValueError("professional action theek nahi: %s" % action)
+
+
+def _csrf_tokens():
+    if "csrf" not in _v4_state:
+        from aronic_core.ultimate_pro import CsrfTokens
+        _v4_state["csrf"] = CsrfTokens()
+    return _v4_state["csrf"]
+
+
+def _pairing():
+    if "pairing" not in _v4_state:
+        from aronic_core.ultimate_pro import PairingManager
+        _v4_state["pairing"] = PairingManager()
+    return _v4_state["pairing"]
+
+
+def _tool_registry():
+    if "tools" not in _v4_state:
+        from aronic_core.ultimate_pro import ToolRegistry
+        reg = ToolRegistry()
+        reg.register(
+            "memory_search", "Yaad mein maloomat dhoondo",
+            lambda q="": _v4_memory().search(q, limit=8),
+            schema={"q": {"type": "string", "required": True,
+                          "max_length": 500}},
+            permission="safe", keywords=("yaad", "memory", "dhoondo",
+                                         "search", "remember"))
+        reg.register(
+            "memory_remember", "Nayi baat yaad rakho",
+            lambda text="", category="general": _v4_memory().remember(
+                text, category=category),
+            schema={"text": {"type": "string", "required": True,
+                             "max_length": 2000},
+                    "category": {"type": "string", "max_length": 60}},
+            permission="normal", keywords=("yaad rakho", "remember",
+                                           "note kar"))
+        reg.register(
+            "system_status", "System aur memory ki halat",
+            lambda: {"memory": _v4_memory().stats(),
+                     "plugins": len(_v4_plugins().list())},
+            schema={}, permission="safe",
+            keywords=("status", "system", "halat", "health"))
+        reg.register(
+            "plugin_list", "Plugins ki list aur halat",
+            lambda: _v4_plugins().list(), schema={},
+            permission="safe", keywords=("plugin", "marketplace"))
+        _v4_state["tools"] = reg
+    return _v4_state["tools"]
+
+
+def _parallel_workflows():
+    if "parallel_workflows" not in _v4_state:
+        from aronic_core.ultimate_pro import ParallelWorkflowRunner
+        _v4_state["parallel_workflows"] = ParallelWorkflowRunner(
+            os.path.join(_v4_dir(), "parallel-workflows.json"))
+    return _v4_state["parallel_workflows"]
+
+
+def _operator_checkpoints():
+    if "operator_checkpoints" not in _v4_state:
+        from aronic_core.ultimate_pro import CheckpointStore
+        _v4_state["operator_checkpoints"] = CheckpointStore(
+            os.path.join(_v4_dir(), "operator-checkpoints.json"))
+    return _v4_state["operator_checkpoints"]
+
+
+def _ultimate_pro(action, data, config, client_ip):
+    """Ultimate Professional endpoint (PIN + CSRF protected by caller)."""
+    from aronic_core import ultimate_pro as up
+    local = client_ip in ("127.0.0.1", "::1")
+    if action == "status":
+        return {"ok": True, **up.security_status(
+            lan=config.lan, tls=getattr(config, "tls", False),
+            keyring_available=_credential_store().available()),
+            "pairing": _pairing().status(),
+            "tools": _tool_registry().describe()}
+    if action == "pairing_create":
+        if not local:
+            raise PermissionError(
+                "pairing code sirf PC wali screen se banta hai")
+        return {"ok": True, **_pairing().create()}
+    if action == "pairing_redeem":
+        result = _pairing().redeem(data.get("code"))
+        if result.get("ok"):
+            result["_set_session"] = _remote_sessions().issue()
+        return result
+    if action == "tools":
+        return {"ok": True, "tools": _tool_registry().describe()}
+    if action == "tool_select":
+        return {"ok": True, "candidates": _tool_registry().select(
+            data.get("intent") or "")}
+    if action == "tool_execute":
+        return _tool_registry().execute(
+            data.get("tool"), data.get("args") or {},
+            approved=bool(data.get("approved")))
+    if action == "uncertainty":
+        return {"ok": True, **up.uncertainty_report(
+            data.get("claims") or [], data.get("evidence") or [])}
+    if action == "memory_export":
+        return {"ok": True, "export": up.memory_export(
+            _v4_memory().all())}
+    if action == "memory_import":
+        checked = up.memory_import(data.get("data"))
+        imported = 0
+        for item in checked["items"]:
+            if item.get("injection_flag"):
+                continue  # flagged lines kabhi yaad nahi banti
+            _v4_memory().remember(item["text"],
+                                  category=item["category"],
+                                  importance=item["importance"])
+            imported += 1
+        return {"ok": True, "imported": imported,
+                "flagged_skipped": checked["flagged"],
+                "rejected": checked["rejected"]}
+    if action == "memory_guard":
+        items = _v4_memory().search(data.get("q") or "", limit=8)
+        return {"ok": True, **up.guard_memory_for_prompt(items)}
+    if action == "diagnostics_export":
+        return {"ok": True, "diagnostics": up.diagnostics_export({
+            "professional": _professional("status", {}, config),
+            "security": up.security_status(
+                lan=config.lan, tls=getattr(config, "tls", False),
+                keyring_available=_credential_store().available()),
+            "memory": _v4_memory().stats(),
+            "plugins": _v4_plugins().list()})}
+    if action == "workflow_create":
+        return {"ok": True, "run": _parallel_workflows().create(
+            data.get("name"), data.get("steps") or [])}
+    if action == "workflow_run":
+        return {"ok": True, "run": _parallel_workflows().run(
+            data.get("run_id"), data.get("approved_steps") or ())}
+    if action == "workflow_cancel":
+        return {"ok": True, "run": _parallel_workflows().cancel(
+            data.get("run_id"))}
+    if action == "workflow_list":
+        return {"ok": True, "runs": _parallel_workflows().list()}
+    if action == "checkpoint_save":
+        return _operator_checkpoints().save(
+            data.get("key") or "operator", data.get("state") or {})
+    if action == "checkpoint_load":
+        return {"ok": True, "state": _operator_checkpoints().load(
+            data.get("key") or "operator")}
+    if action == "checkpoint_list":
+        return {"ok": True, "keys": _operator_checkpoints().list()}
+    if action == "screenshot_compare":
+        import base64
+        before = base64.b64decode(str(data.get("before") or ""),
+                                  validate=False)
+        after = base64.b64decode(str(data.get("after") or ""),
+                                 validate=False)
+        return {"ok": True, **up.screenshot_compare(before, after)}
+    if action == "coord_normalize":
+        return {"ok": True, **up.normalize_coord(
+            float(data.get("x") or 0), float(data.get("y") or 0),
+            float(data.get("width") or 0),
+            float(data.get("height") or 0))}
+    if action == "db_integrity":
+        folder = _v4_dir()
+        reports = {}
+        for name in sorted(os.listdir(folder)):
+            if name.endswith((".db", ".sqlite", ".sqlite3")):
+                reports[name] = up.sqlite_integrity(
+                    os.path.join(folder, name))
+        return {"ok": True, "databases": reports,
+                "note": "JSON state files alag se atomic likhi jati hain."
+                if not reports else ""}
+    if action == "backup_encrypt":
+        payload = json.dumps(up.memory_export(_v4_memory().all()),
+                             ensure_ascii=False).encode("utf-8")
+        return {"ok": True, "backup": up.encrypt_backup(
+            payload, data.get("passphrase") or "")}
+    if action == "backup_decrypt":
+        raw = up.decrypt_backup(data.get("backup") or {},
+                                data.get("passphrase") or "")
+        return {"ok": True, "data": json.loads(raw.decode("utf-8"))}
+    if action == "plugin_integrity":
+        mgr = _v4_plugins()
+        mgr.discover()
+        name = str(data.get("name") or "").lower()
+        if name not in mgr.manifests:
+            raise KeyError("Unknown plugin: %s" % name)
+        return {"ok": True, "plugin": name,
+                "sha256": up.plugin_integrity_hash(
+                    mgr.manifests[name]["_folder"])}
+    raise ValueError("ultimate-pro action theek nahi: %s" % action)
+
+
 def _provider_registry():
     if "providers" not in _v4_state:
         from aronic_core.providers import ProviderRegistry
@@ -4393,6 +4672,55 @@ def _rate_ok(key):
         from aronic_core.ratelimit import RateLimiter
         _rate_limiter=RateLimiter(limit=180,window=60)
     return _rate_limiter.allow(key)
+
+def _nextgen(action, data):
+    """Next-gen UI backend: conversations/notifications/system metrics."""
+    from aronic_core.nextgen import (ConversationStore, NotificationStore,
+                                     system_metrics)
+    if "conversations" not in _v4_state:
+        _v4_state["conversations"] = ConversationStore(
+            os.path.join(_v4_dir(), "conversations.json"))
+        _v4_state["notifications"] = NotificationStore(
+            os.path.join(_v4_dir(), "notifications.json"))
+    conv, notes = _v4_state["conversations"], _v4_state["notifications"]
+    cid = str(data.get("id") or "")
+    if action == "conv_create":
+        return {"ok": True, "conversation": conv.create(data.get("title"))}
+    if action == "conv_list":
+        return {"ok": True, "conversations": conv.list(
+            data.get("q") or "", bool(data.get("include_archived")))}
+    if action == "conv_get":
+        return {"ok": True, "conversation": conv.get(cid)}
+    if action == "conv_append":
+        return {"ok": True, "conversation": conv.append(
+            cid, str(data.get("role") or ""), data.get("text"))}
+    if action == "conv_rename":
+        return {"ok": True, "conversation": conv.rename(
+            cid, data.get("title"))}
+    if action == "conv_pin":
+        return {"ok": True, "conversation": conv.set_flag(
+            cid, "pinned", data.get("value", True))}
+    if action == "conv_archive":
+        return {"ok": True, "conversation": conv.set_flag(
+            cid, "archived", data.get("value", True))}
+    if action == "conv_delete":
+        return {"ok": True, **conv.delete(cid)}
+    if action == "conv_export":
+        return {"ok": True, **conv.export(cid)}
+    if action == "notify_add":
+        return {"ok": True, "notification": notes.add(
+            str(data.get("kind") or "info"), data.get("text"))}
+    if action == "notify_list":
+        return {"ok": True, **notes.list(bool(data.get("unread_only")))}
+    if action == "notify_read":
+        return {"ok": True, **notes.mark_read(cid or None)}
+    if action == "notify_clear":
+        return {"ok": True, **notes.clear()}
+    if action == "system":
+        return {"ok": True, "system": system_metrics(HERE)}
+    raise ValueError("nextgen action theek nahi: %s" % action)
+
+
 
 def v4_status():
     import shutil
@@ -4444,9 +4772,17 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        if self.path.split("?", 1)[0].startswith("/api/"):
-            # PINs, system details and settings must not be cached by browsers.
-            self.send_header("Cache-Control", "no-store")
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path.startswith("/api/") or clean_path in ("/", "/index.html"):
+            # API ke saath UI bhi kabhi cache nahi: WebView2 ka
+            # persistent profile purana index.html pakad leta tha,
+            # nayi exe ke baad bhi purani screen (safed button)
+            # dikhti rehti thi. Yehi asal wajah thi.
+            self.send_header("Cache-Control",
+                             "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
+        self.send_header("X-Aronic-Build", BUILD_ID)
         super().end_headers()
 
     # -- helpers ------------------------------------------------------
@@ -4487,8 +4823,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 count, until = self._pin_failures.get(ip, (0, 0))
                 if time.time() < until:
                     return False
-            ok = check_pin(self.config, ip,
-                           self.headers.get("X-Aronic-Pin"))
+            cookie = self.headers.get("Cookie") or ""
+            session = ""
+            for part in cookie.split(";"):
+                part = part.strip()
+                if part.startswith("aronic_session="):
+                    session = part.split("=", 1)[1]
+            ok = _remote_sessions().valid(session) or check_pin(
+                self.config, ip, self.headers.get("X-Aronic-Pin"))
             with AronicHandler._pin_lock:
                 if ok:
                     self._pin_failures.pop(ip, None)
@@ -4510,7 +4852,18 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_OPTIONS(self):
-        self.send_response(405)
+        # CORS: sirf same-origin/loopback, wildcard kabhi nahi.
+        from aronic_core.ultimate_pro import cors_decision
+        decision = cors_decision(self.headers.get("Origin"),
+                                 self.headers.get("Host"),
+                                 self.client_address[0])
+        if not decision["allowed"]:
+            self.send_response(403)
+            self.end_headers()
+            return
+        self.send_response(204)
+        for key, value in decision["headers"].items():
+            self.send_header(key, value)
         self.end_headers()
 
     def _require_pin(self):
@@ -4566,6 +4919,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             local = self.client_address[0] in ("127.0.0.1", "::1")
             payload = {
                 "ok": True,
+                "build": BUILD_ID,
                 "lan": self.config.lan,
                 "pin_required": bool(self.config.lan and not local),
                 "whisper_available": whisper_available(),
@@ -4574,6 +4928,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 "whisper_model": WHISPER_MODEL,
                 "whisper_models": list(WHISPER_MODELS),
                 "actions": sorted(ALLOWED_ACTIONS),
+                "csrf_token": _csrf_tokens().issue(),
             }
             if local and self.config.lan:
                 # URL/PIN sirf PC wali screen ko — mobile ko kabhi nahi
@@ -4741,6 +5096,23 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             return
         if not self._request_allowed():
             return
+        if path.startswith("/api/"):
+            # Voice pipeline (speak/transcribe/wake) tez chalti hai;
+            # rate limit baqi API par hai.
+            if path not in ("/api/speak", "/api/transcribe",
+                            "/api/wake-check") and not _rate_ok(
+                    self.client_address[0]):
+                self._send_json(429, {"ok": False,
+                    "error": "bohat zyada requests; thoda ruk kar try karo"})
+                return
+            # Browser se ane wali POST (Origin header) par CSRF token
+            # lazmi hai; cross-site form ke paas token nahi hota.
+            # Non-browser local clients PIN/local rule se chalte hain.
+            if self.headers.get("Origin") and not _csrf_tokens().valid(
+                    self.headers.get("X-Aronic-CSRF")):
+                self._send_json(403, {"ok": False,
+                    "error": "CSRF token theek nahi; page refresh karo"})
+                return
         if path == "/api/speak":
             self._handle_speak()
         elif path == "/api/transcribe":
@@ -4769,11 +5141,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         elif path.startswith(("/api/v4/", "/api/v5/", "/api/agent",
                                   "/api/providers", "/api/setup",
                                   "/api/workflows", "/api/beta/", "/api/stable",
-                                  "/api/final/")):
-            if not _rate_ok(self.client_address[0]):
-                self._send_json(429, {"ok": False,
-                    "error": "bohat zyada requests; thoda ruk kar try karo"})
-                return
+                                  "/api/final/", "/api/ultimate-pro", "/api/nextgen")):
             if not self._require_pin():
                 return
             body = self._read_body(12582912 if path.startswith(
@@ -4799,6 +5167,12 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     result = self._handle_beta(path, data)
                 elif path.startswith("/api/final/"):
                     result = self._handle_final(path, data)
+                elif path == "/api/nextgen":
+                    result = _nextgen(str(data.get("action") or ""), data)
+                elif path == "/api/ultimate-pro":
+                    result = _ultimate_pro(
+                        str(data.get("action") or "status"), data,
+                        self.config, self.client_address[0])
                 else:
                     result = (self._handle_v5(path, data)
                               if path.startswith("/api/v5/")
@@ -4812,6 +5186,62 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                         if isinstance(result, dict) else True)
                 except Exception:
                     pass
+            except (ValueError, KeyError, PermissionError) as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
+                return
+            _session_token = result.pop("_set_session", None) \
+                if isinstance(result, dict) else None
+            if _session_token:
+                token = _session_token
+                payload = json.dumps(result).encode()
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                secure = "; Secure" if getattr(
+                    self.config, "tls", False) else ""
+                self.send_header(
+                    "Set-Cookie",
+                    "aronic_session=%s; HttpOnly; SameSite=Strict; "
+                    "Path=/api/%s" % (token, secure))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            self._send_json(200, result)
+        elif path in ("/api/professional", "/api/professional/session"):
+            if not self._require_pin():
+                return
+            body = self._read_body(262144)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            try:
+                data = json.loads(body.decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("body object chahiye")
+                if path.endswith("/session"):
+                    token = _remote_sessions().issue()
+                    payload = json.dumps(
+                        {"ok": True, "session": "issued"}).encode()
+                    self.send_response(200)
+                    self.send_header(
+                        "Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(payload)))
+                    secure = "; Secure" if getattr(
+                        self.config, "tls", False) else ""
+                    self.send_header(
+                        "Set-Cookie",
+                        "aronic_session=%s; HttpOnly; SameSite=Strict; "
+                        "Path=/api/%s" % (token, secure))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                result = _professional(
+                    str(data.get("action") or "status"), data,
+                    self.config)
             except (ValueError, KeyError, PermissionError) as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
                 return
@@ -4832,6 +5262,11 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     raise ValueError("body object chahiye")
                 if data.get("reset") is True:
                     clear_settings_backup()
+                    try:
+                        _credential_store().delete("gemini_api_keys")
+                    except Exception:
+                        pass
+                    _remote_sessions().revoke_all()
                     self._send_json(200, {"ok": True, "saved": 0,
                                           "reset": True})
                     return
@@ -5634,13 +6069,21 @@ def warm_caches_async():
     threading.Thread(target=warm, daemon=True).start()
 
 
-def make_server(port, directory=HERE, lan=False, pin=None):
-    config = ServerConfig(lan=lan, pin=pin, port=port)
+def make_server(port, directory=HERE, lan=False, pin=None,
+                tls_cert=None, tls_key=None):
+    config = ServerConfig(lan=lan, pin=pin, port=port,
+                          tls_cert=tls_cert, tls_key=tls_key)
     handler_cls = type("BoundAronicHandler", (AronicHandler,),
                        {"config": config})
     handler = functools.partial(handler_cls, directory=directory)
     host = "0.0.0.0" if lan else "127.0.0.1"
     server = _AronicHTTPServer((host, port), handler)
+    if config.tls:
+        import ssl
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(tls_cert, tls_key)
+        server.socket = ctx.wrap_socket(server.socket, server_side=True)
     config.port = server.server_address[1]
     server.aronic_config = config
     return server
@@ -5652,6 +6095,10 @@ def main(argv=None):
                         help="port to serve on (default: %(default)s)")
     parser.add_argument("--no-browser", action="store_true",
                         help="do not open the browser automatically")
+    parser.add_argument("--tls-cert", default=os.environ.get(
+        "ARONIC_TLS_CERT"), help="LAN HTTPS certificate file (PEM)")
+    parser.add_argument("--tls-key", default=os.environ.get(
+        "ARONIC_TLS_KEY"), help="LAN HTTPS private key file (PEM)")
     parser.add_argument("--lan", action="store_true",
                         help="mobile remote: same WiFi par phone se kholo "
                              "(PIN ke saath)")
@@ -5664,13 +6111,14 @@ def main(argv=None):
 
     port = args.port
     try:
-        server = make_server(port, lan=args.lan)
+        server = make_server(port, lan=args.lan, tls_cert=args.tls_cert, tls_key=args.tls_key)
     except OSError:
         port = find_free_port(args.port + 1)
-        server = make_server(port, lan=args.lan)
+        server = make_server(port, lan=args.lan, tls_cert=args.tls_cert, tls_key=args.tls_key)
 
     config = server.aronic_config
-    url = "http://127.0.0.1:%d/" % config.port
+    url = "%s://127.0.0.1:%d/" % (
+        "https" if config.tls else "http", config.port)
     print("ARONIC AI is running at", url)
     if args.lan:
         print("Mobile remote ON hai. Phone ko usi WiFi par rakho aur ye kholo:")
@@ -5678,6 +6126,9 @@ def main(argv=None):
         print("   PIN:", config.pin, "(phone par ye PIN lagana hoga)")
         print("   Ghar se bahir ke liye Tailscale lagao, phir Tailscale "
               "wala IP istemal karo.")
+        if not config.tls:
+            print("   Note: LAN abhi HTTP hai. HTTPS ke liye "
+                  "--tls-cert/--tls-key do.")
     print("For the real brain, keep Ollama running (ollama serve) with a model pulled.")
     print("Press Ctrl+C to stop.")
     preload_ollama_async()  # local model garam rakho, pehla jawab fori
