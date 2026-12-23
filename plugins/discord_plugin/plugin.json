@@ -12,5 +12,8 @@
     "discord.read"
   ],
   "config_schema": {},
-  "install": "Folder plugins/ mein rakho; token env/keyring mein do."
+  "install": "Folder plugins/ mein rakho; token env/keyring mein do.",
+  "env": [
+    "ARONIC_DISCORD_TOKEN"
+  ]
 }
