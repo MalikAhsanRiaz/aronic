@@ -1028,6 +1028,32 @@ class Workstation:
             self.state.save()
         return item
 
+    def edit_draft(self, draft_id, text=None, recipient=None, subject=None):
+        """Editable pending draft; approved/sent drafts cannot change."""
+        with self.state.lock:
+            draft = next((d for d in self.state.data.get("drafts") or []
+                          if d["id"] == draft_id), None)
+            if draft is None: raise ValueError("draft nahi mila")
+            if draft["status"] != "pending":
+                raise ValueError("sirf pending draft edit hota hai")
+            if text is not None:
+                if not str(text).strip(): raise ValueError("text khaali hai")
+                draft["text"] = str(text)
+            if recipient: draft["recipient"] = str(recipient)
+            if subject is not None: draft["subject"] = subject
+            draft["edited"] = _iso(); self.state.save()
+            return draft
+
+    def delivery_log(self, limit=50):
+        return list(reversed(self.state.data.get("delivery_log") or []))[:limit]
+
+    def _record_delivery(self, draft, status, detail=""):
+        log = self.state.data.setdefault("delivery_log", [])
+        log.append({"draft_id": draft.get("id"), "platform": draft.get("platform"),
+                    "recipient": draft.get("recipient"), "status": status,
+                    "detail": str(detail)[:300], "at": _iso()})
+        self.state.data["delivery_log"] = log[-500:]
+
     def drafts(self, status=None):
         items = self.state.data.get("drafts") or []
         return [d for d in items
@@ -1079,12 +1105,21 @@ class Workstation:
             self.state.save()
         if not approve:
             return {"ok": True, "draft": draft, "sent": False}
-        result = self.send(draft["platform"], draft["recipient"],
-                           draft["text"], approved=True,
-                           subject=draft.get("subject"))
+        try:
+            result = self.send(draft["platform"], draft["recipient"],
+                               draft["text"], approved=True,
+                               subject=draft.get("subject"))
+        except Exception as exc:
+            with self.state.lock:
+                draft["status"] = "failed"; draft["error"] = str(exc)[:300]
+                self._record_delivery(draft, "failed", exc)
+                self.state.save()
+            return {"ok": False, "draft": draft, "sent": False,
+                    "error": str(exc)}
         with self.state.lock:
-            draft["status"] = "sent"
-            draft["result"] = result
+            draft["status"] = "sent"; draft["result"] = result
+            draft.pop("error", None)
+            self._record_delivery(draft, "sent", result.get("id", ""))
             self.state.save()
         return {"ok": True, "draft": draft, "sent": True,
                 "result": result}
