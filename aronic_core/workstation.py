@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
+import secrets
 import json
 import os
 import re
@@ -126,6 +128,7 @@ class BaseConnector:
     required = ()
     optional = ()
     setup_hint = ""
+    permissions = ("read",)
 
     def __init__(self, credentials, http=None, state=None):
         self.creds = credentials
@@ -149,6 +152,9 @@ class BaseConnector:
     def status(self, probe=False):
         base = {"platform": self.platform, "label": self.label,
                 "setup": self.setup_hint,
+                "permissions": list(self.permissions),
+                "sync_status": "synced" if self.last_sync else "never",
+                "unread": 0,
                 "last_sync": self.last_sync,
                 "last_error": self.last_error}
         if not self.enabled:
@@ -233,6 +239,7 @@ class BaseConnector:
 
 
 class WhatsAppConnector(BaseConnector):
+    permissions = ("webhook_receive", "send_approved")
     platform = "whatsapp"
     label = "WhatsApp"
     required = ("whatsapp_token", "whatsapp_phone_number_id")
@@ -270,6 +277,7 @@ class WhatsAppConnector(BaseConnector):
 
 
 class DiscordConnector(BaseConnector):
+    permissions = ("read_channels", "send_approved")
     platform = "discord"
     label = "Discord"
     required = ("discord_bot_token",)
@@ -309,6 +317,7 @@ class DiscordConnector(BaseConnector):
 
 
 class SlackConnector(BaseConnector):
+    permissions = ("read_channels", "send_approved")
     platform = "slack"
     label = "Slack"
     required = ("slack_bot_token",)
@@ -352,12 +361,94 @@ class SlackConnector(BaseConnector):
 
 
 class _OAuthRefresh:
-    """Refresh-token -> access-token for Google/Microsoft."""
+    """OAuth authorization-code + refresh flow (Google/Microsoft).
+
+    Access tokens are cached in memory until shortly before expiry.
+    Refresh tokens are only persisted through the OS keyring; if no
+    keyring is available the callback fails closed instead of writing
+    a secret to disk (env vars remain the documented alternative).
+    """
 
     token_url = ""
+    auth_url = ""
+    revoke_url = ""
+    scopes = ""
     prefix = ""
 
+    def _oauth_http_form(self, url, fields):
+        body = urllib.parse.urlencode(fields)
+        status, payload, _ = self.http(
+            "POST", url,
+            {"Content-Type": "application/x-www-form-urlencoded"}, body)
+        if status >= 400 or not isinstance(payload, dict):
+            raise ConnectorError(
+                "%s OAuth request fail (%s)" % (self.label, status),
+                status=status)
+        return payload
+
+    def authorization_url(self, redirect_uri, state):
+        cid = self.config(self.prefix + "_client_id")
+        if not cid:
+            raise ConnectorError(
+                "%s client id nahi hai" % self.label, status=401)
+        params = {"client_id": cid, "redirect_uri": redirect_uri,
+                  "response_type": "code", "scope": self.scopes,
+                  "state": state}
+        if "google" in self.auth_url:
+            params.update({"access_type": "offline",
+                           "prompt": "consent"})
+        else:
+            params["response_mode"] = "query"
+        return self.auth_url + "?" + urllib.parse.urlencode(params)
+
+    def exchange_code(self, code, redirect_uri):
+        cid = self.config(self.prefix + "_client_id")
+        secret = self.config(self.prefix + "_client_secret")
+        if not (cid and code):
+            raise ConnectorError("%s OAuth code/client id missing"
+                                 % self.label, status=401)
+        payload = self._oauth_http_form(self.token_url, {
+            "client_id": cid, "client_secret": secret or "",
+            "code": code, "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code"})
+        if not payload.get("access_token"):
+            raise ConnectorError("%s token exchange fail" % self.label,
+                                 status=401)
+        refresh = payload.get("refresh_token")
+        stored = False
+        if refresh:
+            # Fail closed: never plaintext-store a refresh token.
+            self.creds.set(self.prefix + "_refresh_token", refresh)
+            stored = True
+        self._token_cache = {
+            "access_token": payload["access_token"],
+            "expires_at": time.time() + int(payload.get("expires_in", 3600))}
+        return {"connected": True, "refresh_token_stored": stored,
+                "expires_in": payload.get("expires_in"),
+                "scope": payload.get("scope")}
+
+    def revoke(self):
+        token = self.config(self.prefix + "_refresh_token") or \
+            self.config(self.prefix + "_access_token")
+        revoked = False
+        if token and self.revoke_url:
+            try:
+                self._oauth_http_form(self.revoke_url,
+                                      {"token": token})
+                revoked = True
+            except ConnectorError:
+                revoked = False
+        self._token_cache = {}
+        return {"revoked": revoked,
+                "note": "provider revoke " +
+                        ("ho gaya" if revoked else
+                         "confirm nahi hua; provider dashboard se bhi revoke karo")}
+
     def access_token(self):
+        cache = getattr(self, "_token_cache", {}) or {}
+        if cache.get("access_token") and \
+                cache.get("expires_at", 0) > time.time() + 30:
+            return cache["access_token"]
         direct = self.config(self.prefix + "_access_token")
         if direct:
             return direct
@@ -368,20 +459,26 @@ class _OAuthRefresh:
             raise ConnectorError(
                 "%s OAuth credentials adhooray hain" % self.label,
                 status=401)
-        body = urllib.parse.urlencode({
+        payload = self._oauth_http_form(self.token_url, {
             "client_id": cid, "client_secret": secret or "",
             "refresh_token": refresh, "grant_type": "refresh_token"})
-        status, payload, _ = self.http(
-            "POST", self.token_url,
-            {"Content-Type": "application/x-www-form-urlencoded"}, body)
-        if status >= 400 or not payload.get("access_token"):
+        if not payload.get("access_token"):
             raise ConnectorError(
-                "%s token refresh fail (%s)" % (self.label, status),
-                status=status)
+                "%s token refresh fail" % self.label, status=401)
+        self._token_cache = {
+            "access_token": payload["access_token"],
+            "expires_at": time.time() + int(payload.get("expires_in", 3600))}
+        if payload.get("refresh_token"):
+            try:
+                self.creds.set(self.prefix + "_refresh_token",
+                               payload["refresh_token"])
+            except Exception:
+                pass  # env-managed refresh token; do not plaintext-store
         return payload["access_token"]
 
 
 class GmailConnector(_OAuthRefresh, BaseConnector):
+    permissions = ("read_mail", "send_approved")
     platform = "gmail"
     label = "Gmail"
     required = ()  # access token OR client id + refresh token
@@ -390,7 +487,11 @@ class GmailConnector(_OAuthRefresh, BaseConnector):
                   "Env: ARONIC_GMAIL_CLIENT_ID / _CLIENT_SECRET / "
                   "_REFRESH_TOKEN (ya short-lived _ACCESS_TOKEN).")
     prefix = "gmail"
+    auth_url = "https://accounts.google.com/o/oauth2/v2/auth"
     token_url = "https://oauth2.googleapis.com/token"
+    revoke_url = "https://oauth2.googleapis.com/revoke"
+    scopes = ("https://www.googleapis.com/auth/gmail.readonly "
+              "https://www.googleapis.com/auth/gmail.send")
     base = "https://gmail.googleapis.com/gmail/v1/users/me"
 
     def missing(self):
@@ -438,6 +539,7 @@ class GmailConnector(_OAuthRefresh, BaseConnector):
 
 
 class OutlookConnector(_OAuthRefresh, BaseConnector):
+    permissions = ("read_mail", "send_approved")
     platform = "outlook"
     label = "Outlook"
     setup_hint = ("Azure app registration + Microsoft Graph delegated "
@@ -445,8 +547,11 @@ class OutlookConnector(_OAuthRefresh, BaseConnector):
                   "ARONIC_OUTLOOK_CLIENT_ID / _REFRESH_TOKEN "
                   "(ya _ACCESS_TOKEN).")
     prefix = "outlook"
+    auth_url = ("https://login.microsoftonline.com/common/oauth2/"
+                "v2.0/authorize")
     token_url = ("https://login.microsoftonline.com/common/oauth2/"
                  "v2.0/token")
+    scopes = "offline_access Mail.Read Mail.Send User.Read"
     base = "https://graph.microsoft.com/v1.0/me"
 
     def missing(self):
@@ -490,6 +595,7 @@ class OutlookConnector(_OAuthRefresh, BaseConnector):
 
 
 class CalendarConnector(_OAuthRefresh, BaseConnector):
+    permissions = ("read_events", "create_event_approved")
     platform = "calendar"
     label = "Google Calendar / Meet"
     setup_hint = ("Google Calendar API + OAuth (calendar.events scope). "
@@ -497,7 +603,10 @@ class CalendarConnector(_OAuthRefresh, BaseConnector):
                   "_REFRESH_TOKEN (ya _ACCESS_TOKEN). Meet link event "
                   "mein conferenceData se banta hai.")
     prefix = "calendar"
+    auth_url = "https://accounts.google.com/o/oauth2/v2/auth"
     token_url = "https://oauth2.googleapis.com/token"
+    revoke_url = "https://oauth2.googleapis.com/revoke"
+    scopes = "https://www.googleapis.com/auth/calendar.events"
     base = ("https://www.googleapis.com/calendar/v3/calendars/primary")
 
     def missing(self):
@@ -561,6 +670,7 @@ class CalendarConnector(_OAuthRefresh, BaseConnector):
 
 
 class IMessageConnector(BaseConnector):
+    permissions = ("bridge_read", "send_approved")
     platform = "imessage"
     label = "iMessage"
     required = ("imessage_bridge_url",)
@@ -574,6 +684,8 @@ class IMessageConnector(BaseConnector):
             return {"platform": self.platform, "label": self.label,
                     "status": "unavailable", "setup": self.setup_hint,
                     "note": "Apple device bridge lazmi hai",
+                    "permissions": list(self.permissions),
+                    "sync_status": "never", "unread": 0,
                     "last_sync": None, "last_error": None}
         return super().status(probe=probe)
 
@@ -761,7 +873,7 @@ class NotificationCenter:
 # ----------------------------------------------------------------------
 class Workstation:
     def __init__(self, state_dir, credentials=None, http=None,
-                 environ=None):
+                 environ=None, ai_drafter=None):
         os.makedirs(state_dir, exist_ok=True)
         self.state_dir = state_dir
         self.creds = credentials or CredentialStore(environ=environ)
@@ -769,7 +881,9 @@ class Workstation:
                                             "workstation.json"),
                                {"enabled": {}, "drafts": [],
                                 "send_ledger": [], "webhook_inbox": [],
-                                "prefs": {}})
+                                "webhook_seen": [], "oauth_states": {},
+                                "activity": [], "prefs": {}})
+        self.ai_drafter = ai_drafter
         self.connectors = {cls.platform: cls(self.creds, http=http,
                                              state=self.state.data)
                            for cls in CONNECTOR_CLASSES}
@@ -779,9 +893,26 @@ class Workstation:
             os.path.join(state_dir, "notifications.json"))
 
     # -- status / security ---------------------------------------------
+    def _activity(self, event, platform="aronic", detail=""):
+        with self.state.lock:
+            items = self.state.data.setdefault("activity", [])
+            items.append({"at": _iso(), "event": event,
+                          "platform": platform,
+                          "detail": str(detail)[:200]})
+            self.state.data["activity"] = items[-100:]
+            self.state.save()
+
+    def timeline(self, limit=30):
+        return list(reversed(
+            (self.state.data.get("activity") or [])[-int(limit):]))
+
     def status(self, probe=False):
         platforms = [c.status(probe=probe)
                      for c in self.connectors.values()]
+        unread = {"whatsapp": len(
+            self.state.data.get("webhook_inbox") or [])}
+        for item in platforms:
+            item["unread"] = unread.get(item["platform"], 0)
         return {"ok": True, "name": NAME, "version": VERSION,
                 "platforms": platforms,
                 "connected": [p["platform"] for p in platforms
@@ -790,6 +921,15 @@ class Workstation:
                 "unread_notifications": len(
                     self.notifications.list(unread_only=True)),
                 "pending_drafts": len(self.drafts(status="pending")),
+                "timeline": self.timeline(20),
+                "health": {
+                    "connected": sum(1 for x in platforms
+                                     if x["status"] == "connected"),
+                    "auth_required": sum(
+                        1 for x in platforms
+                        if x["status"] == "auth_required"),
+                    "rate_limited": [x["platform"] for x in platforms
+                                     if x["status"] == "rate_limited"]},
                 "prefs": self.state.data.get("prefs") or {}}
 
     def set_enabled(self, platform, enabled):
@@ -807,6 +947,7 @@ class Workstation:
         if platform not in self.connectors:
             raise ValueError("platform theek nahi")
         conn = self.connectors[platform]
+        revoke = conn.revoke() if hasattr(conn, "revoke") else None
         names = list(conn.required) + list(conn.optional) + [
             conn.platform + suffix for suffix in
             ("_access_token", "_refresh_token", "_bot_token", "_token",
@@ -821,7 +962,9 @@ class Workstation:
             except Exception:
                 pass
         self.set_enabled(platform, False)
+        self._activity("disconnected", platform)
         return {"platform": platform, "disconnected": True,
+                "oauth_revoke": revoke,
                 "keyring_deleted": deleted,
                 "env_vars_still_set": env_left,
                 "note": "env var khud hatana hoga; provider dashboard "
@@ -862,14 +1005,23 @@ class Workstation:
                 errors[platform] = str(exc)[:200]
         return {"query": query, "results": results, "errors": errors}
 
-    def draft(self, platform, recipient, text, subject=None):
+    def draft(self, platform, recipient, text, subject=None,
+              source=None, source_id=None):
         self._connector(platform)
         if not str(recipient or "").strip() \
                 or not str(text or "").strip():
             raise ValueError("recipient aur text lazmi hain")
+        for old in self.drafts(status="pending"):
+            if old["platform"] == platform and \
+                    old["recipient"] == str(recipient) and (
+                        (source_id and old.get("source_id") == source_id)
+                        or old["text"].strip().lower()
+                        == str(text).strip().lower()):
+                return old
         item = {"id": uuid.uuid4().hex[:12], "platform": platform,
                 "recipient": str(recipient), "text": str(text),
                 "subject": subject, "status": "pending",
+                "source": source, "source_id": source_id,
                 "created": _iso()}
         with self.state.lock:
             self.state.data.setdefault("drafts", []).append(item)
@@ -937,25 +1089,167 @@ class Workstation:
         return {"ok": True, "draft": draft, "sent": True,
                 "result": result}
 
+    # -- WhatsApp Meta webhook (public endpoint, signed) --------------
+    def whatsapp_verify_challenge(self, params):
+        """Meta GET verification. Returns challenge or raises."""
+        mode = (params or {}).get("hub.mode")
+        token = (params or {}).get("hub.verify_token")
+        challenge = (params or {}).get("hub.challenge")
+        expected = self.creds.get("whatsapp_verify_token")
+        if not expected:
+            raise PermissionError("webhook verify token configured nahi")
+        if mode != "subscribe" or not token or not challenge or \
+                not hmac.compare_digest(str(token), str(expected)):
+            raise PermissionError("webhook verification fail")
+        return str(challenge)
+
+    def whatsapp_webhook_signed(self, raw_body, signature):
+        """Validate X-Hub-Signature-256 over the exact raw body."""
+        secret = self.creds.get("whatsapp_app_secret")
+        if not secret:
+            raise PermissionError("webhook app secret configured nahi")
+        if isinstance(raw_body, str):
+            raw_body = raw_body.encode("utf-8")
+        expected = "sha256=" + hmac.new(
+            str(secret).encode("utf-8"), raw_body,
+            hashlib.sha256).hexdigest()
+        if not signature or not hmac.compare_digest(
+                str(signature), expected):
+            raise PermissionError("webhook signature ghalat hai")
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except Exception as exc:
+            raise ValueError("webhook JSON ghalat hai") from exc
+        return self.whatsapp_webhook(payload)
+
     def whatsapp_webhook(self, payload):
-        """Store incoming WhatsApp Cloud API webhook messages."""
-        saved = []
+        """Store incoming events once (message/status id dedupe)."""
+        saved, duplicates = [], 0
+        seen = set(self.state.data.get("webhook_seen") or [])
         for entry in (payload or {}).get("entry") or []:
             for change in entry.get("changes") or []:
                 value = change.get("value") or {}
+                names = {c.get("wa_id"): (c.get("profile") or {}).get(
+                    "name") for c in value.get("contacts") or []}
                 for msg in value.get("messages") or []:
-                    item = {"platform": "whatsapp", "id": msg.get("id"),
+                    mid = msg.get("id")
+                    if mid and mid in seen:
+                        duplicates += 1
+                        continue
+                    if mid:
+                        seen.add(mid)
+                    item = {"platform": "whatsapp", "id": mid,
                             "from": msg.get("from"),
+                            "from_name": names.get(msg.get("from")),
+                            "type": msg.get("type"),
                             "text": (msg.get("text") or {}).get(
                                 "body", ""),
                             "at": msg.get("timestamp")}
                     saved.append(item)
+                for st in value.get("statuses") or []:
+                    sid = "status:%s:%s" % (st.get("id"),
+                                            st.get("status"))
+                    if sid in seen:
+                        duplicates += 1
+                        continue
+                    seen.add(sid)
+                    saved.append({"platform": "whatsapp", "id": sid,
+                                  "from": st.get("recipient_id"),
+                                  "type": "status",
+                                  "text": st.get("status", ""),
+                                  "at": st.get("timestamp")})
         with self.state.lock:
             inbox = self.state.data.setdefault("webhook_inbox", [])
             inbox.extend(saved)
             self.state.data["webhook_inbox"] = inbox[-200:]
+            self.state.data["webhook_seen"] = list(seen)[-1000:]
             self.state.save()
-        return {"saved": len(saved)}
+        if saved:
+            self.notifications.add(
+                "WhatsApp message", "%d naya event" % len(saved),
+                platform="whatsapp")
+            self._activity("webhook_received", "whatsapp",
+                           "%d events" % len(saved))
+        return {"saved": len(saved), "duplicates": duplicates}
+
+    # -- OAuth workflow -------------------------------------------------
+    def oauth_start(self, platform, redirect_uri):
+        conn = self._connector(platform)
+        if not hasattr(conn, "authorization_url"):
+            raise ValueError("%s OAuth supported nahi" % platform)
+        state = secrets.token_urlsafe(24)
+        digest = hashlib.sha256(state.encode()).hexdigest()
+        with self.state.lock:
+            states = self.state.data.setdefault("oauth_states", {})
+            states[digest] = {"platform": platform,
+                              "redirect_uri": redirect_uri,
+                              "expires": time.time() + 600}
+            self.state.save()
+        return {"platform": platform,
+                "authorization_url": conn.authorization_url(
+                    redirect_uri, state),
+                "expires_in": 600}
+
+    def oauth_callback(self, platform, code, state):
+        digest = hashlib.sha256(str(state or "").encode()).hexdigest()
+        with self.state.lock:
+            record = (self.state.data.get("oauth_states") or {}).pop(
+                digest, None)
+            self.state.save()
+        if not record or record.get("platform") != platform or \
+                record.get("expires", 0) < time.time():
+            raise PermissionError("OAuth state ghalat/expire ho gaya")
+        conn = self._connector(platform)
+        result = conn.exchange_code(code, record["redirect_uri"])
+        self.set_enabled(platform, True)
+        self._activity("oauth_connected", platform)
+        return {"ok": True, "platform": platform, **result}
+
+    # -- AI context drafts ----------------------------------------------
+    def ai_reply_text(self, message):
+        """Context-aware draft. Uses injected AI drafter when present;
+        otherwise a deterministic context reader (never invents a name).
+        The result is only a draft; sending still needs approval."""
+        if self.ai_drafter:
+            text = self.ai_drafter(message)
+            if text:
+                return str(text).strip()
+        source = " ".join(str(message.get(k) or "") for k in
+                          ("subject", "text")).strip()
+        low = source.lower()
+        roman = bool(re.search(
+            r"\b(kal|aaj|hai|hain|karo|karna|meeting|bhej|aa raha|"
+            r"shukriya|salaam)\b", low))
+        urdu = bool(re.search(r"[\u0600-\u06ff]", source))
+        topic = (message.get("subject") or "").strip()
+        if "meeting" in low or "میٹنگ" in source:
+            core = ("Meeting ke baray mein message mil gaya hai. "
+                    "Main waqt confirm karke jald jawab deta hoon.")
+            en = ("Thanks for the meeting update. I will confirm "
+                  "the time shortly.")
+        elif "?" in source or re.search(
+                r"\b(kya|kab|kaise|when|what|how|can you)\b", low):
+            core = ("Aap ka sawal mil gaya hai. Main check karke "
+                    "jald mukammal jawab deta hoon.")
+            en = ("Thanks for your question. I will check and "
+                  "reply in detail shortly.")
+        elif re.search(r"urgent|jaldi|فوری", low):
+            core = ("Message mil gaya hai aur main isay pehle "
+                    "dekh raha hoon. Jald update deta hoon.")
+            en = ("I received your urgent message and am looking "
+                  "into it first. I will update you shortly.")
+        else:
+            core = ("Aap ka message mil gaya hai, shukriya. "
+                    "Main jald tafseel se jawab deta hoon.")
+            en = ("Thanks for your message. I will reply in "
+                  "detail shortly.")
+        if urdu:
+            return "السلام علیکم، آپ کا پیغام مل گیا ہے۔ " + \
+                "میں جلد تفصیل سے جواب دیتا ہوں۔"
+        if roman:
+            return "Assalam o alaikum, " + core[0].lower() + core[1:] + \
+                ((" Topic: %s." % topic) if topic else "")
+        return en + ((" Re: %s." % topic) if topic else "")
 
     # -- workflows -------------------------------------------------------
     @staticmethod
@@ -1007,13 +1301,21 @@ class Workstation:
         found = self.search("is:unread", limit=10)
         drafts = []
         for m in found["results"][:5]:
-            if m.get("from"):
-                drafts.append(self.draft(
-                    m["platform"], m["from"],
-                    "Assalam o alaikum, aap ke message ka shukriya. "
-                    "Main jald tafseel se jawab deta hoon. — Malik"))
+            recipient = m.get("from")
+            if not recipient:
+                continue  # never assume a contact
+            drafts.append(self.draft(
+                m["platform"], recipient, self.ai_reply_text(m),
+                subject=("Re: " + m["subject"]) if m.get("subject")
+                else None,
+                source={"from": recipient,
+                        "subject": m.get("subject"),
+                        "text": (m.get("text") or "")[:500],
+                        "at": m.get("at")},
+                source_id=m.get("id")))
         return {"pending": found["results"], "drafts": drafts,
-                "note": "drafts approval ke baghair nahi jayenge"}
+                "note": "source + recipient check karke approve karo; "
+                        "approval ke baghair kuch nahi jayega"}
 
     def workflow_project_update(self, project_id, platform, recipient):
         project = next((p for p in self.projects.list()
@@ -1028,6 +1330,75 @@ class Workstation:
                            % project["title"])
         return {"draft": draft,
                 "note": "approve karo to bheja jayega"}
+
+    # -- unified autonomous agent bridge --------------------------------
+    def agent_plan_steps(self, goal):
+        """Connector steps for AgentManager, or None if not a comm goal.
+        Send/draft steps are sensitive, so AgentManager approval tokens
+        gate them; the connector itself also refuses unapproved sends."""
+        from .models import Plan, PlanStep
+        text = str(goal or "").strip()
+        low = text.lower()
+        platforms = [name for name in self.connectors if name in low]
+        steps = []
+        def add(action, args, desc, sensitive=False):
+            steps.append(PlanStep(
+                tool="connector", action=action, args=args,
+                description=desc, requires_confirmation=sensitive,
+                idempotent=not sensitive,
+                verify="result dashboard par verify karo"))
+        if re.search(r"summary|khulasa|important.*(email|message|"
+                     r"communication)", low):
+            add("connector_summary", {}, "Connected platforms ki summary")
+        if "meeting" in low:
+            add("connector_meetings", {}, "Meetings brief")
+        if re.search(r"pending.*(reply|jawab)|reply.*draft|"
+                     r"jawab.*draft", low):
+            add("connector_pending_replies", {},
+                "Pending replies ke AI drafts (send nahi)", True)
+        m = re.search(
+            r"(discord|slack|whatsapp|gmail|outlook|imessage)\b.*?"
+            r"(?:channel|chat|ko|to)?\s*([\w@.+-]+)\s*"
+            r"(?:par|ko|to)?\s*(?:message|msg|email)?\s*"
+            r"(?:bhejo|send|likho)\s*[:\-]?\s*(.+)$", low)
+        if m and m.group(3).strip():
+            add("connector_send",
+                {"platform": m.group(1), "recipient": m.group(2),
+                 "text": text[m.start(3):].strip()},
+                "%s par approved message" % m.group(1), True)
+        elif platforms and re.search(r"check|dekho|parho|messages", low):
+            for platform in platforms:
+                add("connector_messages", {"platform": platform},
+                    "%s messages check" % platform)
+        if not steps:
+            return None
+        return Plan(command=text, language="mixed", intents=[],
+                    steps=steps)
+
+    def agent_execute(self, step, approved=False):
+        action = getattr(step, "action", "")
+        args = getattr(step, "args", {}) or {}
+        if action == "connector_summary":
+            result = self.workflow_summary()
+        elif action == "connector_meetings":
+            result = self.workflow_meetings()
+        elif action == "connector_messages":
+            result = self.messages(args.get("platform"))
+        elif action == "connector_pending_replies":
+            if not approved:
+                raise PermissionError("drafts ke liye agent approval lazmi")
+            result = self.workflow_pending_replies()
+        elif action == "connector_send":
+            # Double gate: agent approval + workstation send approval.
+            result = self.send(args.get("platform"),
+                               args.get("recipient"), args.get("text"),
+                               approved=bool(approved))
+        else:
+            raise ValueError("connector agent action theek nahi")
+        self._activity("agent_step", args.get("platform", "aronic"),
+                       action)
+        return {"status": "ok", "message": action + " verify ho gaya",
+                "result": result}
 
     # -- voice -------------------------------------------------------------
     def voice_command(self, text):
