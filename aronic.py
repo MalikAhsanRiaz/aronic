@@ -4242,18 +4242,84 @@ def _v4_tasks():
             audit=AuditLog(_core_audit_path()))
     return _v4_state["tasks"]
 
+def _v4_permissions():
+    _v4_tasks()
+    return _v4_state["permissions"]
+
+def _v4_approvals():
+    if "approvals" not in _v4_state:
+        from aronic_core.ultimate import ApprovalManager
+        _v4_state["approvals"] = ApprovalManager()
+    return _v4_state["approvals"]
+
+def _v4_agent():
+    if "agent" not in _v4_state:
+        from aronic_core.ultimate import AgentManager
+        from aronic_core.audit import AuditLog
+        _v4_tasks()  # permissions + brain executor tayyar
+        def executor(step):
+            from aronic_core.brain import AronicBrain
+            brain = _v4_state.setdefault(
+                "brain", AronicBrain(permissions=_v4_permissions()))
+            return brain._run_step(step.description or step.action,
+                                   step, True)
+        _v4_state["agent"] = AgentManager(
+            executor, state_dir=_v4_dir(),
+            permissions=_v4_permissions(), approvals=_v4_approvals(),
+            audit=AuditLog(_core_audit_path()))
+    return _v4_state["agent"]
+
+def _v4_organizer():
+    if "organizer" not in _v4_state:
+        from aronic_core.ultimate import FileOrganizer
+        _v4_state["organizer"] = FileOrganizer(
+            _search_roots(),
+            log_path=os.path.join(_v4_dir(), "organizer-log.json"))
+    return _v4_state["organizer"]
+
+def _v4_backup():
+    if "backup" not in _v4_state:
+        from aronic_core.ultimate import BackupManager
+        _v4_state["backup"] = BackupManager(
+            os.path.join(_v4_dir(), "backups"), {
+                "memory-v4.json": os.path.join(_v4_dir(), "memory-v4.json"),
+                "agent-history.json": os.path.join(
+                    _v4_dir(), "agent-history.json"),
+                "settings-backup.json": settings_backup_path(),
+                "plugins-state.json": os.path.join(
+                    HERE, "plugins", "plugins-state.json"),
+            })
+    return _v4_state["backup"]
+
+def _v4_usage():
+    if "usage" not in _v4_state:
+        from aronic_core.ultimate import UsageTracker
+        _v4_state["usage"] = UsageTracker(
+            os.path.join(_v4_dir(), "usage.json"))
+    return _v4_state["usage"]
+
 def v4_status():
     import shutil
     mem = _v4_memory()
-    return {"ok": True, "version": "4.0.0",
+    from aronic_core.ultimate import system_health
+    health = system_health(HERE)
+    health["disk_free_gb"] = (health.get("storage") or {}).get("free_gb")
+    health["whisper"] = whisper_available()
+    try:
+        _v4_backup().run_scheduled_if_due()
+    except Exception:
+        pass
+    return {"ok": True, "version": "4.0.0", "name": "Aroni AI",
             "preferred_model": OLLAMA_PREFERRED_MODEL,
             "memory": mem.stats(),
             "plugins": _v4_plugins().list(),
             "tasks": _v4_tasks().list()[-5:],
-            "health": {"platform": sys.platform,
-                       "python": sys.version.split()[0],
-                       "disk_free_gb": round(shutil.disk_usage(HERE).free/1e9, 1),
-                       "whisper": whisper_available()}}
+            "agent_tasks": _v4_agent().list(5),
+            "stopped": _v4_agent().stopped,
+            "pending_approvals": _v4_approvals().pending(),
+            "usage": _v4_usage().status(),
+            "backups": _v4_backup().list()[:5],
+            "health": health}
 
 
 class AronicHandler(http.server.SimpleHTTPRequestHandler):
@@ -4404,6 +4470,40 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if not self._require_pin():
                 return
             self._send_json(200, {"ok": True, "plugins": _v4_plugins().list()})
+            return
+        if path in ("/api/v4/agent", "/api/v4/approvals",
+                    "/api/v4/backup", "/api/v4/health",
+                    "/api/v4/usage", "/api/v4/organizer"):
+            if not self._require_pin():
+                return
+            if path == "/api/v4/agent":
+                self._send_json(200, {"ok": True,
+                    "tasks": _v4_agent().list(20),
+                    "history": _v4_agent().history(20),
+                    "stopped": _v4_agent().stopped})
+            elif path == "/api/v4/approvals":
+                self._send_json(200, {"ok": True,
+                    "pending": _v4_approvals().pending(),
+                    "history": _v4_approvals().history(50)})
+            elif path == "/api/v4/backup":
+                self._send_json(200, {"ok": True,
+                    "backups": _v4_backup().list(),
+                    "schedule": _v4_backup().schedule_status()})
+            elif path == "/api/v4/health":
+                from aronic_core.ultimate import system_health
+                self._send_json(200, {"ok": True,
+                                      "health": system_health(HERE),
+                                      "usage": _v4_usage().status(),
+                                      "stopped": _v4_agent().stopped})
+            elif path == "/api/v4/usage":
+                self._send_json(200, {"ok": True,
+                                      **_v4_usage().status()})
+            else:
+                q = urllib.parse.parse_qs(
+                    urllib.parse.urlparse(self.path).query).get(
+                        "q", [""])[0]
+                self._send_json(200, {"ok": True, "files":
+                    _v4_organizer().search(q) if q else []})
             return
         if path == "/api/chrome-profiles":
             if not self._require_pin():
@@ -4583,9 +4683,15 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
 
     def _handle_v4(self, path, data):
         if path == "/api/v4/stop":
+            if str(data.get("action") or "") == "reset":
+                _v4_agent().reset_stop()
+                return {"ok": True, "stopped": False,
+                        "message": "STOP reset ho gaya; ab kaam chal sakta hai"}
             stopped = _v4_tasks().stop_all()
+            agent = _v4_agent().emergency_stop()
             return {"ok": True, "stopped_tasks": stopped,
-                    "message": "Aroni Stop: sab ruk gaya"}
+                    "stopped": True, "agent": agent,
+                    "message": "Aroni Stop: sab ruk gaya. Dobara chalane ke liye STOP reset dabao."}
         if path == "/api/v4/memory":
             action = str(data.get("action") or "search")
             mem = _v4_memory()
@@ -4596,6 +4702,19 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     ttl_days=data.get("ttl_days"))}
             if action == "forget":
                 return {"ok": True, "forgotten": mem.forget(data.get("text", ""))}
+            if action == "update":
+                return {"ok": True, "item": mem.update(
+                    data.get("old_text", ""), data.get("text", ""),
+                    category=data.get("category"),
+                    importance=data.get("importance"),
+                    ttl_days=data.get("ttl_days"))}
+            if action == "list":
+                return {"ok": True, "items": mem.all(),
+                        "stats": mem.stats()}
+            if action == "clear":
+                if not data.get("confirm"):
+                    raise PermissionError("memory clear ke liye confirm chahiye")
+                return {"ok": True, "cleared": mem.clear()}
             if action == "export":
                 return {"ok": True, "data": mem.export_data()}
             if action == "import":
@@ -4610,9 +4729,32 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if action == "disable":
                 return {"ok": True, "plugin": mgr.set_enabled(data.get("name"), False)}
             if action == "invoke":
-                return {"ok": True, "result": mgr.invoke(
-                    data.get("name"), data.get("plugin_action"),
-                    **(data.get("args") or {}))}
+                from aronic_core.ultimate import invoke_plugin_isolated
+                return {"ok": True, "result": invoke_plugin_isolated(
+                    mgr, data.get("name"), data.get("plugin_action"),
+                    data.get("args") or {},
+                    timeout=data.get("timeout", 10),
+                    config=mgr._state.get(
+                        str(data.get("name")).lower(), {}).get("config"))}
+            if action == "config":
+                mgr.set_config(data.get("name"), data.get("config") or {})
+                return {"ok": True, "plugin": mgr.health(data.get("name"))}
+            if action == "install":
+                if not data.get("confirm"):
+                    raise PermissionError("plugin install ke liye confirm chahiye")
+                from aronic_core.ultimate import install_plugin
+                return {"ok": True, "plugin": install_plugin(
+                    mgr, data.get("source_dir", ""))}
+            if action == "remove":
+                if not data.get("confirm"):
+                    raise PermissionError("plugin remove ke liye confirm chahiye")
+                from aronic_core.ultimate import remove_plugin
+                return {"ok": True, **remove_plugin(mgr, data.get("name"))}
+            if action == "logs":
+                from aronic_core.audit import AuditLog
+                return {"ok": True, "logs":
+                        AuditLog(_core_audit_path()).recent(50),
+                        "errors": mgr.errors}
             return {"ok": True, "plugins": mgr.list()}
         if path == "/api/v4/task":
             action = str(data.get("action") or "start")
@@ -4632,6 +4774,88 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 confirm=(lambda step: confirmed))
             return {"ok": True, "task_id": task_id,
                     "plan": plan.to_dict()}
+        if path == "/api/v4/agent":
+            agent = _v4_agent()
+            action = str(data.get("action") or "plan")
+            if action == "plan":
+                return {"ok": True, "task": agent.plan_goal(
+                    data.get("goal") or data.get("command"),
+                    priority=data.get("priority", 0),
+                    timeout=data.get("timeout", 120),
+                    retries=data.get("retries", 1))}
+            if action == "decide":
+                return {"ok": True, "task": agent.decide(
+                    data.get("id"), data.get("step", 0),
+                    bool(data.get("approve")))}
+            if action == "start":
+                return {"ok": True, "task": agent.start(data.get("id"))}
+            if action == "cancel":
+                return {"ok": True, "task": agent.cancel(data.get("id"))}
+            if action == "get":
+                return {"ok": True, "task": agent.get(data.get("id"))}
+            if action == "history":
+                return {"ok": True, "history": agent.history(50)}
+            return {"ok": True, "tasks": agent.list(20),
+                    "stopped": agent.stopped}
+        if path == "/api/v4/approvals":
+            mgr = _v4_approvals()
+            action = str(data.get("action") or "list")
+            if action == "approve":
+                return {"ok": True, "approval": mgr.approve(data.get("token"))}
+            if action == "reject":
+                return {"ok": True, "approval": mgr.reject(data.get("token"))}
+            if action == "revoke":
+                return {"ok": True, "approval": mgr.revoke(data.get("token"))}
+            return {"ok": True, "pending": mgr.pending(),
+                    "history": mgr.history(50)}
+        if path == "/api/v4/organizer":
+            org = _v4_organizer()
+            action = str(data.get("action") or "preview")
+            if action == "preview":
+                folder = data.get("folder") or os.path.join(
+                    os.path.expanduser("~"), "Downloads")
+                return {"ok": True, "preview": org.preview(
+                    folder, recursive=bool(data.get("recursive")))}
+            if action == "apply":
+                return {"ok": True, **org.apply(
+                    data.get("preview") or {},
+                    approved=bool(data.get("confirm")))}
+            if action == "undo":
+                return {"ok": True, **org.undo(data.get("batch"))}
+            if action == "search":
+                return {"ok": True, "files": org.search(data.get("q", ""))}
+            raise ValueError("organizer action theek nahi")
+        if path == "/api/v4/backup":
+            mgr = _v4_backup()
+            action = str(data.get("action") or "list")
+            if action == "create":
+                return {"ok": True, "backup": mgr.create(
+                    data.get("label", "manual"))}
+            if action == "validate":
+                return {"ok": True, **mgr.validate(data.get("name"))}
+            if action == "preview":
+                return {"ok": True, **mgr.restore_preview(data.get("name"))}
+            if action == "restore":
+                return {"ok": True, **mgr.restore(
+                    data.get("name"), approved=bool(data.get("confirm")))}
+            if action == "schedule":
+                return {"ok": True, **mgr.set_schedule(
+                    data.get("hours", 0))}
+            return {"ok": True, "backups": mgr.list(),
+                    "schedule": mgr.schedule_status()}
+        if path == "/api/v4/usage":
+            usage = _v4_usage()
+            if str(data.get("action") or "") == "set_limit":
+                return {"ok": True, **usage.set_limit(
+                    data.get("provider", "gemini"),
+                    max_requests=data.get("max_requests"),
+                    max_cost=data.get("max_cost"))}
+            return {"ok": True, **usage.status()}
+        if path == "/api/v4/health":
+            from aronic_core.ultimate import system_health
+            return {"ok": True, "health": system_health(HERE),
+                    "usage": _v4_usage().status(),
+                    "stopped": _v4_agent().stopped}
         raise ValueError("unknown v4 endpoint")
 
     def _handle_speak(self):

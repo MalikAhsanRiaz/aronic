@@ -604,6 +604,35 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="v4StopBtn" type="button">⛔ Stop</button>
       </div>
       <div id="v4Result" class="result" hidden></div>
+      <h3>Agent — goal do, plan approve karo</h3>
+      <p class="small" id="agentStatus">Agent: tayyar</p>
+      <div class="field">
+        <label for="agentGoal">Goal</label>
+        <input id="agentGoal" type="text" autocomplete="off"
+          placeholder="Chrome kholo aur YouTube par Python tutorial search karo">
+      </div>
+      <div class="controls">
+        <button class="btn" id="agentPlanBtn" type="button">Plan banao</button>
+        <button class="btn" id="agentStartBtn" type="button">Approved chalao</button>
+        <button class="btn" id="agentCancelBtn" type="button">Cancel</button>
+        <button class="btn" id="agentHistoryBtn" type="button">Task history</button>
+        <button class="btn" id="stopResetBtn" type="button">STOP reset</button>
+      </div>
+      <div id="agentPlan" class="result" hidden></div>
+      <h3>Files, Backup, Health</h3>
+      <div class="controls">
+        <button class="btn" id="organizerBtn" type="button">Downloads preview</button>
+        <button class="btn" id="organizerApplyBtn" type="button">Preview apply</button>
+        <button class="btn" id="organizerUndoBtn" type="button">Organizer undo</button>
+        <button class="btn" id="backupBtn" type="button">Backup banao</button>
+        <button class="btn" id="backupListBtn" type="button">Backups</button>
+        <button class="btn" id="healthBtn" type="button">Health</button>
+        <button class="btn" id="usageBtn" type="button">AI usage</button>
+        <button class="btn" id="memoryExportBtn" type="button">Memory export</button>
+        <button class="btn" id="memoryDeleteBtn" type="button">Yaad delete</button>
+        <button class="btn" id="pushTalkBtn" type="button">Push-to-talk</button>
+      </div>
+      <p class="small">Voice: Push-to-talk dabao to mic khulega. Continuous/Room listening sirf tum ON karo to chalti hai.</p>
       <h3>Action history</h3>
       <div id="coreHistory" class="memory-list"><p class="small">Abhi koi core action nahi hua.</p></div>
     </section>
@@ -1264,6 +1293,108 @@ if($("v4StopBtn")) $("v4StopBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/stop",{}); v4Show(d.message); }
   catch(e){ v4Show("Stop nahi hua: "+e.message); }};
 loadV4Status();
+
+/* ---------- Aroni AI Ultimate dashboard (asal backend buttons) ---------- */
+let agentTaskId = null, organizerPreview = null, organizerBatch = null;
+function agentShow(html){ const o=$("agentPlan"); if(o){o.hidden=false;o.innerHTML=html;} }
+async function renderAgentTask(task){
+  if(!task) return;
+  agentTaskId = task.id;
+  $("agentStatus").textContent = "Agent: " + task.status + " · " +
+    task.done + "/" + task.total + (task.current ? " · " + task.current : "") +
+    (task.message ? " · " + task.message : "");
+  agentShow((task.steps||[]).map((st,i)=>
+    "<div>" + (i+1) + ". " + st.action + " [" + st.level + "] " +
+    (st.description||"") + " — " + st.decision +
+    (st.decision==="pending"
+      ? ' <button class="btn" data-agent-approve="'+i+'">Approve</button>' +
+        ' <button class="btn" data-agent-reject="'+i+'">Reject</button>'
+      : "") + "</div>").join("") || "Koi step nahi bana.");
+  document.querySelectorAll("[data-agent-approve]").forEach(b=>b.onclick=async()=>{
+    const d=await v4Call("/api/v4/agent",{action:"decide",id:agentTaskId,
+      step:+b.dataset.agentApprove,approve:true}); renderAgentTask(d.task);});
+  document.querySelectorAll("[data-agent-reject]").forEach(b=>b.onclick=async()=>{
+    const d=await v4Call("/api/v4/agent",{action:"decide",id:agentTaskId,
+      step:+b.dataset.agentReject,approve:false}); renderAgentTask(d.task);});
+}
+if($("agentPlanBtn")) $("agentPlanBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/agent",
+    {action:"plan",goal:$("agentGoal").value}); renderAgentTask(d.task);
+  }catch(e){ v4Show("Plan nahi bana: "+e.message); }};
+if($("agentStartBtn")) $("agentStartBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/agent",
+    {action:"start",id:agentTaskId}); renderAgentTask(d.task);
+    const poll=setInterval(async()=>{ try{
+      const g=await v4Call("/api/v4/agent",{action:"get",id:agentTaskId});
+      renderAgentTask(g.task);
+      if(!["queued","running"].includes(g.task.status)) clearInterval(poll);
+    }catch(e){ clearInterval(poll); } }, 1000);
+  }catch(e){ v4Show("Task nahi chala: "+e.message); }};
+if($("agentCancelBtn")) $("agentCancelBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/agent",
+    {action:"cancel",id:agentTaskId}); renderAgentTask(d.task);
+  }catch(e){ v4Show("Cancel nahi hua: "+e.message); }};
+if($("agentHistoryBtn")) $("agentHistoryBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/agent",{action:"history"});
+    v4Show(d.history.map(t=>t.status+" · "+t.goal).join("\n")||"History khaali hai.");
+  }catch(e){ v4Show("History nahi mili: "+e.message); }};
+if($("stopResetBtn")) $("stopResetBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/stop",{action:"reset"});
+    v4Show(d.message); loadV4Status();
+  }catch(e){ v4Show("Reset nahi hua: "+e.message); }};
+if($("organizerBtn")) $("organizerBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/organizer",{action:"preview"});
+    organizerPreview=d.preview;
+    v4Show("Preview: "+d.preview.moves.length+" file move hongi, "+
+      d.preview.duplicates.length+" duplicate mile (delete nahi honge).\n"+
+      d.preview.moves.slice(0,20).map(m=>m.from+" → "+m.to).join("\n"));
+  }catch(e){ v4Show("Preview nahi bana: "+e.message); }};
+if($("organizerApplyBtn")) $("organizerApplyBtn").onclick=async()=>{
+  if(!organizerPreview){ v4Show("Pehle Downloads preview dabao."); return; }
+  if(!confirm("Preview wali files move karun? Undo ho sakega.")) return;
+  try{ const d=await v4Call("/api/v4/organizer",
+    {action:"apply",preview:organizerPreview,confirm:true});
+    organizerBatch=d.batch; v4Show(d.moved+" files organize ho gayin.");
+  }catch(e){ v4Show("Organize nahi hua: "+e.message); }};
+if($("organizerUndoBtn")) $("organizerUndoBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/organizer",
+    {action:"undo",batch:organizerBatch});
+    v4Show(d.restored+" files wapis aa gayin.");
+  }catch(e){ v4Show("Undo nahi hua: "+e.message); }};
+if($("backupBtn")) $("backupBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/backup",{action:"create"});
+    v4Show("Backup ban gaya: "+d.backup.name+" ("+d.backup.files.join(", ")+")");
+  }catch(e){ v4Show("Backup nahi bana: "+e.message); }};
+if($("backupListBtn")) $("backupListBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/backup",{action:"list"});
+    v4Show(d.backups.map(b=>b.name).join("\n")||"Koi backup nahi hai.");
+  }catch(e){ v4Show("Backups nahi mile: "+e.message); }};
+if($("healthBtn")) $("healthBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/health",{});
+    const h=d.health;
+    v4Show("Mode: "+h.mode+"\nCPU: "+(h.cpu_percent??"psutil chahiye")+
+      "%\nRAM: "+(h.ram?h.ram.used_percent+"%":"psutil chahiye")+
+      "\nStorage free: "+(h.storage?h.storage.free_gb+" GB":"?")+
+      "\nSTOP: "+(d.stopped?"LAGA HAI":"off")+
+      (h.warnings.length?"\n⚠ "+h.warnings.join("\n⚠ "):""));
+  }catch(e){ v4Show("Health nahi mili: "+e.message); }};
+if($("usageBtn")) $("usageBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/usage",{});
+    v4Show(JSON.stringify(d.providers,null,2)+"\n"+d.note);
+  }catch(e){ v4Show("Usage nahi mili: "+e.message); }};
+if($("memoryExportBtn")) $("memoryExportBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/memory",{action:"export"});
+    v4Show(JSON.stringify(d.data,null,2));
+  }catch(e){ v4Show("Export nahi hua: "+e.message); }};
+if($("memoryDeleteBtn")) $("memoryDeleteBtn").onclick=async()=>{
+  const text=$("v4MemoryInput").value;
+  if(!text || !confirm("Ye yaad delete karun: "+text)) return;
+  try{ const d=await v4Call("/api/v4/memory",{action:"forget",text});
+    v4Show(d.forgotten+" yaad delete ho gayi."); loadV4Status();
+  }catch(e){ v4Show("Delete nahi hua: "+e.message); }};
+if($("pushTalkBtn")) $("pushTalkBtn").onclick=()=>{
+  const mic=$("micBtn"); if(mic) mic.click();
+  else v4Show("Mic button nahi mila."); };
 
 /* ---------- settings hamesha save: keys/memory kabhi na uren ---------- */
 /* localStorage ke saath ek backup file laptop par bhi rehti hai

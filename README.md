@@ -888,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle Aroni naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **302 tests** hain (186 main + 116 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **312 tests** hain (186 main + 126 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -900,7 +900,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # Aroni ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 186 tests, tests/ mein 116 core tests
+├── test_aronic.py          # 186 tests, tests/ mein 126 core tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -1118,7 +1118,9 @@ systems jorta hai (koi fake button nahi):
 - **Security:** PIN-protected Aroni AI endpoints (purane `/api/v4/...` raste compatibility ke liye), permission gates,
   sensitive action par tasdeeq, audit log mein secret redaction.
 
-Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md).
-Tests: **302 pass** (186 main + 116 core), JS syntax check pass.
+Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md) · [docs/ULTIMATE.md](docs/ULTIMATE.md) · [docs/SECURITY.md](docs/SECURITY.md).
+- **Agent:** goal do, plan ke har sensitive action ko Approve/Reject karo, phir chalao; progress, cancel, STOP reset, task history.
+- **Organizer/Backup/Health:** Downloads preview→apply→undo, validated backup/restore, CPU/RAM/storage/online-offline health, AI usage limit.
+Tests: **312 pass** (186 main + 126 core), JS syntax check pass.
 Sachai: asal mic, WhatsApp/Chrome layout, OCR, brightness aur Windows
 installer Malik ke 14-inch Windows laptop par hi confirm honge.
