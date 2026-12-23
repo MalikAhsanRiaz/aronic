@@ -61,7 +61,9 @@ class ProviderRegistry:
     def __init__(self, config=None, http=None, environ=None):
         self.config = {"mode": "local", "provider": "ollama",
                        "model": PREFERRED_OLLAMA_MODEL, "timeout": 30,
-                       "ollama_url": "http://127.0.0.1:11434"}
+                       "ollama_url": "http://127.0.0.1:11434",
+                       "cloud_url": "https://api.openai.com/v1",
+                       "retries": 2}
         if config: self.config.update({k: v for k, v in config.items()
             if k in self.config})
         self.http = http; self.environ = environ if environ is not None else _os.environ
@@ -70,7 +72,7 @@ class ProviderRegistry:
                 "cloud_key_configured": bool(
                     self.environ.get("ARONIC_CLOUD_API_KEY")),
                 "local_privacy": self.config["mode"] == "local"}
-    def switch(self, mode=None, provider=None, model=None, timeout=None):
+    def switch(self, mode=None, provider=None, model=None, timeout=None, cloud_url=None, ollama_url=None, retries=None):
         if mode is not None:
             if mode not in ("local", "cloud"):
                 raise ValueError("mode local ya cloud ho")
@@ -80,6 +82,17 @@ class ProviderRegistry:
         if model: self.config["model"] = str(model)[:80]
         if timeout is not None:
             self.config["timeout"] = max(1, min(300, int(timeout)))
+        if cloud_url:
+            u=str(cloud_url).strip().rstrip("/")
+            if not u.startswith("https://"): raise ValueError("cloud URL https ho")
+            self.config["cloud_url"]=u[:200]
+        if ollama_url:
+            u=str(ollama_url).strip().rstrip("/")
+            if not (u.startswith("http://127.0.0.1") or u.startswith("http://localhost")):
+                raise ValueError("Ollama URL local ho")
+            self.config["ollama_url"]=u[:200]
+        if retries is not None:
+            self.config["retries"]=max(0,min(5,int(retries)))
         return self.public_config()
     def _get(self, url):
         if self.http: return self.http("GET", url, timeout=self.config["timeout"])
@@ -101,9 +114,78 @@ class ProviderRegistry:
             return {"ok": False, "provider": self.config["provider"],
                     "error": "cloud API key configured nahi (env/keyring)",
                     "cost_disclosure": COST_DISCLOSURE}
-        return {"ok": True, "provider": self.config["provider"],
-                "note": "key configured hai; asal call par provider jawab dega",
-                "cost_disclosure": COST_DISCLOSURE}
+        try:
+            status,data=self._cloud("GET","/models")
+            models=[m.get("id") for m in data.get("data",[]) if isinstance(m,dict)]
+            return {"ok":status==200,"provider":self.config["provider"],
+                    "models":models,"model":self.config["model"],
+                    "cost_disclosure":COST_DISCLOSURE}
+        except Exception as exc:
+            return {"ok":False,"provider":self.config["provider"],
+                    "error":"%s: %s"%(type(exc).__name__,exc),
+                    "cost_disclosure":COST_DISCLOSURE}
+    def _cloud(self, method, path, payload=None):
+        key=self.environ.get("ARONIC_CLOUD_API_KEY","")
+        if not key: raise PermissionError("cloud API key configured nahi")
+        if self.http:
+            return self.http(method,self.config["cloud_url"]+path,
+                timeout=self.config["timeout"],json=payload,
+                headers={"Authorization":"Bearer "+key})
+        data=_json.dumps(payload).encode() if payload is not None else None
+        req=_urlreq.Request(self.config["cloud_url"]+path,data=data,method=method,
+            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+        with _urlreq.urlopen(req,timeout=self.config["timeout"]) as r:
+            return r.status,_json.loads(r.read().decode() or "{}")
+    def models(self):
+        if self.config["mode"]=="local":
+            t=self.test_connection(); return {"ok":t.get("ok",False),"models":t.get("models",[]),
+                "selected":t.get("model",""),"error":t.get("error",""),
+                "install":"Ollama install karke: ollama pull "+PREFERRED_OLLAMA_MODEL}
+        t=self.test_connection(); return {"ok":t.get("ok",False),"models":t.get("models",[]),
+            "selected":self.config["model"],"error":t.get("error",""),
+            "cost_disclosure":COST_DISCLOSURE}
+    def ask(self, prompt, *, cloud_consent=False):
+        """Local first. Local fail par cloud sirf explicit consent se."""
+        prompt=str(prompt or "").strip()
+        if not prompt: raise ValueError("prompt khaali hai")
+        if self.config["mode"]=="local":
+            try:
+                if self.http:
+                    status,data=self.http("POST",self.config["ollama_url"]+"/api/generate",
+                        timeout=self.config["timeout"],json={"model":self.config["model"],"prompt":prompt,"stream":False})
+                else:
+                    req=_urlreq.Request(self.config["ollama_url"]+"/api/generate",
+                        data=_json.dumps({"model":self.config["model"],"prompt":prompt,"stream":False}).encode(),
+                        headers={"Content-Type":"application/json"})
+                    with _urlreq.urlopen(req,timeout=self.config["timeout"]) as r:
+                        status,data=r.status,_json.loads(r.read().decode() or "{}")
+                if status!=200: raise RuntimeError("Ollama HTTP %s"%status)
+                return {"ok":True,"provider":"ollama","model":self.config["model"],
+                        "reply":str(data.get("response","")),"usage":data.get("eval_count")}
+            except Exception as exc:
+                if not cloud_consent:
+                    return {"ok":False,"provider":"ollama","needs_cloud_consent":True,
+                        "error":"Local AI fail: %s. Cloud istemal karun? Pehle ijazat do."%exc,
+                        "cost_disclosure":COST_DISCLOSURE}
+        # cloud explicit mode ya consent
+        last=None
+        for attempt in range(self.config.get("retries",2)+1):
+            try:
+                status,data=self._cloud("POST","/chat/completions",
+                    {"model":self.config["model"],"messages":[{"role":"user","content":prompt}]})
+                if status>=500 and attempt<self.config.get("retries",2): continue
+                if status!=200: raise RuntimeError("cloud HTTP %s"%status)
+                reply=data["choices"][0]["message"]["content"]
+                return {"ok":True,"provider":self.config["provider"],"model":self.config["model"],
+                        "reply":str(reply),"usage":data.get("usage"),
+                        "cost_disclosure":COST_DISCLOSURE}
+            except Exception as exc: last=exc
+        return {"ok":False,"provider":self.config["provider"],
+                "error":"%s: %s"%(type(last).__name__,last),
+                "cost_disclosure":COST_DISCLOSURE}
+    def diagnostics(self):
+        return {"config":self.public_config(),"test":self.test_connection(),
+                "privacy":"Local mode mein cloud par data nahi jata; fail par pehle ijazat mangi jati hai."}
     def guard_local(self, destination):
         """Local mode must never silently send data to cloud."""
         if self.config["mode"] == "local" and destination == "cloud":

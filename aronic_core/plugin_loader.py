@@ -136,6 +136,8 @@ class PluginManager:
                 "actions": mf.get("actions", []),
                 "permissions": mf.get("permissions", []),
                 "description": mf.get("description", ""),
+                "id": name, "config_schema": mf.get("config_schema", {}),
+                "install": mf.get("install", ""),
                 "error": self.errors.get(name, ""),
                 "status": "ok" if loaded else ("disabled" if not self.is_enabled(name) else "not_loaded")}
 
