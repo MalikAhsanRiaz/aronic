@@ -1,4 +1,4 @@
-# ARONIC AI — Audit & Upgrade Plan (2026-12-22)
+# Aroni AI — Audit & Upgrade Plan (2026-12-22)
 
 ## What was found
 
@@ -9,7 +9,7 @@ shell. It was preserved as-is; this upgrade adds a modular core around it.
 |---|---|
 | `aronic.py` | ~4,635 lines. Local HTTP server (PIN-gated LAN/mobile remote), Ollama proxy, edge-tts neural voices (Asad/Uzma + 4 more), faster-whisper transcription, optional Silero VAD + openWakeWord wake check, PC-control actions behind an allowlist, visual automation (UI Automation / OCR / template matching with verify steps) for WhatsApp, YouTube, Chrome profiles, generic apps, file search/open, system info, news, power actions with confirmation, settings backup. |
 | `index.html` | ~235 KB single-page UI (33 buttons, 1 script block): chat brain (Ollama/Gemini), voice/live modes, wake word in browser, memory, reminders, personality modes, Guardian tools, mobile remote, command parser with confirmations ("haan" variants). |
-| `desktop.py` | pywebview native window, DPI awareness, work-area sizing, visual-bundle self-check, persistent storage under `%APPDATA%\ARONIC AI`. |
+| `desktop.py` | pywebview native window, DPI awareness, work-area sizing, visual-bundle self-check, persistent storage under `%APPDATA%\Aroni AI`. |
 | `test_aronic.py` | 3,296 lines, 186 tests. **Baseline in this Linux VM: 186 ran, all OK (12.5 s).** |
 | `.bat` files | START / BUILD-APP (PyInstaller onefile) / INSTALL-APP (Desktop + Start Menu, asks before autostart) / INSTALL-AUTOSTART / REMOVE-AUTOSTART / CLEAN-OLD. Read, not executed. |
 | `requirements.txt` | edge-tts, pywebview, faster-whisper, qrcode, pyautogui, pygetwindow (win32), pyperclip, Pillow, psutil, av; optional silero-vad/openwakeword, uiautomation/pywinauto (win32), pytesseract/easyocr commented. |
@@ -95,7 +95,7 @@ backends are lazy-imported and report honest availability):
   parsing in 3 languages, planner order, permission gates, emergency stop,
   ambiguous WhatsApp contact, file ops in temp dirs, credential handling,
   voice state machine, vision scoring, adapter URL building.
-- Packaging: `installer/ARONIC.iss` (Inno Setup), updated `BUILD-APP.bat`
+- Packaging: `installer/Aroni.iss` (Inno Setup), updated `BUILD-APP.bat`
   (bundles `aronic_core`), README setup + Windows first-test checklist.
   Autostart remains opt-in only.
 

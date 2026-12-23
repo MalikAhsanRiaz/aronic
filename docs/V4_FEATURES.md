@@ -1,4 +1,4 @@
-# ARONIC V4 Features
+# Aroni AI Features
 
 ## Integrated systems
 - Brain context (`ConversationContext`), provider fallback (`ProviderChain`),
@@ -15,16 +15,16 @@
 - Voice settings (`VoiceSettings`): mic selection dashboard se,
   noise suppression, echo cancellation, continuous listening sirf
   consent se, interruption.
-- Dashboard Core panel: V4 status, memory, plugins, Stop button,
+- Dashboard Core panel: Aroni AI status, memory, plugins, Stop button,
   action history, system health. Existing interface/branding preserve.
 - Recovery: error classification, timeout helper, checkpoint store.
   Side-effect action (message/delete/purchase) retry nahi hota.
 
 ## Test results
 - Main suite: 186 tests pass
-- Core suite (`tests/`): 114 tests pass
-- Total: **300 pass**, JS `node --check` pass, server smoke test pass
-  (V4 status/memory/plugin/stop asal HTTP par)
+- Core suite (`tests/`): 116 tests pass
+- Total: **302 pass**, JS `node --check` pass, server smoke test pass
+  (Aroni AI status/memory/plugin/stop asal HTTP par)
 
 ## Known limitations
 - Asal microphone, WhatsApp/Chrome layout clicks, OCR (Tesseract chahiye),
