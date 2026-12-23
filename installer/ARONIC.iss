@@ -1,4 +1,4 @@
-; Aroni AI — Inno Setup installer script
+; ARONIC AI — Inno Setup installer script
 ; Build order on Windows:
 ;   1. BUILD-APP.bat          (creates dist\ARONIC.exe via PyInstaller)
 ;   2. Install Inno Setup 6   (https://jrsoftware.org/isinfo.php)
@@ -7,7 +7,7 @@
 ; Output: installer\Output\ARONIC-Setup.exe
 ; Autostart is an opt-in task, unchecked by default.
 
-#define MyAppName "Aroni AI"
+#define MyAppName "ARONIC AI"
 #define MyAppVersion "2.0.0"
 #define MyAppPublisher "Malik Ahsan"
 #define MyAppExeName "ARONIC.exe"
@@ -47,7 +47,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Aroni AI abhi chalao"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "ARONIC AI abhi chalao"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; User settings/memory in %APPDATA%\ARONIC AI are deliberately kept.
