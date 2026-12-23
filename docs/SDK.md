@@ -6,4 +6,4 @@ system_info, browser_open, gmail_plugin, calendar_plugin,
 discord_plugin, slack_plugin. Official API plugins token env/keyring
 se lete hain; token na ho to auth_required, fake data nahi.
 Plugin alag process + timeout mein chalta hai, OS sandbox nahi —
-sirf trusted plugin lagao. Marketplace future plan hai.
+sirf trusted plugin lagao. Local marketplace catalog `marketplace/<name>/` hai (hosted nahi); manifest mein developer/version/permissions/config_schema lazmi, install preview approval se hota hai. Tafseel docs/MARKETPLACE.md.

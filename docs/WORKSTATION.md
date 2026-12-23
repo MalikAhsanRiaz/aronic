@@ -149,5 +149,5 @@ likho; environment/keyring use karo).
   state/exchange/refresh/revoke, XSS surface, AI draft dedupe,
   agent approval aur network failure cover karte hain. Ye live
   platform tests **nahi** hain — live sirf tumharay accounts/tokens
-  aur Windows laptop par confirm hoga. Final count: **364 pass**
-  (186 main + 178 core), JS syntax pass, asal HTTP webhook smoke pass.
+  aur Windows laptop par confirm hoga. Final count: **376 pass**
+  (186 main + 190 core), JS syntax pass, asal HTTP webhook smoke pass.
