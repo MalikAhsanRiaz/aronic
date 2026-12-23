@@ -5,11 +5,14 @@ Plugins live in a local ``plugins/<name>/`` folder with ``plugin.json``
 entry file exposing ``create_plugin(config)`` or ``Plugin`` class.
 Only folders inside the configured plugins directory are loaded, actions
 must be allow-listed in the manifest, and enable/disable state persists
-in ``plugins-state.json`` beside them. This is local trusted code, not a
-sandbox: only install plugins you trust.
+in ``plugins-state.json`` beside them. Plugin code NEVER runs in this
+process: ``load`` only validates the manifest/integrity, and ``invoke``
+runs each action in an isolated worker process (resource limits,
+timeout, scrubbed environment — see ultimate_pro.PluginWorker). That is
+process isolation, honestly not an OS sandbox.
 """
 from __future__ import annotations
-import importlib.util, json, re
+import json, re
 from pathlib import Path
 from .plugins import PluginRegistry
 
@@ -24,6 +27,7 @@ class PluginManager:
         self.errors = {}
         self._state_path = self.dir / "plugins-state.json"
         self._state = self._load_state()
+        self._loaded = set()  # validated; code runs in worker only
 
     def _load_state(self):
         try:
@@ -77,6 +81,7 @@ class PluginManager:
         self._save_state()
         if not enabled:
             self.registry.unregister(name)
+            self._loaded.discard(name)
         return self.health(name)
 
     def set_config(self, name, config):
@@ -87,6 +92,7 @@ class PluginManager:
         self._save_state()
 
     def load(self, name):
+        """Validate manifest + integrity. Does NOT execute plugin code."""
         name = str(name).lower()
         if not self.manifests:
             self.discover()
@@ -94,22 +100,23 @@ class PluginManager:
             raise KeyError(f"Unknown plugin: {name}")
         if not self.is_enabled(name):
             raise PermissionError(f"Plugin disabled hai: {name}")
-        if self.registry.get(name):
-            return self.health(name)
         mf = self.manifests[name]
-        entry_path = Path(mf["_folder"]) / mf.get("entry", "plugin.py")
-        spec = importlib.util.spec_from_file_location(f"aronic_plugin_{name}", entry_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)  # local trusted plugin code
-        config = self._state.get(name, {}).get("config", {})
-        factory = getattr(module, "create_plugin", None)
-        adapter = factory(config) if callable(factory) else getattr(module, "Plugin")()
-        self.registry.register(name, adapter, actions=mf["actions"],
-                               description=mf.get("description", ""))
+        expected = str(mf.get("sha256") or "").strip().lower()
+        if expected:
+            from .ultimate_pro import plugin_integrity_hash
+            import hmac as _hmac
+            actual = plugin_integrity_hash(Path(mf["_folder"]))
+            if not _hmac.compare_digest(expected, actual):
+                raise PermissionError(
+                    "plugin integrity check fail: files badli hui hain")
+        self._loaded.add(name)
         return self.health(name)
 
     def unload(self, name):
-        return self.registry.unregister(str(name).lower())
+        name = str(name).lower()
+        was = name in self._loaded
+        self._loaded.discard(name)
+        return self.registry.unregister(name) or was
 
     def load_all_enabled(self):
         self.discover()
@@ -123,14 +130,16 @@ class PluginManager:
 
     def invoke(self, name, action, **kwargs):
         name = str(name).lower()
-        if not self.registry.get(name):
-            self.load(name)
-        return self.registry.invoke(name, action, **kwargs)
+        self.load(name)
+        from .ultimate_pro import PluginWorker
+        config = self._state.get(name, {}).get("config", {})
+        return PluginWorker().run(self, name, action, kwargs,
+                                  config=config)
 
     def health(self, name):
         name = str(name).lower()
         mf = self.manifests.get(name, {})
-        loaded = self.registry.get(name) is not None
+        loaded = name in self._loaded or self.registry.get(name) is not None
         return {"name": name, "version": mf.get("version", ""),
                 "enabled": self.is_enabled(name), "loaded": loaded,
                 "actions": mf.get("actions", []),
@@ -139,6 +148,7 @@ class PluginManager:
                 "id": name, "config_schema": mf.get("config_schema", {}),
                 "install": mf.get("install", ""),
                 "error": self.errors.get(name, ""),
+                "execution": "isolated worker process",
                 "status": "ok" if loaded else ("disabled" if not self.is_enabled(name) else "not_loaded")}
 
     def list(self):

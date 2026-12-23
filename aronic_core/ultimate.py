@@ -838,41 +838,17 @@ print(json.dumps({"ok": True, "result": result}, default=str))
 
 def invoke_plugin_isolated(manager, name, action, args=None, *,
                            timeout=10, config=None):
-    """Run a plugin action in a separate process with timeout + env scrub.
+    """Run a plugin action in an isolated worker process.
 
-    This is process isolation, not an OS sandbox: the plugin still runs as
-    the same user.  Credentials/API keys are removed from its environment,
-    stdin/stdout are JSON only, and a hung plugin is killed at timeout.
+    Delegates to ultimate_pro.PluginWorker: separate process,
+    resource limits (POSIX), integrity hash check, scrubbed
+    environment (manifest-declared ARONIC_* tokens only), JSON IPC,
+    timeout with process-group kill. Process isolation, not an OS
+    sandbox: the plugin still runs as the same user.
     """
-    manager.discover()
-    name = str(name).lower()
-    if name not in manager.manifests:
-        raise KeyError("Unknown plugin: %s" % name)
-    if not manager.is_enabled(name):
-        raise PermissionError("Plugin disabled hai: %s" % name)
-    manifest = manager.manifests[name]
-    if action not in manifest.get("actions", []):
-        raise PermissionError("plugin action allow-list mein nahi: %s"
-                              % action)
-    env = {k: v for k, v in os.environ.items()
-           if not re.search(r"(KEY|TOKEN|SECRET|PASSWORD|PIN)", k, re.I)}
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    payload = json.dumps({"args": args or {}, "config": config or {}})
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-c", _PLUGIN_RUNNER, manifest["_folder"],
-             manifest.get("entry", "plugin.py"), str(action)],
-            input=payload, capture_output=True, text=True,
-            timeout=max(1, min(60, int(timeout))), env=env,
-            cwd=manifest["_folder"])
-    except subprocess.TimeoutExpired:
-        raise TimeoutError("plugin timeout: %s" % name)
-    if proc.returncode != 0:
-        raise RuntimeError("plugin fail: %s" % redact(
-            (proc.stderr or proc.stdout)[-500:]))
-    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
-    data = json.loads(lines[-1])
-    return data.get("result")
+    from .ultimate_pro import PluginWorker
+    return PluginWorker(timeout=timeout).run(
+        manager, name, action, args or {}, config=config)
 
 
 def install_plugin(manager, source_dir):

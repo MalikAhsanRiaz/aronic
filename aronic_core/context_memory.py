@@ -48,9 +48,12 @@ class ContextMemory:
         now = _utcnow()
         item_id = hashlib.sha256((category.casefold() + "\\0" + text.casefold()).encode("utf-8")).hexdigest()
         expires = (now + timedelta(days=max(1, int(ttl_days)))).isoformat() if ttl_days else None
+        old = self._items.get(item_id) or {}
         self._items[item_id] = {"text": text, "category": category,
-            "importance": importance, "created_at": now.isoformat(),
-            "updated_at": now.isoformat(), "expires_at": expires, "uses": 0}
+            "importance": importance,
+            "created_at": old.get("created_at", now.isoformat()),
+            "updated_at": now.isoformat(), "expires_at": expires,
+            "uses": int(old.get("uses", 0))}
         self._save()
         return dict(self._items[item_id])
 
@@ -118,6 +121,42 @@ class ContextMemory:
         self.prune_expired(); cats={}
         for v in self._items.values(): cats[v.get("category","general")]=cats.get(v.get("category","general"),0)+1
         return {"count":len(self._items),"categories":cats}
+
+    def dedup(self):
+        """Merge normalized duplicates (case/space/category variants)."""
+        merged = {}
+        removed = 0
+        for item in self._items.values():
+            key = " ".join(str(item.get("text", "")).casefold().split())
+            if key in merged:
+                keep = merged[key]
+                keep["uses"] = int(keep.get("uses", 0)) + int(item.get("uses", 0))
+                keep["importance"] = max(int(keep.get("importance", 1)),
+                                          int(item.get("importance", 1)))
+                removed += 1
+            else:
+                merged[key] = dict(item)
+        if removed:
+            self._items = {
+                hashlib.sha256((v.get("category", "general").casefold()
+                                + "\\0" + v["text"].casefold()
+                                ).encode("utf-8")).hexdigest(): v
+                for v in merged.values()}
+            self._save()
+        return {"removed": removed, "count": len(self._items)}
+
+    def categories(self):
+        return self.stats()["categories"]
+
+    def summarize(self, limit=8):
+        """Extractive, importance-first summary; nothing invented."""
+        items = sorted(self.all(),
+                       key=lambda v: (-int(v.get("importance", 1)),
+                                      -int(v.get("uses", 0))))
+        points = [{"category": v.get("category", "general"),
+                   "text": v.get("text", "")} for v in items[:max(1, int(limit))]]
+        return {"count": len(self._items), "categories": self.categories(),
+                "points": points, "method": "extractive"}
 
     def export_data(self):
         return {"version":4,"items":self.all()}

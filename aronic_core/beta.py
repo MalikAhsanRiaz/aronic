@@ -460,25 +460,69 @@ class ComputerOperator:
         self.current_task = {"action": action, "args": args,
                              "started": time.time()}
         self.current_app = str(args.get("app") or args.get("site") or "")
+        # Safe/normal actions ek dafa retry ho sakte hain; sensitive
+        # (message/delete/call) kabhi khud dobara nahi chalte.
+        max_attempts = 2 if level in ("safe", "normal") else 1
+        attempt = 0
         try:
-            box={}
-            def _target():
-                try: box["result"]=self._run(action,args)
-                except Exception as e: box["error"]=e
-            th=threading.Thread(target=_target,daemon=True); th.start(); th.join(max(0.01,float(timeout)))
-            if th.is_alive():
-                self.stop(); raise TimeoutError("operator action timeout; STOP laga diya")
-            if "error" in box: raise box["error"]
-            result=box.get("result")
-            self._record("executed", action=action, ok=True)
+            while True:
+                attempt += 1
+                box={}
+                def _target():
+                    try: box["result"]=self._run(action,args)
+                    except Exception as e: box["error"]=e
+                th=threading.Thread(target=_target,daemon=True); th.start(); th.join(max(0.01,float(timeout)))
+                if th.is_alive():
+                    self.stop(); raise TimeoutError("operator action timeout; STOP laga diya")
+                if "error" in box:
+                    if attempt < max_attempts and not self.stopped:
+                        self._record("retry", action=action, attempt=attempt)
+                        continue
+                    raise box["error"]
+                result=box.get("result")
+                break
+            verified = self._verify(action, args, result)
+            if verified is False:
+                raise RuntimeError(
+                    "action chal gaya lekin verification fail; "
+                    "kaamyabi ka dawa nahi kiya gaya")
+            self._record("executed", action=action, ok=True,
+                         verified=verified, attempts=attempt)
             return {"ok": True, "action": action, "result": result,
-                    "app": self.current_app}
+                    "app": self.current_app, "verified": verified,
+                    "attempts": attempt}
         except Exception as exc:
             self._record("failed", action=action,
                          error="%s: %s" % (type(exc).__name__, exc))
             raise
         finally:
             self.current_task = None
+
+    def _verify(self, action, args, result):
+        """True/False jab check mumkin ho, warna None (unknown).
+
+        Executor khud ok=False bole to wo failure hai, success nahi.
+        """
+        if isinstance(result, dict) and result.get("ok") is False:
+            return False
+        try:
+            if action == "file_create":
+                return self._authorized(args.get("path")).is_file()
+            if action in ("file_rename", "file_move"):
+                dst = self._authorized(
+                    args.get("new_path") or
+                    self._authorized(args.get("path")).with_name(
+                        str(args.get("name"))))
+                return dst.exists()
+            if action == "file_delete":
+                return not self._authorized(args.get("path")).exists()
+            if action == "folder_list":
+                return isinstance(result, dict) and "items" in result
+            if action == "file_search":
+                return isinstance(result, dict) and "files" in result
+        except Exception:
+            return False
+        return None
 
     def _run(self, action, args):
         if action == "file_search":
