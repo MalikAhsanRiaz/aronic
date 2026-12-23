@@ -52,7 +52,7 @@ plugin env scrub, approval binding. Detail: [SECURITY.md](SECURITY.md).
 ## Test results (asal run)
 - Main suite: **186 pass**
 - Core suite (`tests/`): **126 pass** (116 puranay + 10 ultimate naye)
-- Total: **354 pass** (186 main + 168 core), JS `node --check` pass
+- Total: **364 pass** (186 main + 178 core), JS `node --check` pass
 - Asal HTTP smoke: status/agent plan/approvals/organizer preview/backup
   create/health/usage/plugin isolated invoke/STOP+reset — sab 200 OK
 - Skipped: koi nahi. Windows-only: neeche limits mein.

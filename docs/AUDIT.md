@@ -14,6 +14,6 @@ Meta webhook needs a public HTTPS URL.
 Windows mic/clicks/brightness/PyInstaller/Inno, macOS. Confirm on
 Malik's 14-inch Windows laptop. No claim made for those.
 ## Tests
-354 pass (186 main + 168 core), JS node --check pass, HTTP smoke pass
+364 pass (186 main + 178 core), JS node --check pass, HTTP smoke pass
 (/api/providers, /api/agent, delivery_log = 200). External API tests
 are mock; live tests need credentials.
