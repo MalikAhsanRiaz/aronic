@@ -25,3 +25,11 @@
 - **Voice/privacy:** continuous listening sirf user ON kare to;
   push-to-talk default rasta hai. Memory mein secret-like text store
   nahi hota.
+
+- **Webhook:** WhatsApp Meta webhook HMAC signature + verify token
+  se authenticated hai, PIN se nahi (Meta PIN nahi bhej sakta);
+  replay IDs dedupe hotay hain. Baqi dashboard APIs PIN par hain.
+- **XSS:** dashboard external messages/names/drafts/errors ko
+  `textContent` se render karta hai; `innerHTML` istemal nahi hota.
+- **OAuth:** state single-use + expiring hai; refresh token sirf
+  OS keyring mein, plaintext file mein kabhi nahi.

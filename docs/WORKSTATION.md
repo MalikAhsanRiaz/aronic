@@ -97,7 +97,7 @@ likho; environment/keyring use karo).
 
 - `GET /api/v5/status?probe=1`
 - `POST /api/v5/connectors` — status/messages/search/draft/drafts/
-  decide/send(confirm)/enable/disable/disconnect(confirm)/webhook
+  decide/send(confirm)/enable/disable/disconnect(confirm)/oauth_start/oauth_revoke
 - `POST /api/v5/projects` — list/create/update/delete/add_task/
   toggle_task
 - `POST /api/v5/notifications` — list/read/prefs
@@ -113,3 +113,41 @@ likho; environment/keyring use karo).
   hai (bot history supported hai).
 - Summary extractive hai (asal messages ki lines), cloud AI summary
   brain se alag mangi ja sakti hai.
+
+## Final gap-fix
+
+- **WhatsApp webhook:** public `GET/POST /webhooks/whatsapp`.
+  GET Meta `hub.challenge` sirf sahi
+  `ARONIC_WHATSAPP_VERIFY_TOKEN` par deta hai. POST exact raw body
+  par `X-Hub-Signature-256` HMAC (`ARONIC_WHATSAPP_APP_SECRET`)
+  verify karta hai; ghalat signature 403. Message/status IDs
+  persistent dedupe hotay hain, replay dobara save nahi hota.
+  Dashboard APIs PIN-protected hi rehti hain. Meta ko public HTTPS
+  URL chahiye hoga (tunnel/reverse proxy tumhari marzi se); secret
+  kabhi dashboard/log mein nahi ata.
+- **OAuth:** Gmail/Outlook/Calendar panel se **Connect OAuth** —
+  consent, `/oauth/callback/<platform>`, single-use expiring state,
+  code exchange, expiry-aware refresh cache, revoke/disconnect.
+  Refresh token sirf OS keyring mein store hota hai; keyring na ho
+  to callback fail-closed hai (plaintext kabhi nahi), env var wala
+  rasta documented hai. Redirect URI provider console mein exact
+  register karni hogi.
+- **AI drafts:** pending reply source message/subject/language/intent
+  dekh kar banta hai, naam assume nahi karta, duplicate draft nahi
+  banta, dashboard source + recipient dikhata hai. Send sirf
+  approval ke baad.
+- **Unified agent:** communication goal AgentManager plan mein
+  connector steps banta hai; sensitive send/draft per-action
+  approval token se gate hota hai aur connector bhi unapproved
+  send refuse karta hai.
+- **Dashboard security:** external text `textContent`/DOM creation
+  se render hota hai; `index.html` mein `innerHTML` sink nahi hai
+  (regression test). Har platform card status/setup/permissions/
+  sync/unread/messages/OAuth/enable/disconnect dikhata hai;
+  activity timeline + network health bhi hai.
+- **Tests:** mock API tests webhook signature/replay, OAuth
+  state/exchange/refresh/revoke, XSS surface, AI draft dedupe,
+  agent approval aur network failure cover karte hain. Ye live
+  platform tests **nahi** hain — live sirf tumharay accounts/tokens
+  aur Windows laptop par confirm hoga. Final count: **347 pass**
+  (186 main + 161 core), JS syntax pass, asal HTTP webhook smoke pass.
