@@ -17,10 +17,12 @@ import re
 import shutil
 import tempfile
 import time
+import threading
 import urllib.request
 from pathlib import Path
 
 from .ultimate import ApprovalManager, install_plugin, invoke_plugin_isolated, remove_plugin
+from .stable import risk_level
 from .vision import OCRAdapter, ScreenshotAdapter
 
 VISION_MODELS = ("llava", "moondream", "qwen2.5vl", "qwen2-vl",
@@ -88,6 +90,7 @@ class VisionService:
         self.camera_active = False
         self.camera_consent = False
         self.last = None
+        self.model_error = ""
 
     # -- consent / camera state (browser owns the real device) --
     def camera_start(self, consent):
@@ -178,7 +181,7 @@ class VisionService:
                 with urllib.request.urlopen(req, timeout=5) as r:
                     status, data = r.status, json.loads(r.read() or b"{}")
             if status != 200:
-                return None
+                self.model_error="Ollama HTTP %s"%status; return None
             models = [str(m.get("name", "")) for m in data.get("models", [])]
             model = next((m for m in models if any(
                 v in m.lower() for v in VISION_MODELS)), None)
@@ -202,8 +205,8 @@ class VisionService:
                     status, data = r.status, json.loads(r.read() or b"{}")
             if status == 200 and data.get("response"):
                 return {"model": model, "text": str(data["response"])}
-        except Exception:
-            return None
+        except Exception as exc:
+            self.model_error="%s: %s"%(type(exc).__name__,exc); return None
         return None
 
     @staticmethod
@@ -423,7 +426,7 @@ class ComputerOperator:
                    action in ("browser_home", "open_mail") else "Files"))
         plan = {"action": action, "args": args, "level": level,
                 "description": desc, "app": app,
-                "sensitive": level in ("sensitive", "high")}
+                "sensitive": level in ("sensitive", "high"), "risk": risk_level(level)}
         approval = None
         if plan["sensitive"]:
             approval = self.approvals.request(
@@ -434,7 +437,7 @@ class ComputerOperator:
                 "note": "Approve karo to hi sensitive action chalega."}
 
     def execute(self, action, args=None, *, approval_token=None,
-                approved=False):
+                approved=False, timeout=30):
         action = str(action or "")
         args = dict(args or {})
         if not self.enabled:
@@ -458,7 +461,15 @@ class ComputerOperator:
                              "started": time.time()}
         self.current_app = str(args.get("app") or args.get("site") or "")
         try:
-            result = self._run(action, args)
+            box={}
+            def _target():
+                try: box["result"]=self._run(action,args)
+                except Exception as e: box["error"]=e
+            th=threading.Thread(target=_target,daemon=True); th.start(); th.join(max(0.01,float(timeout)))
+            if th.is_alive():
+                self.stop(); raise TimeoutError("operator action timeout; STOP laga diya")
+            if "error" in box: raise box["error"]
+            result=box.get("result")
             self._record("executed", action=action, ok=True)
             return {"ok": True, "action": action, "result": result,
                     "app": self.current_app}
