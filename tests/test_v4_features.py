@@ -88,13 +88,22 @@ class ServerV4Tests(unittest.TestCase):
             self.assertIn(marker, html)
 
 class BrandingTests(unittest.TestCase):
-    def test_name_is_aroni_ai_not_aronic_v4(self):
+    def test_name_is_aronic_ai(self):
         html = (ROOT/"index.html").read_text(encoding="utf-8")
         readme = (ROOT/"README.md").read_text(encoding="utf-8")
-        self.assertIn("<title>Aroni AI", html)
-        self.assertTrue(readme.startswith("# Aroni AI"))
-        self.assertNotIn("ARONIC V4", html)
-        self.assertNotIn("ARONIC V4", readme)
+        self.assertIn("<title>ARONIC AI", html)
+        self.assertTrue(readme.startswith("# ARONIC AI"))
+        # Simple naam: display mein version nahi, internal API raste
+        # compatibility ke liye waisay hi rehte hain.
+        docs = "\n".join((ROOT/"docs"/name).read_text(encoding="utf-8")
+                         for name in ("WORKSTATION.md",))
+        env = (ROOT/"connectors.example.env").read_text(encoding="utf-8")
+        for shown in (html, readme, docs, env):
+            self.assertNotIn("ARONIC AI V5", shown)
+            self.assertNotIn(" V5 ", shown)
+            self.assertNotIn(" V5\n", shown)
+        self.assertIn("ARONIC AI — Communication Center", html)
+        self.assertIn("/api/v5/status", html)
     def test_wake_aroni_and_aronic_both(self):
         w = WakeWordDetector()
         for text in ("Hey Aroni chrome kholo", "Hey Aronic chrome kholo"):
