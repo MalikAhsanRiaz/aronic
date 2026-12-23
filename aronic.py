@@ -78,12 +78,9 @@ _WHISPER_PROMPT_ECHOES = (
     "roman urdu mein baat karo",
     "roman urdu aur urdu mein baat ho rahi hai",
 )
+OLLAMA_PREFERRED_MODEL = "qwen3:8b"
 OLLAMA_FAST_MODELS = ("llama3.2:1b", "qwen2.5:1.5b",
                       "llama3.2:latest", "qwen2.5:3b")
-# Malik ki pasand: qwen3:8b laga ho to local default wohi garam hoga,
-# na ho to upar walay tez models par fallback.
-OLLAMA_PREFERRED_MODEL = "qwen3:8b"
-OLLAMA_PREFERRED_MODELS = (OLLAMA_PREFERRED_MODEL,) + OLLAMA_FAST_MODELS
 OLLAMA_KEEP_ALIVE = "30m"
 
 
@@ -529,9 +526,7 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
 
 # ------------------------------------------------------------ local brain
 def preload_ollama():
-    """Pasandeeda local model pehle se garam rakho (keep_alive 30m).
-
-    qwen3:8b laga ho to wohi, warna puranay tez models mein se pehla.
+    """Ollama ka tez model pehle se garam rakho (keep_alive 30m).
 
     ARONIC khulte hi background mein chalta hai taake pehla jawab
     model load honay par na atke. Ollama band ho ya model na ho to
@@ -547,8 +542,7 @@ def preload_ollama():
     names = [m.get("name") for m in data.get("models", []) if m.get("name")]
     if not names:
         return None
-    model = next((m for m in OLLAMA_PREFERRED_MODELS if m in names),
-                 names[0])
+    model = OLLAMA_PREFERRED_MODEL if OLLAMA_PREFERRED_MODEL in names else next((m for m in OLLAMA_FAST_MODELS if m in names), names[0])
     body = json.dumps({"model": model, "prompt": "",
                        "keep_alive": OLLAMA_KEEP_ALIVE,
                        "stream": False}).encode("utf-8")
@@ -4203,18 +4197,98 @@ def core_status():
                                  "security_settings", "power"]}
 
 
+# ------------------------------------------------------------------
+# ARONIC V4: memory, plugins, tasks, stop, health (PIN protected)
+# ------------------------------------------------------------------
+_v4_state = {}
+
+def _v4_dir():
+    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    folder = os.path.join(base, "ARONIC AI") if os.environ.get("APPDATA") \
+        else os.path.join(base, ".aronic-ai")
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+def _v4_memory():
+    if "memory" not in _v4_state:
+        from aronic_core.context_memory import ContextMemory
+        _v4_state["memory"] = ContextMemory(os.path.join(_v4_dir(), "memory-v4.json"))
+    return _v4_state["memory"]
+
+def _v4_plugins():
+    if "plugins" not in _v4_state:
+        from aronic_core.plugin_loader import PluginManager
+        mgr = PluginManager(os.path.join(HERE, "plugins"))
+        mgr.load_all_enabled()
+        _v4_state["plugins"] = mgr
+    return _v4_state["plugins"]
+
+def _v4_tasks():
+    if "tasks" not in _v4_state:
+        from aronic_core.tasks import TaskManager
+        from aronic_core.permissions import PermissionManager
+        from aronic_core.recovery import CheckpointStore
+        from aronic_core.audit import AuditLog
+        perms = PermissionManager()
+        _v4_state["permissions"] = perms
+        def executor(step):
+            # Brain adapters se asal kaam; plan step ko brain handle karta hai
+            from aronic_core.brain import AronicBrain
+            brain = _v4_state.setdefault("brain", AronicBrain(permissions=perms))
+            return brain._run_step(step.description or step.action, step, False)
+        _v4_state["tasks"] = TaskManager(
+            executor, permissions=perms,
+            checkpoints=CheckpointStore(os.path.join(_v4_dir(), "checkpoints.json")),
+            audit=AuditLog(_core_audit_path()))
+    return _v4_state["tasks"]
+
+def v4_status():
+    import shutil
+    mem = _v4_memory()
+    return {"ok": True, "version": "4.0.0",
+            "preferred_model": OLLAMA_PREFERRED_MODEL,
+            "memory": mem.stats(),
+            "plugins": _v4_plugins().list(),
+            "tasks": _v4_tasks().list()[-5:],
+            "health": {"platform": sys.platform,
+                       "python": sys.version.split()[0],
+                       "disk_free_gb": round(shutil.disk_usage(HERE).free/1e9, 1),
+                       "whisper": whisper_available()}}
+
+
 class AronicHandler(http.server.SimpleHTTPRequestHandler):
-    """Static files + voice/action/remote endpoints."""
+    """Static files + voice/action/remote endpoints.
+
+    Responses carry defensive browser headers.  The dashboard intentionally
+    uses inline scripts, so we avoid shipping a CSP that would silently break
+    its current UI; framing, MIME sniffing and referrer leakage are still
+    restricted here.
+    """
+
+    # Do not disclose the Python/http.server version in the Server header.
+    server_version = "ARONIC"
+    sys_version = ""
 
     config = ServerConfig()
     _pin_failures = {}  # ip -> [count, locked_until]
     _pin_lock = threading.Lock()
 
+    def end_headers(self):
+        """Apply security headers consistently to API and static responses."""
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if self.path.split("?", 1)[0].startswith("/api/"):
+            # PINs, system details and settings must not be cached by browsers.
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     # -- helpers ------------------------------------------------------
     def _send_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -4311,6 +4385,25 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if not self._require_pin():
                 return
             self._send_json(200, core_status())
+            return
+        if path == "/api/v4/status":
+            if not self._require_pin():
+                return
+            self._send_json(200, v4_status())
+            return
+        if path == "/api/v4/memory":
+            if not self._require_pin():
+                return
+            q = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).get("q", [""])[0]
+            self._send_json(200, {"ok": True,
+                                  "items": _v4_memory().search(q, limit=20),
+                                  "stats": _v4_memory().stats()})
+            return
+        if path == "/api/v4/plugins":
+            if not self._require_pin():
+                return
+            self._send_json(200, {"ok": True, "plugins": _v4_plugins().list()})
             return
         if path == "/api/chrome-profiles":
             if not self._require_pin():
@@ -4415,6 +4508,23 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(502, {"ok": False, "error": str(exc)})
                 return
             self._send_json(200, result)
+        elif path.startswith("/api/v4/"):
+            if not self._require_pin():
+                return
+            body = self._read_body(262144)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+                result = self._handle_v4(path, data)
+            except (ValueError, KeyError, PermissionError) as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
+                return
+            self._send_json(200, result)
         elif path == "/api/settings-backup":
             if not self._require_pin():
                 return
@@ -4469,6 +4579,60 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._proxy_ollama(path.replace("/api/ollama", "/api"), body)
         else:
             self._send_json(404, {"error": "not found"})
+
+
+    def _handle_v4(self, path, data):
+        if path == "/api/v4/stop":
+            stopped = _v4_tasks().stop_all()
+            return {"ok": True, "stopped_tasks": stopped,
+                    "message": "Aronic Stop: sab ruk gaya"}
+        if path == "/api/v4/memory":
+            action = str(data.get("action") or "search")
+            mem = _v4_memory()
+            if action == "remember":
+                return {"ok": True, "item": mem.remember(
+                    data.get("text"), category=data.get("category", "general"),
+                    importance=data.get("importance", 3),
+                    ttl_days=data.get("ttl_days"))}
+            if action == "forget":
+                return {"ok": True, "forgotten": mem.forget(data.get("text", ""))}
+            if action == "export":
+                return {"ok": True, "data": mem.export_data()}
+            if action == "import":
+                return {"ok": True, "imported": mem.import_data(
+                    data.get("data"), replace=bool(data.get("replace")))}
+            return {"ok": True, "items": mem.search(data.get("q", ""), limit=20)}
+        if path == "/api/v4/plugins":
+            mgr = _v4_plugins()
+            action = str(data.get("action") or "list")
+            if action == "enable":
+                return {"ok": True, "plugin": mgr.set_enabled(data.get("name"), True)}
+            if action == "disable":
+                return {"ok": True, "plugin": mgr.set_enabled(data.get("name"), False)}
+            if action == "invoke":
+                return {"ok": True, "result": mgr.invoke(
+                    data.get("name"), data.get("plugin_action"),
+                    **(data.get("args") or {}))}
+            return {"ok": True, "plugins": mgr.list()}
+        if path == "/api/v4/task":
+            action = str(data.get("action") or "start")
+            tasks = _v4_tasks()
+            if action == "cancel":
+                return {"ok": tasks.cancel(data.get("id"))}
+            if action == "get":
+                return {"ok": True, "task": tasks.get(data.get("id"))}
+            command = str(data.get("command") or "").strip()
+            if not command:
+                raise ValueError("command khaali hai")
+            from aronic_core.planner import build_plan
+            plan = build_plan(command)
+            confirmed = bool(data.get("confirm"))
+            task_id = tasks.start(
+                plan.steps, name=command[:80],
+                confirm=(lambda step: confirmed))
+            return {"ok": True, "task_id": task_id,
+                    "plan": plan.to_dict()}
+        raise ValueError("unknown v4 endpoint")
 
     def _handle_speak(self):
         if not self._require_pin():

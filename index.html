@@ -409,6 +409,10 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
           <option value="small">Small</option>
         </select>
       </div>
+      <div class="field">
+        <label for="micSelect">Mic</label>
+        <select id="micSelect"><option value="">Default mic</option></select>
+      </div>
       <div class="fast-box on" id="fastBox">
         <div class="room-head">
         <button class="btn active" id="fastToggle" type="button" aria-pressed="true">Fast: ON</button></div>
@@ -587,6 +591,19 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="coreRefreshBtn" type="button">Status refresh</button>
       </div>
       <div id="corePlanResult" class="result" hidden></div>
+      <h3>ARONIC V4</h3>
+      <p class="small" id="v4Status">V4 status: check ho raha hai…</p>
+      <div class="field">
+        <label for="v4MemoryInput">Memory</label>
+        <input id="v4MemoryInput" type="text" autocomplete="off" placeholder="Yaad search / naya yaad likho">
+      </div>
+      <div class="controls">
+        <button class="btn" id="v4MemorySearch" type="button">Yaad dekho</button>
+        <button class="btn" id="v4MemorySave" type="button">Yaad rakho</button>
+        <button class="btn" id="v4PluginsBtn" type="button">Plugins</button>
+        <button class="btn" id="v4StopBtn" type="button">⛔ Stop</button>
+      </div>
+      <div id="v4Result" class="result" hidden></div>
       <h3>Action history</h3>
       <div id="coreHistory" class="memory-list"><p class="small">Abhi koi core action nahi hua.</p></div>
     </section>
@@ -629,11 +646,8 @@ let mode = localStorage.getItem("aronic-mode") || "Friend";
 let speakReplies = localStorage.getItem("aronic-speak") !== "0";
 let chatBusy = false;
 let fastMode = localStorage.getItem("aronic-fast") !== "0";
-const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
-/* Malik ki pasand: qwen3:8b laga ho to local default wohi hai.
-   Na ho to puranay tez models par fallback, kuch rukta nahi. */
 const PREFERRED_MODEL = "qwen3:8b";
-const PREFERRED_MODELS = [PREFERRED_MODEL, ...FAST_MODELS];
+const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
 /* Gemini model har key/region par ek jaisa nahi milta — 404 aye to
    agla model try karo, jo chal jaye wo yaad rakh lo. */
 const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash",
@@ -1217,6 +1231,39 @@ async function previewCorePlan(){
 if($("corePlanBtn")) $("corePlanBtn").onclick = previewCorePlan;
 if($("coreRefreshBtn")) $("coreRefreshBtn").onclick = loadCoreStatus;
 loadCoreStatus();
+async function v4Call(path, body){
+  const res = await fetchWithTimeout(path, {method: body ? "POST" : "GET",
+    headers: apiHeaders(body ? {"Content-Type":"application/json"} : {}),
+    body: body ? JSON.stringify(body) : undefined}, 10000);
+  const d = await res.json();
+  if(!res.ok) throw new Error(d.error || res.status);
+  return d;
+}
+function v4Show(text){ const o=$("v4Result"); if(o){o.hidden=false;o.textContent=text;o.style.whiteSpace="pre-wrap";} }
+async function loadV4Status(){
+  const el=$("v4Status"); if(!el) return;
+  try{ const d=await v4Call("/api/v4/status");
+    el.textContent="V4 · model "+d.preferred_model+" · yaad "+d.memory.count+
+      " · plugins "+d.plugins.filter(p=>p.enabled).length+"/"+d.plugins.length+
+      " · disk "+d.health.disk_free_gb+" GB free";
+  }catch(e){ el.textContent="V4 status: server se jawab nahi aya"; }
+}
+if($("v4MemorySearch")) $("v4MemorySearch").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/memory?q="+encodeURIComponent($("v4MemoryInput").value));
+    v4Show(d.items.length?d.items.map(i=>"• "+i.text).join("\n"):"Koi yaad nahi mili.");
+  }catch(e){ v4Show("Memory nahi mili: "+e.message); }};
+if($("v4MemorySave")) $("v4MemorySave").onclick=async()=>{
+  try{ await v4Call("/api/v4/memory",{action:"remember",text:$("v4MemoryInput").value});
+    v4Show("Yaad kar liya."); loadV4Status();
+  }catch(e){ v4Show("Yaad nahi hua: "+e.message); }};
+if($("v4PluginsBtn")) $("v4PluginsBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/plugins");
+    v4Show(d.plugins.map(p=>(p.enabled?"✅ ":"⛔ ")+p.name+" "+p.version+" — "+p.status).join("\n")||"Plugin nahi hai.");
+  }catch(e){ v4Show("Plugins nahi mile: "+e.message); }};
+if($("v4StopBtn")) $("v4StopBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v4/stop",{}); v4Show(d.message); }
+  catch(e){ v4Show("Stop nahi hua: "+e.message); }};
+loadV4Status();
 
 /* ---------- settings hamesha save: keys/memory kabhi na uren ---------- */
 /* localStorage ke saath ek backup file laptop par bhi rehti hai
@@ -3489,25 +3536,18 @@ async function refreshModels(){
     } else {
       for(const name of models){
         const o = document.createElement("option"); o.value=name;
-        o.textContent = name + (name === PREFERRED_MODEL ? " ⭐ default"
-          : FAST_MODELS.includes(name) ? " ⚡ fast" : "");
+        o.textContent = name + (name === PREFERRED_MODEL ? " ⭐ default" : FAST_MODELS.includes(name) ? " ⚡ fast" : "");
         sel.appendChild(o);
       }
       $("ollamaStatus").textContent = `Local online — ${models.length} model${models.length>1?"s":""}`;
       const savedModel = localStorage.getItem("aronic-model") || "";
-      const preferredSettled =
-        localStorage.getItem("aronic-preferred-model") === PREFERRED_MODEL;
-      if(models.includes(PREFERRED_MODEL) && !preferredSettled){
-        /* qwen3:8b pehli dafa mile to khud default ban jaye — purana
-           save shuda model isay roke nahi. Ek dafa ke baad Malik jo
-           model khud chune, wohi rehta hai (neeche onchange). */
+      if(models.includes(PREFERRED_MODEL) &&
+         !localStorage.getItem("aronic-model-chosen")){
         sel.value = PREFERRED_MODEL;
-        localStorage.setItem("aronic-model", PREFERRED_MODEL);
-        localStorage.setItem("aronic-preferred-model", PREFERRED_MODEL);
       } else if(savedModel && models.includes(savedModel)){
         sel.value = savedModel; // Malik ki pasand refresh par na badle
       } else if(fastMode){
-        const fast = PREFERRED_MODELS.find(m => models.includes(m));
+        const fast = FAST_MODELS.find(m => models.includes(m));
         if(fast) sel.value = fast;
         else $("ollamaStatus").textContent =
           "Local online — tez model lagao";
@@ -3524,8 +3564,7 @@ async function refreshModels(){
 $("refreshModels").onclick = refreshModels;
 $("modelSelect").onchange = () => {
   localStorage.setItem("aronic-model", $("modelSelect").value);
-  // Khud chuna hua model hi pasand hai — default dobara zabardasti na lage.
-  localStorage.setItem("aronic-preferred-model", PREFERRED_MODEL);
+  localStorage.setItem("aronic-model-chosen", "1");
   preloadedModel = "";
   preloadOllama();
 };
@@ -4396,6 +4435,28 @@ const MIC_CONSTRAINTS = {
   echoCancellation: true, noiseSuppression: true, autoGainControl: true,
   channelCount: 1, sampleRate: {ideal: 48000}
 };
+try{ const _micId = localStorage.getItem("aronic-mic-id");
+  if(_micId) MIC_CONSTRAINTS.deviceId = {exact: _micId}; }catch(e){}
+async function loadMicList(){
+  const sel = $("micSelect"); if(!sel || !navigator.mediaDevices) return;
+  try{
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    devices.filter(d => d.kind === "audioinput").forEach((d, i) => {
+      const o = document.createElement("option");
+      o.value = d.deviceId; o.textContent = d.label || ("Mic " + (i + 1));
+      sel.appendChild(o);
+    });
+    sel.value = localStorage.getItem("aronic-mic-id") || "";
+  }catch(e){}
+}
+if($("micSelect")) $("micSelect").onchange = () => {
+  const v = $("micSelect").value;
+  localStorage.setItem("aronic-mic-id", v);
+  if(v) MIC_CONSTRAINTS.deviceId = {exact: v};
+  else delete MIC_CONSTRAINTS.deviceId;
+  addMsg("bot", "Mic set kar diya.");
+};
+loadMicList();
 function setMicMeter(rms){
   const fill = $("micMeterFill");
   if(fill) fill.style.width = Math.min(100, Math.round(rms * 320)) + "%";

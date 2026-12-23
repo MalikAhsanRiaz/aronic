@@ -74,9 +74,9 @@ bhi baat kar leta hai.
 | **Operating system** | Windows 10/11 ya Kali Linux |
 | **Python** | 3.10 ya us se naya |
 | **Browser** | Chrome ya Edge recommended hai, khaas taur par voice ke liye |
-| **AI brain** | [Ollama](https://ollama.com/download) + `qwen3:8b` model (takreeban 5 GB download) — ARONIC ka default local model |
-| **RAM** | `qwen3:8b` ke liye 16 GB recommended hai. 8 GB par chal sakta hai lekin sust hoga — tab chhota tez model (neeche Fast mode) behtar hai |
-| **Disk space** | Model ke liye takreeban 5 GB, ARONIC khud bohat halka hai |
+| **AI brain** | [Ollama](https://ollama.com/download) + `llama3.2` model (takreeban 2 GB download) |
+| **RAM** | 8 GB recommended. Zyada RAM ho to bara model bhi aaram se chalega |
+| **Disk space** | Model ke liye takreeban 2 GB, ARONIC khud bohat halka hai |
 | **Microphone** | Optional — sirf voice chat ke liye. Likh kar bhi baat ho sakti hai |
 | **Internet** | Pehli dafa Python, Ollama aur model download ke liye — aur asal insani neural awaz (Asad/Uzma) ke liye har jawab par. Internet na ho to ARONIC khud browser voice par chala jata hai, baaki sab offline chalta hai |
 
@@ -110,8 +110,7 @@ bhi baat kar leta hai.
    ollama pull qwen3:8b
    ```
 
-   Ye takreeban 5 GB ka download hai. ARONIC isay khud default model
-   chun lega; na laga ho to jo model laga ho usi par chal jayega.
+   Ye ARONIC ka default local model hai (takreeban 5 GB, 16 GB RAM behtar; 8 GB par sust ho to `ollama pull llama3.2:1b` fallback hai). ARONIC isay khud default chun lega.
 
 ### Step 3 — ARONIC chalao
 
@@ -263,7 +262,7 @@ Ye sab ek dafa download hota hai, phir laptop mein reh jata hai:
 | --- | --- | --- |
 | Python | python.org | Chhota installer, PATH tick zaroor karna |
 | Ollama | ollama.com | Dimagh chalane wala program |
-| `qwen3:8b` model | `ollama pull qwen3:8b` | Takreeban 5 GB — yehi asal dimagh aur default model hai |
+| `qwen3:8b` model | `ollama pull qwen3:8b` | Takreeban 5 GB — ARONIC ka default local dimagh |
 | ARONIC khud | GitHub se ZIP | Bohat halka |
 | App packages | `BUILD-APP.bat` khud lata hai | pywebview, PyInstaller, edge-tts |
 
@@ -305,7 +304,7 @@ Terminal kholo aur ye commands chalao:
 sudo apt update
 sudo apt install -y python3
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen3:8b
+ollama pull qwen3:8b  # ARONIC ka default model, khud select ho jayega
 ```
 
 Phir ARONIC folder mein ja kar:
@@ -376,16 +375,13 @@ Local par bhi raftaar behtar ki hai:
 
 1. **Streaming jawab** — alfaaz bantay hi screen par ate hain aur pehla
    mukammal jumla bantay hi ARONIC bolna shuru kar deta hai.
-2. **Fast mode** (default ON) — `qwen3:8b` laga ho to wohi default
-   model chunta hai; na ho to chhota tez model khud chun liya jata
-   hai. Jawab 2-3 jumlon tak mehdood (`num_predict 80`, `num_ctx 2048`).
+2. **Fast mode** (default ON) — chhota tez model khud chun liya jata
+   hai, jawab 2-3 jumlon tak mehdood (`num_predict 80`, `num_ctx 2048`).
 3. **Model garam rakha jata hai** — ARONIC khulte hi Ollama model pehle
    se load ho jata hai aur 30 minute garam rehta hai (`keep_alive`),
    taake pehla jawab load par na atke.
 
-`qwen3:8b` sust lage (kam RAM wala laptop) to tez chhota model ek
-dafa ye chala kar laga lo (lagbhag 1.3 GB) — ARONIC is par fallback
-kar lega, aur model list se haath se bhi chun sakte ho:
+Tez local model ke liye ek dafa ye chalao (lagbhag 1.3 GB):
 
 ```bash
 ollama pull llama3.2:1b
@@ -862,7 +858,7 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 | `python` command nahi milti | Python dobara install karo aur **Add Python to PATH** tick karna mat bhoolna. Phir Command Prompt band karke dobara kholo |
 | "Ollama offline — demo mode" likha ata hai | Ollama install hai ya nahi check karo, phir `ollama serve` chalao ya Windows par `START-ARONIC.bat` istemal karo |
 | Ollama online hai lekin model list khaali hai | Model pull nahi hua. `ollama pull qwen3:8b` chalao, phir page refresh karo |
-| Jawab bohat sust hai | `qwen3:8b` RAM ke hisaab se bara hai. Chhota tez model (`ollama pull llama3.2:1b`) try karo, ya doosri bhaari apps band kar do. `qwen3:8b` ke liye 16 GB RAM recommended hai |
+| Jawab bohat sust hai | Model RAM ke hisaab se bara hai. Chhota model try karo, ya doosri bhaari apps band kar do. 8 GB RAM recommended hai |
 | Mic kaam nahi karta | Browser ko microphone ki ijazat do. Chrome/Edge istemal karo, aur page `localhost` se khula ho |
 | Room mode door se naam nahi pakarta | Room khamosh karo, laptop ka dhakkan khula aur screen apni taraf rakho, saaf aur thora uncha bolo. Pankha/TV band karke try karo — shor mein browser naam miss kar sakta hai |
 | Room mode khud band ho jata hai | Chrome khamoshi par recognition band kar deta hai, ARONIC khud dobara chala deta hai. Bar bar band ho to mic ijazat aur internet check karo |
@@ -892,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **188 tests** hain aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **300 tests** hain (186 main + 114 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -904,7 +900,7 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 aronic/
 ├── index.html              # ARONIC ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 188 tests
+├── test_aronic.py          # 186 tests, tests/ mein 114 core tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
@@ -1087,3 +1083,42 @@ saktin, is liye in ka daawa nahi kiya gaya):
 3. Volume/brightness, window minimize/maximize/switch.
 4. Fiverr/Upwork/LinkedIn/Gmail login ke baad inbox aur draft reply.
 5. `BUILD-APP.bat` se exe aur Inno Setup se installer.
+\n\n---
+
+## V3 Core Upgrade
+
+V3 adds four reusable building blocks while keeping the existing UI and
+installation scripts intact:
+
+- Context memory with relevance ranking, categories, expiry and forget controls.
+- Multi-step workflow runner with permission checks and stop-on-failure.
+- Explicit plugin/action allow-list registry.
+- Bounded retry/recovery helper for safe, idempotent operations.
+
+See [V3 feature notes](docs/V3_FEATURES.md) for API examples and current
+integration limitations. 
+
+
+
+## ARONIC V4 — Complete Upgrade
+
+V4 existing UI, branding, scripts aur settings preserve karke ye asal
+systems jorta hai (koi fake button nahi):
+
+- **Brain:** multi-turn context, long-term memory se relevant yaad,
+  provider fallback (cloud fail ho to local), qwen3:8b default model.
+- **Memory:** persistent search/relevance, dedupe, expiry, update,
+  export/import — dashboard Core panel se yaad dekho/rakho.
+- **Tasks:** multi-step plan background mein, progress, cancel,
+  checkpoint, verify, idempotent step par ek retry.
+- **Plugins:** `plugins/` folder se discovery, manifest allow-list,
+  enable/disable, health, sample plugin `sample_echo`.
+- **Voice:** mic selection, noise suppression/echo cancellation,
+  wake word, interruption aur **Aronic Stop** / Stop button.
+- **Security:** PIN-protected V4 endpoints, permission gates,
+  sensitive action par tasdeeq, audit log mein secret redaction.
+
+Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md).
+Tests: **300 pass** (186 main + 114 core), JS syntax check pass.
+Sachai: asal mic, WhatsApp/Chrome layout, OCR, brightness aur Windows
+installer Malik ke 14-inch Windows laptop par hi confirm honge.
