@@ -249,7 +249,7 @@ class DesktopAppTests(unittest.TestCase):
         # pywebview na bhi ho to import crash nahi karta, main()
         # saaf message de kar 1 wapis karta hai.
         import desktop
-        self.assertEqual(desktop.WINDOW_TITLE, "Aroni AI")
+        self.assertEqual(desktop.WINDOW_TITLE, "ARONIC AI")
         self.assertEqual((desktop.WINDOW_WIDTH, desktop.WINDOW_HEIGHT),
                          (1280, 800))
         if desktop.webview is None:
@@ -293,8 +293,8 @@ class DesktopAppTests(unittest.TestCase):
             self.assertIn(marker, build)
         install = self.read_file("INSTALL-APP.bat")
         for marker in ("dist\\ARONIC.exe", "Desktop\\ARONIC.exe",
-                       "Start Menu\\Programs\\Aroni AI.lnk",
-                       "Programs\\Startup\\Aroni AI.lnk"):
+                       "Start Menu\\Programs\\ARONIC AI.lnk",
+                       "Programs\\Startup\\ARONIC AI.lnk"):
             self.assertIn(marker, install)
 
     def test_requirements_has_pywebview(self):

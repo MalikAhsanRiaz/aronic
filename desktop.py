@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Aroni AI desktop app — apni native window, browser nahi.
+"""ARONIC AI desktop app — apni native window, browser nahi.
 
-Ye file Aroni AI ko ek asal desktop app ki tarah kholti hai: peeche
+Ye file ARONIC AI ko ek asal desktop app ki tarah kholti hai: peeche
 wahi local server chalta hai jo aronic.py chalata hai (index.html +
 Asad/Uzma neural voice endpoint), lekin samne Chrome/Edge ki jagah
-Aroni AI ki apni window khulti hai (pywebview, Windows par Edge
+ARONIC AI ki apni window khulti hai (pywebview, Windows par Edge
 WebView2 engine istemal karta hai).
 
 Chalana:
@@ -25,7 +25,7 @@ import urllib.request
 import aronic
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WINDOW_TITLE = "Aroni AI"
+WINDOW_TITLE = "ARONIC AI"
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 800
 
@@ -109,11 +109,11 @@ def check_visual():
 def storage_path():
     """Settings kahan save hon — Gemini keys, memory, awaz, reminders
     sab page ke localStorage mein hain, is liye ye folder app band
-    honay ke baad bhi rehna chahiye. Windows par %APPDATA%\\Aroni AI AI,
+    honay ke baad bhi rehna chahiye. Windows par %APPDATA%\\ARONIC AI,
     baqi jagah ~/.aronic-ai. CLEAN-OLD.bat isay haath nahi lagata."""
     appdata = os.environ.get("APPDATA")
     if appdata:
-        base = os.path.join(appdata, "Aroni AI AI")
+        base = os.path.join(appdata, "ARONIC AI")
     else:
         base = os.path.join(os.path.expanduser("~"), ".aronic-ai")
     path = os.path.join(base, "webview")
@@ -128,7 +128,7 @@ def resource_dir():
 
 
 def _aronic_already_on_port(port):
-    """Us port par pehle se Aroni AI chal raha hai? Ho to 5 second
+    """Us port par pehle se ARONIC AI chal raha hai? Ho to 5 second
     intezar kiye baghair doosra port lo (purani app band nahi
     hogi, ye sirf waqt bachata hai)."""
     try:
@@ -177,13 +177,13 @@ def main():
     if "--check-visual" in sys.argv:
         return check_visual()
     if webview is None:
-        print("Aroni AI desktop app ke liye pywebview chahiye.")
+        print("ARONIC AI desktop app ke liye pywebview chahiye.")
         print("Pehle ye chalao:  pip install pywebview")
         print("Ya browser wala tareeqa istemal karo:  python aronic.py")
         return 1
 
     if not os.path.isfile(os.path.join(resource_dir(), "index.html")):
-        print("index.html nahi mila — desktop.py ko Aroni AI folder mein rakho.")
+        print("index.html nahi mila — desktop.py ko ARONIC AI folder mein rakho.")
         return 1
 
     server, url = start_server(lan="--lan" in sys.argv)
