@@ -1,4 +1,4 @@
-"""Aroni AI Ultimate: agent, approvals, organizer, backup, health, usage.
+"""ARONIC AI Ultimate: agent, approvals, organizer, backup, health, usage.
 
 Real, local, stdlib-only implementations.  Nothing here executes arbitrary
 shell commands: agent steps go through the host executor callback (the

@@ -1,4 +1,4 @@
-"""Local plugin discovery for Aroni AI.
+"""Local plugin discovery for ARONIC AI.
 
 Plugins live in a local ``plugins/<name>/`` folder with ``plugin.json``
 (name, version, api_version, actions, permissions, entry) and a Python
