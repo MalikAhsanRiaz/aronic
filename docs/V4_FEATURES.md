@@ -22,8 +22,8 @@
 
 ## Test results
 - Main suite: 186 tests pass
-- Core suite (`tests/`): 116 tests pass
-- Total: **302 pass**, JS `node --check` pass, server smoke test pass
+- Core suite (`tests/`): 126 tests pass
+- Total: **312 pass**, JS `node --check` pass, server smoke test pass
   (Aroni AI status/memory/plugin/stop asal HTTP par)
 
 ## Known limitations
