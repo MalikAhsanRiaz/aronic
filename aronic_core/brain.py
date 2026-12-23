@@ -138,12 +138,29 @@ def _call_with_supported_kwargs(fn: Callable[..., Any],
     return fn(**{k: v for k, v in kwargs.items() if k in params})
 
 
+class ConversationContext:
+    """Short-term multi-turn context + long-term memory retrieval."""
+    def __init__(self, memory=None, max_turns=12):
+        self.memory=memory; self.max_turns=max_turns; self.turns=[]
+    def add(self, role, text):
+        self.turns.append({"role":str(role),"text":str(text)[:2000]})
+        self.turns=self.turns[-self.max_turns:]
+    def relevant_memory(self, query, limit=5):
+        if not self.memory: return []
+        try: return self.memory.search(query, limit=limit)
+        except Exception: return []
+    def prompt_context(self, query=""):
+        lines=[f"{t['role']}: {t['text']}" for t in self.turns]
+        mem=self.relevant_memory(query)
+        if mem: lines.append("Yaad: "+", ".join(m.get("text","") for m in mem))
+        return "\n".join(lines)
+
 class AronicBrain:
     """Orchestrates planning, permission gating and adapter execution."""
 
     def __init__(self, planner_fn: Any = None, permissions: Any = None,
                  audit: Any = None, adapters: Optional[dict] = None,
-                 confirm_fn: Optional[Callable[[PlanStep], bool]] = None):
+                 confirm_fn: Optional[Callable[[PlanStep], bool]] = None, memory=None, providers=None):
         self.planner_fn = planner_fn
         self.permissions = permissions
         self.audit = audit
@@ -156,6 +173,8 @@ class AronicBrain:
         self._permissions_resolved = permissions is not None
         self._audit_resolved = audit is not None
         self.warnings: list[str] = []
+        self.context = ConversationContext(memory=memory)
+        self.providers = providers
 
     # -- sibling resolution (lazy, defensive) --------------------------------
     def _resolve_planner(self) -> Any:
@@ -640,6 +659,8 @@ class AronicBrain:
                 stopped = result.status == Status.STOPPED
                 break
 
+        self.context.add("user", command)
+        self.context.add("aronic", self._overall_status(results))
         return {"command": command,
                 "status": self._overall_status(results),
                 "plan": plan.to_dict(),

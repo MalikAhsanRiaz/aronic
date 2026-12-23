@@ -263,3 +263,31 @@ class TTSAdapter:
         communicate = edge_tts.Communicate(text, self.voice)
         asyncio.run(communicate.save(output_path))
         return output_path
+
+
+from dataclasses import dataclass, field as _field
+
+@dataclass
+class VoiceSettings:
+    """User voice preferences; browser mic constraints banti hain inse."""
+    wake_word: str = "hey aronic"
+    continuous_listening: bool = False  # sirf user consent se ON
+    noise_suppression: bool = True
+    echo_cancellation: bool = True
+    auto_gain: bool = True
+    microphone_id: str = ""
+    language: str = "roman_ur"
+    interruptible: bool = True
+    def mic_constraints(self):
+        audio = {"echoCancellation": self.echo_cancellation,
+                 "noiseSuppression": self.noise_suppression,
+                 "autoGainControl": self.auto_gain, "channelCount": 1}
+        if self.microphone_id:
+            audio["deviceId"] = {"exact": self.microphone_id}
+        return {"audio": audio}
+    def to_dict(self):
+        return dict(self.__dict__)
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
