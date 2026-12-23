@@ -7,3 +7,10 @@
 ## 2026-12-23
 - Communication center, connectors, OAuth, signed WhatsApp webhook,
   XSS-safe dashboard, approvals, emergency STOP, backup/organizer.
+
+## Open-source alpha
+- Provider engine: Ollama model detect/select/test, OpenAI-compatible
+  cloud, privacy consent (local fail par cloud khud nahi chalega).
+- Setup wizard, workflow library, memory ON/OFF + retention.
+- Example plugins: file/system/browser/Gmail/Calendar/Discord/Slack.
+- Docs: PROVIDERS, API, SDK, SETUP. Tests: 364 pass.

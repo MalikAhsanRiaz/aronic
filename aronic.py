@@ -4328,6 +4328,17 @@ def _provider_registry():
         _v4_state["providers"]=ProviderRegistry(cfg)
     return _v4_state["providers"]
 
+def _workflow_library():
+    if "workflows" not in _v4_state:
+        from aronic_core.alpha import WorkflowLibrary
+        _v4_state["workflows"]=WorkflowLibrary(os.path.join(_v4_dir(),"workflows.json"))
+    return _v4_state["workflows"]
+def _memory_settings():
+    if "memory_settings" not in _v4_state:
+        from aronic_core.alpha import MemorySettings
+        _v4_state["memory_settings"]=MemorySettings(
+            os.path.join(_v4_dir(),"memory-settings.json"),_v4_memory())
+    return _v4_state["memory_settings"]
 def _save_provider_config():
     reg=_provider_registry()
     with open(os.path.join(_v4_dir(),"provider.json"),"w") as fh:
@@ -4714,7 +4725,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             self._send_json(200, result)
         elif path.startswith(("/api/v4/", "/api/v5/", "/api/agent",
-                                  "/api/providers")):
+                                  "/api/providers", "/api/setup",
+                                  "/api/workflows")):
             if not _rate_ok(self.client_address[0]):
                 self._send_json(429, {"ok": False,
                     "error": "bohat zyada requests; thoda ruk kar try karo"})
@@ -4731,6 +4743,11 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     result = self._handle_unified_agent(data)
                 elif path == "/api/providers":
                     result = self._handle_providers(data)
+                elif path == "/api/setup":
+                    from aronic_core.alpha import setup_status
+                    result = {"ok": True, "setup": setup_status(_provider_registry())}
+                elif path == "/api/workflows":
+                    result = self._handle_workflows(data)
                 else:
                     result = (self._handle_v5(path, data)
                               if path.startswith("/api/v5/")
@@ -4821,8 +4838,16 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/v4/memory":
             action = str(data.get("action") or "search")
             mem = _v4_memory()
+            if action == "settings":
+                return {"ok": True, **_memory_settings().status()}
+            if action == "enable":
+                return {"ok": True, **_memory_settings().set_enabled(True)}
+            if action == "disable":
+                return {"ok": True, **_memory_settings().set_enabled(False)}
+            if action == "retention":
+                return {"ok": True, **_memory_settings().set_retention(data.get("days",0))}
             if action == "remember":
-                return {"ok": True, "item": mem.remember(
+                return {"ok": True, "item": _memory_settings().remember(
                     data.get("text"), category=data.get("category", "general"),
                     importance=data.get("importance", 3),
                     ttl_days=data.get("ttl_days"))}
@@ -4846,7 +4871,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if action == "import":
                 return {"ok": True, "imported": mem.import_data(
                     data.get("data"), replace=bool(data.get("replace")))}
-            return {"ok": True, "items": mem.search(data.get("q", ""), limit=20)}
+            return {"ok": True, "items": _memory_settings().search(data.get("q", ""), limit=20)}
         if path == "/api/v4/plugins":
             mgr = _v4_plugins()
             action = str(data.get("action") or "list")
@@ -5033,10 +5058,37 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             cfg = reg.switch(mode=data.get("mode"),
                              provider=data.get("provider"),
                              model=data.get("model"),
-                             timeout=data.get("timeout"))
+                             timeout=data.get("timeout"),
+                             cloud_url=data.get("cloud_url"),
+                             ollama_url=data.get("ollama_url"),
+                             retries=data.get("retries"))
             _save_provider_config()
             return {"ok": True, "config": cfg}
+        if action == "models":
+            return {"ok": True, "models": reg.models(),
+                    "config": reg.public_config()}
+        if action == "diagnostics":
+            return {"ok": True, "diagnostics": reg.diagnostics()}
+        if action == "ask":
+            return {"ok": True, "answer": reg.ask(
+                data.get("prompt") or data.get("text"),
+                cloud_consent=bool(data.get("cloud_consent")))}
         return {"ok": True, "config": reg.public_config()}
+    def _handle_workflows(self, data):
+        lib=_workflow_library(); action=str(data.get("action") or "list")
+        if action=="save": return {"ok":True,"workflow":lib.save(data.get("workflow") or {})}
+        if action=="delete": return {"ok":True,"deleted":lib.delete(data.get("id"))}
+        if action=="export": return {"ok":True,"data":lib.export_data()}
+        if action=="import": return {"ok":True,"imported":lib.import_data(data.get("data"))}
+        if action=="schedule": return {"ok":True,"scheduled":lib.schedule(data.get("id"),data.get("run_at"))}
+        if action=="due": return {"ok":True,"due":lib.due()}
+        if action=="plan":
+            steps=lib.plan_steps(data.get("id"),data.get("context") or {})
+            goal="Workflow "+str(data.get("id"))
+            task=_v4_agent().plan_goal(goal) if False else None
+            return {"ok":True,"steps":steps,
+                    "note":"Steps agent plan mein approval ke saath chalenge."}
+        return {"ok":True,"workflows":lib.list()}
 
     def _handle_v5(self, path, data):
         """ARONIC AI communication center: connectors/projects/workflows."""

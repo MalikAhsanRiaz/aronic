@@ -1,0 +1,26 @@
+edge-tts>=7.0
+pywebview>=5.0
+faster-whisper>=1.0
+qrcode>=7.4
+pyautogui>=0.9
+# pyautogui ke saathi — exe bundle aur window focus ke liye lazmi
+pygetwindow>=0.0.9; sys_platform == "win32"
+pyperclip>=1.8
+Pillow>=10.0
+psutil>=5.9
+av>=12.0
+# Optional open-source voice detector — na ho to ARONIC browser wake
+# word + Whisper ke apne VAD se chalega. Chaho to uncomment karo:
+# silero-vad>=5.0
+# openwakeword>=0.6
+# Dekh kar click (WhatsApp search/chat/message/call exact jagah)
+uiautomation>=2.0; sys_platform == "win32"
+pywinauto>=0.6; sys_platform == "win32"
+# OCR optional hai (Tesseract program bhi chahiye hota hai):
+# pytesseract>=0.3
+# easyocr bohat bhari hai, sirf chaho to: easyocr>=1.7
+# ARONIC core (aronic_core/) — stdlib only, koi hard dependency nahi.
+# Credentials OS keyring mein rakhne ke liye (warna environment variables):
+keyring>=24.0
+
+# Alpha: core stdlib-only hai; upar walay versions tested minimum hain.

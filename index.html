@@ -501,7 +501,16 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="providerBtn" type="button">AI provider</button>
         <button class="btn" id="providerTestBtn" type="button">Provider test</button>
         <button class="btn" id="deliveryBtn" type="button">Sent/failed</button>
+        <button class="btn" id="setupBtn" type="button">Setup wizard</button>
+        <button class="btn" id="modelsBtn" type="button">Models</button>
+        <button class="btn" id="workflowsBtn" type="button">Workflows</button>
+        <button class="btn" id="memoryToggleBtn" type="button">Memory ON/OFF</button>
       </div>
+      <div class="field"><label for="providerMode">AI mode (local default, cloud sirf tumhari marzi)</label>
+        <select id="providerMode"><option value="local">Local Ollama</option><option value="cloud">Cloud (fees ho sakti hai)</option></select></div>
+      <div class="field"><label for="providerModel">Model</label>
+        <input id="providerModel" type="text" value="qwen3:8b" autocomplete="off"></div>
+      <div class="controls"><button class="btn" id="providerSwitchBtn" type="button">Provider save</button></div>
       <div class="field">
         <label for="v5ProjectInput">Active project</label>
         <input id="v5ProjectInput" type="text" autocomplete="off" placeholder="Project ka naam">
@@ -1463,6 +1472,11 @@ if($("providerBtn")) $("providerBtn").onclick=async()=>{
 if($("providerTestBtn")) $("providerTestBtn").onclick=async()=>{
   try{ v5Show(await v4Call("/api/providers",{action:"test"})); }
   catch(e){ v5Show("Provider test fail: "+e.message); }};
+if($("setupBtn")) $("setupBtn").onclick=async()=>{try{v5Show(await v4Call("/api/setup",{}));}catch(e){v5Show("Setup fail: "+e.message);}};
+if($("modelsBtn")) $("modelsBtn").onclick=async()=>{try{v5Show(await v4Call("/api/providers",{action:"models"}));}catch(e){v5Show("Models fail: "+e.message);}};
+if($("workflowsBtn")) $("workflowsBtn").onclick=async()=>{try{const d=await v4Call("/api/workflows",{action:"list"});v5Show(d.workflows.map(w=>w.id+" — "+w.name).join("\n"));}catch(e){v5Show("Workflows fail: "+e.message);}};
+if($("memoryToggleBtn")) $("memoryToggleBtn").onclick=async()=>{try{const d=await v4Call("/api/v4/memory",{action:"settings"});const n=await v4Call("/api/v4/memory",{action:d.enabled?"disable":"enable"});v5Show("Memory: "+(n.enabled?"ON":"OFF"));}catch(e){v5Show("Memory fail: "+e.message);}};
+if($("providerSwitchBtn")) $("providerSwitchBtn").onclick=async()=>{try{v5Show(await v4Call("/api/providers",{action:"switch",mode:$("providerMode").value,model:$("providerModel").value}));}catch(e){v5Show("Provider save fail: "+e.message);}};
 if($("deliveryBtn")) $("deliveryBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v5/connectors",{action:"delivery_log"});
     v5Show(d.items.length?d.items.map(i=>i.status+" "+i.platform+
