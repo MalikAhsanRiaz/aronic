@@ -1,0 +1,16 @@
+{
+  "name": "gmail_plugin",
+  "version": "1.0.0",
+  "api_version": 1,
+  "entry": "plugin.py",
+  "description": "Gmail official API (OAuth token env ARONIC_GMAIL_TOKEN)",
+  "actions": [
+    "profile",
+    "health"
+  ],
+  "permissions": [
+    "gmail.read"
+  ],
+  "config_schema": {},
+  "install": "Folder plugins/ mein rakho; token env/keyring mein do."
+}
