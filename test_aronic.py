@@ -320,6 +320,7 @@ class FastStreamingTests(unittest.TestCase):
 
     def test_fast_mode_toggle_and_models(self):
         for marker in ('id="fastToggle"', "llama3.2:1b", "qwen2.5:1.5b",
+                       "qwen3:8b", "PREFERRED_MODEL",
                        "tez model lagao", "num_predict:180",
                        "aronic-fast", "FAST MODE"):
             self.assertIn(marker, self.html)
@@ -1710,6 +1711,51 @@ class SpeedFixTests(unittest.TestCase):
         body = json.loads(gen[0][1].decode())
         self.assertEqual(body["model"], "llama3.2:1b")
         self.assertEqual(body["keep_alive"], "30m")
+
+    def test_qwen3_8b_is_preferred_default_model(self):
+        # UI: qwen3:8b mile to default, na mile to purana fallback.
+        for marker in ('const PREFERRED_MODEL = "qwen3:8b"',
+                       "PREFERRED_MODELS = [PREFERRED_MODEL, ...FAST_MODELS]",
+                       "models.includes(PREFERRED_MODEL)",
+                       "aronic-preferred-model", "⭐ default"):
+            self.assertIn(marker, self.html)
+        self.assertEqual(aronic.OLLAMA_PREFERRED_MODEL, "qwen3:8b")
+        self.assertEqual(aronic.OLLAMA_PREFERRED_MODELS[0], "qwen3:8b")
+        self.assertEqual(aronic.OLLAMA_PREFERRED_MODELS[1:],
+                         aronic.OLLAMA_FAST_MODELS)
+        with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("ollama pull qwen3:8b", readme)
+        self.assertNotIn("ollama pull llama3.2\n", readme)
+
+    def test_preload_prefers_qwen3_8b_over_fast_models(self):
+        calls = []
+
+        class FakeRes:
+            def __init__(self, payload):
+                self.payload = payload
+            def read(self):
+                return self.payload
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            url = req.full_url if hasattr(req, "full_url") else req
+            calls.append((url, getattr(req, "data", None)))
+            if url.endswith("/api/tags"):
+                return FakeRes(json.dumps({"models": [
+                    {"name": "llama3.2:1b"},
+                    {"name": "qwen3:8b"}]}).encode())
+            return FakeRes(b"{}")
+
+        with mock.patch.object(aronic.urllib.request, "urlopen",
+                               fake_urlopen):
+            self.assertEqual(aronic.preload_ollama(), "qwen3:8b")
+        gen = [c for c in calls if c[0].endswith("/api/generate")]
+        body = json.loads(gen[0][1].decode())
+        self.assertEqual(body["model"], "qwen3:8b")
 
     def test_preload_quiet_when_ollama_offline(self):
         with mock.patch.object(

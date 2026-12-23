@@ -80,6 +80,10 @@ _WHISPER_PROMPT_ECHOES = (
 )
 OLLAMA_FAST_MODELS = ("llama3.2:1b", "qwen2.5:1.5b",
                       "llama3.2:latest", "qwen2.5:3b")
+# Malik ki pasand: qwen3:8b laga ho to local default wohi garam hoga,
+# na ho to upar walay tez models par fallback.
+OLLAMA_PREFERRED_MODEL = "qwen3:8b"
+OLLAMA_PREFERRED_MODELS = (OLLAMA_PREFERRED_MODEL,) + OLLAMA_FAST_MODELS
 OLLAMA_KEEP_ALIVE = "30m"
 
 
@@ -525,7 +529,9 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
 
 # ------------------------------------------------------------ local brain
 def preload_ollama():
-    """Ollama ka tez model pehle se garam rakho (keep_alive 30m).
+    """Pasandeeda local model pehle se garam rakho (keep_alive 30m).
+
+    qwen3:8b laga ho to wohi, warna puranay tez models mein se pehla.
 
     ARONIC khulte hi background mein chalta hai taake pehla jawab
     model load honay par na atke. Ollama band ho ya model na ho to
@@ -541,7 +547,8 @@ def preload_ollama():
     names = [m.get("name") for m in data.get("models", []) if m.get("name")]
     if not names:
         return None
-    model = next((m for m in OLLAMA_FAST_MODELS if m in names), names[0])
+    model = next((m for m in OLLAMA_PREFERRED_MODELS if m in names),
+                 names[0])
     body = json.dumps({"model": model, "prompt": "",
                        "keep_alive": OLLAMA_KEEP_ALIVE,
                        "stream": False}).encode("utf-8")

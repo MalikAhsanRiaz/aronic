@@ -630,6 +630,10 @@ let speakReplies = localStorage.getItem("aronic-speak") !== "0";
 let chatBusy = false;
 let fastMode = localStorage.getItem("aronic-fast") !== "0";
 const FAST_MODELS = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b"];
+/* Malik ki pasand: qwen3:8b laga ho to local default wohi hai.
+   Na ho to puranay tez models par fallback, kuch rukta nahi. */
+const PREFERRED_MODEL = "qwen3:8b";
+const PREFERRED_MODELS = [PREFERRED_MODEL, ...FAST_MODELS];
 /* Gemini model har key/region par ek jaisa nahi milta — 404 aye to
    agla model try karo, jo chal jaye wo yaad rakh lo. */
 const GEMINI_BRAIN_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash",
@@ -3485,15 +3489,25 @@ async function refreshModels(){
     } else {
       for(const name of models){
         const o = document.createElement("option"); o.value=name;
-        o.textContent = name + (FAST_MODELS.includes(name) ? " ⚡ fast" : "");
+        o.textContent = name + (name === PREFERRED_MODEL ? " ⭐ default"
+          : FAST_MODELS.includes(name) ? " ⚡ fast" : "");
         sel.appendChild(o);
       }
       $("ollamaStatus").textContent = `Local online — ${models.length} model${models.length>1?"s":""}`;
       const savedModel = localStorage.getItem("aronic-model") || "";
-      if(savedModel && models.includes(savedModel)){
+      const preferredSettled =
+        localStorage.getItem("aronic-preferred-model") === PREFERRED_MODEL;
+      if(models.includes(PREFERRED_MODEL) && !preferredSettled){
+        /* qwen3:8b pehli dafa mile to khud default ban jaye — purana
+           save shuda model isay roke nahi. Ek dafa ke baad Malik jo
+           model khud chune, wohi rehta hai (neeche onchange). */
+        sel.value = PREFERRED_MODEL;
+        localStorage.setItem("aronic-model", PREFERRED_MODEL);
+        localStorage.setItem("aronic-preferred-model", PREFERRED_MODEL);
+      } else if(savedModel && models.includes(savedModel)){
         sel.value = savedModel; // Malik ki pasand refresh par na badle
       } else if(fastMode){
-        const fast = FAST_MODELS.find(m => models.includes(m));
+        const fast = PREFERRED_MODELS.find(m => models.includes(m));
         if(fast) sel.value = fast;
         else $("ollamaStatus").textContent =
           "Local online — tez model lagao";
@@ -3510,6 +3524,8 @@ async function refreshModels(){
 $("refreshModels").onclick = refreshModels;
 $("modelSelect").onchange = () => {
   localStorage.setItem("aronic-model", $("modelSelect").value);
+  // Khud chuna hua model hi pasand hai — default dobara zabardasti na lage.
+  localStorage.setItem("aronic-preferred-model", PREFERRED_MODEL);
   preloadedModel = "";
   preloadOllama();
 };
