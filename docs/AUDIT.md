@@ -1,0 +1,19 @@
+# ARONIC AI Audit Report
+## Working (tested here, Linux)
+Unified agent (/api/agent chat/voice/dashboard), approvals/STOP,
+memory, organizer/backup, connectors (mock API), OAuth flows (mock),
+signed WhatsApp webhook, XSS-safe dashboard, provider registry
+(local qwen3:8b default, cloud opt-in + cost disclosure), rate limiting,
+audit log, editable drafts, sent/failed tracking, plugins (isolated
+process, not OS sandbox), open-source docs.
+## Partial / needs user accounts
+Live Gmail/Outlook/Calendar/Discord/Slack/WhatsApp Business need the
+user's own OAuth/tokens. iMessage needs an Apple-device bridge.
+Meta webhook needs a public HTTPS URL.
+## Not tested here
+Windows mic/clicks/brightness/PyInstaller/Inno, macOS. Confirm on
+Malik's 14-inch Windows laptop. No claim made for those.
+## Tests
+354 pass (186 main + 168 core), JS node --check pass, HTTP smoke pass
+(/api/providers, /api/agent, delivery_log = 200). External API tests
+are mock; live tests need credentials.
