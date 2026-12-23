@@ -4346,6 +4346,19 @@ def _beta_marketplace():
             approvals=_v4_approvals())
     return _v4_state["marketplace"]
 
+def _final_services():
+    if "final" not in _v4_state:
+        from aronic_core.final import (DocumentSuite, ResearchEngine,
+                                       WorkflowBuilder, TaskEngine,
+                                       MemoryVault, ReminderCenter)
+        _v4_state["final"] = {
+            "documents": DocumentSuite(), "research": ResearchEngine(),
+            "workflows": WorkflowBuilder(_v4_dir()),
+            "tasks": TaskEngine(_v4_dir()),
+            "memory": MemoryVault(_v4_dir()),
+            "reminders": ReminderCenter(_v4_dir())}
+    return _v4_state["final"]
+
 def _provider_registry():
     if "providers" not in _v4_state:
         from aronic_core.providers import ProviderRegistry
@@ -4755,14 +4768,16 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, result)
         elif path.startswith(("/api/v4/", "/api/v5/", "/api/agent",
                                   "/api/providers", "/api/setup",
-                                  "/api/workflows", "/api/beta/")):
+                                  "/api/workflows", "/api/beta/", "/api/stable",
+                                  "/api/final/")):
             if not _rate_ok(self.client_address[0]):
                 self._send_json(429, {"ok": False,
                     "error": "bohat zyada requests; thoda ruk kar try karo"})
                 return
             if not self._require_pin():
                 return
-            body = self._read_body(12582912 if path.startswith("/api/beta/") else 262144)
+            body = self._read_body(12582912 if path.startswith(
+                ("/api/beta/", "/api/final/")) else 262144)
             if body is None:
                 self._send_json(400, {"error": "bad request body"})
                 return
@@ -4777,8 +4792,13 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     result = {"ok": True, "setup": setup_status(_provider_registry())}
                 elif path == "/api/workflows":
                     result = self._handle_workflows(data)
+                elif path == "/api/stable":
+                    from aronic_core.stable import readiness
+                    result = readiness()
                 elif path.startswith("/api/beta/"):
                     result = self._handle_beta(path, data)
+                elif path.startswith("/api/final/"):
+                    result = self._handle_final(path, data)
                 else:
                     result = (self._handle_v5(path, data)
                               if path.startswith("/api/v5/")
@@ -5310,6 +5330,102 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     timeout=data.get("timeout", 10))
             return market.list()
         raise ValueError("unknown beta endpoint")
+
+    def _handle_final(self, path, data):
+        """Research/documents/workflow-builder/tasks/memory/reminders."""
+        svc = _final_services()
+        action = str(data.get("action") or "status")
+        if path == "/api/final/documents":
+            docs = svc["documents"]
+            if action == "analyze":
+                return docs.analyze(data.get("name"), data.get("data"))
+            if action == "create":
+                return docs.create(data.get("format"), data.get("title"),
+                                   data.get("body"))
+            return {"ok": True, "formats": list(docs.FORMATS)}
+        if path == "/api/final/research":
+            eng = svc["research"]
+            if action == "fetch":
+                return {"ok": True, "source": eng.fetch(
+                    data.get("url"), consent=bool(data.get("consent")))}
+            if action == "report":
+                sources = list(data.get("sources") or [])
+                if data.get("url"):
+                    sources.append(eng.fetch(
+                        data.get("url"),
+                        consent=bool(data.get("consent"))))
+                return eng.report(data.get("question"), sources)
+            return {"ok": True, "note": "source do ya consent se URL fetch"}
+        if path == "/api/final/workflows":
+            wf = svc["workflows"]
+            if action == "create":
+                return wf.create(data.get("name"), data.get("steps"),
+                                 data.get("schedule", ""))
+            if action == "edit":
+                return wf.edit(data.get("id"), data.get("name"),
+                               data.get("steps"), data.get("schedule"))
+            if action == "delete":
+                return wf.delete(data.get("id"),
+                                 confirm=bool(data.get("confirm")))
+            if action == "export":
+                return wf.export(data.get("id"))
+            if action == "import":
+                return wf.import_(data.get("payload"))
+            return wf.list()
+        if path == "/api/final/tasks":
+            tasks = svc["tasks"]
+            if action == "create":
+                return tasks.create(data.get("title"), data.get("steps"))
+            if action == "run":
+                return tasks.run(data.get("id"),
+                                 data.get("approved_steps") or ())
+            if action == "pause":
+                return tasks.pause(data.get("id"))
+            if action == "resume":
+                return tasks.resume(data.get("id"),
+                                    data.get("approved_steps") or ())
+            if action == "cancel":
+                return tasks.cancel(data.get("id"))
+            if action == "report":
+                return {"ok": True, "report": tasks.report(data.get("id"))}
+            return tasks.list()
+        if path == "/api/final/memory":
+            vault = svc["memory"]
+            if action == "save_encrypted":
+                return vault.save_encrypted(data.get("items") or {},
+                                            data.get("passphrase"))
+            if action == "load_encrypted":
+                return vault.load_encrypted(data.get("passphrase"))
+            return {"ok": True, "encryption": "optional passphrase"}
+        if path == "/api/final/reminders":
+            rem = svc["reminders"]
+            if action == "add":
+                return rem.add(data.get("title"), data.get("run_at"),
+                               data.get("note", ""))
+            if action == "pause":
+                return rem.set_paused(data.get("id"), True)
+            if action == "resume":
+                return rem.set_paused(data.get("id"), False)
+            if action == "delete":
+                return rem.delete(data.get("id"),
+                                  confirm=bool(data.get("confirm")))
+            if action == "due":
+                return rem.due()
+            return rem.list()
+        if path == "/api/final/diagnostics":
+            from aronic_core.final import diagnostics
+            try:
+                with open(os.path.join(HERE, "index.html"),
+                          encoding="utf-8") as fh:
+                    html = fh.read()
+            except OSError:
+                html = ""
+            out = diagnostics(
+                html, _provider_registry().config.get("mode", "local"))
+            out["pending_approvals"] = svc["tasks"].list()[
+                "pending_approvals"]
+            return out
+        raise ValueError("unknown final endpoint")
 
     def _handle_speak(self):
         if not self._require_pin():

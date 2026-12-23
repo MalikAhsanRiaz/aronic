@@ -18,3 +18,15 @@
 - Setup wizard, workflow library, memory ON/OFF + retention.
 - Example plugins: file/system/browser/Gmail/Calendar/Discord/Slack.
 - Docs: PROVIDERS, API, SDK, SETUP. Tests: 376 pass.
+
+## Stable readiness
+- Risk/timeout/STOP hardening, Windows checklist (not verified), issue/PR templates, troubleshooting. Tests: 382 pass.
+
+## Final master
+- Research Center (asal citations, consent fetch, SSRF guard, uncertain
+  label), Document Tools (PDF/DOCX/XLSX/CSV/TXT/MD analyze + create),
+  visual Workflow Builder, Task Engine (dependencies, pause/resume,
+  approval, report), optional encrypted memory, Reminders
+  (inspect/pause/delete), diagnostics/approvals dashboard.
+- Docs: FINAL. Tests: 396 pass (186 main + 210 core). GitHub
+  auto-publish nahi; sirf user ki ijazat se.

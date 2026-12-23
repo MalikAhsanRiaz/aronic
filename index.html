@@ -578,6 +578,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         Plugin untrusted hai — permissions parh kar approve karo.</p>
       <div class="controls">
         <button class="btn" id="marketRefreshBtn" type="button">Marketplace dekho</button>
+        <button class="btn" id="stableBtn" type="button">Stable check</button>
+        <div id="stableResult"></div>
       </div>
       <div class="v5-grid" id="marketGrid"></div>
       <div id="marketResult" class="result" hidden></div>
@@ -586,6 +588,73 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="betaActivityBtn" type="button">Activity dekho</button>
       </div>
       <div id="betaActivity" class="small"></div>
+
+      <h3>Research Center</h3>
+      <p class="small">Source tum do ge ya ijazat se URL fetch hoga.
+        Citation sirf asal source ki hogi, kuch invent nahi hoga.</p>
+      <div class="field"><label for="researchQuestion">Sawal</label>
+        <input id="researchQuestion" type="text" autocomplete="off"></div>
+      <div class="field"><label for="researchUrl">Source URL (optional)</label>
+        <input id="researchUrl" type="url" autocomplete="off"
+          placeholder="https://example.com/article"></div>
+      <div class="field"><label for="researchText">Source text (ya yahan paste karo)</label>
+        <textarea id="researchText" rows="3"></textarea></div>
+      <label class="small"><input id="researchConsent" type="checkbox">
+        URL fetch ki ijazat</label>
+      <div class="controls">
+        <button class="btn" id="researchBtn" type="button">Research report</button>
+      </div>
+      <div id="researchResult" class="result" hidden></div>
+
+      <h3>Document Tools</h3>
+      <p class="small">PDF, DOCX, XLSX, CSV, TXT, MD parho, summary aur
+        table analysis lo. Nayi file bhi bana sakte ho — purani overwrite
+        nahi hoti.</p>
+      <div class="field"><label for="docFile">Document</label>
+        <input id="docFile" type="file"
+          accept=".pdf,.docx,.xlsx,.csv,.txt,.md"></div>
+      <div class="field"><label for="docTitle">Nayi file ka title</label>
+        <input id="docTitle" type="text" autocomplete="off"></div>
+      <div class="field"><label for="docBody">Nayi file ka text / CSV lines</label>
+        <textarea id="docBody" rows="3"></textarea></div>
+      <div class="field"><label for="docFormat">Format</label>
+        <select id="docFormat"><option value="md">Markdown</option>
+          <option value="txt">Text</option><option value="csv">CSV</option>
+          <option value="docx">DOCX</option>
+          <option value="xlsx">XLSX</option></select></div>
+      <div class="controls">
+        <button class="btn" id="docAnalyzeBtn" type="button">Document samjhao</button>
+        <button class="btn" id="docCreateBtn" type="button">File banao/download</button>
+      </div>
+      <div id="docResult" class="result" hidden></div>
+
+      <h3>Workflow Builder · Tasks</h3>
+      <p class="small">Steps JSON mein likho, visual nodes/edges wapas
+        milenge. Sensitive step approval ke baghair nahi chalega.</p>
+      <div class="field"><label for="wfName">Workflow / task naam</label>
+        <input id="wfName" type="text" autocomplete="off"
+          placeholder="Daily summary"></div>
+      <div class="field"><label for="wfSteps">Steps (JSON list)</label>
+        <textarea id="wfSteps" rows="4">[{"id":"s1","action":"note","label":"Notes jama karo"},{"id":"s2","action":"summarize","label":"Summary banao","depends_on":["s1"]}]</textarea></div>
+      <div class="controls">
+        <button class="btn" id="wfCreateBtn" type="button">Workflow banao</button>
+        <button class="btn" id="wfListBtn" type="button">Workflows dekho</button>
+        <button class="btn" id="taskCreateBtn" type="button">Task chalao</button>
+        <button class="btn" id="taskListBtn" type="button">Tasks/approvals</button>
+      </div>
+      <div id="wfResult" class="result" hidden></div>
+
+      <h3>Reminders · Approvals · Diagnostics</h3>
+      <div class="field"><label for="remTitle">Reminder</label>
+        <input id="remTitle" type="text" autocomplete="off"></div>
+      <div class="field"><label for="remWhen">Kab (date/time)</label>
+        <input id="remWhen" type="datetime-local"></div>
+      <div class="controls">
+        <button class="btn" id="remAddBtn" type="button">Reminder lagao</button>
+        <button class="btn" id="remListBtn" type="button">Reminders dekho</button>
+        <button class="btn" id="diagBtn" type="button">Diagnostics / approvals</button>
+      </div>
+      <div id="remResult" class="result" hidden></div>
     </section>
   </aside>
 
@@ -1701,6 +1770,7 @@ async function loadMarketplace(){ const grid=$("marketGrid"); if(!grid) return;
   }catch(e){ grid.replaceChildren(el("p","small",
     "Marketplace nahi aya: "+e.message)); } }
 if($("marketRefreshBtn")) $("marketRefreshBtn").onclick=loadMarketplace;
+if($("stableBtn")) $("stableBtn").onclick=async()=>{ try{ const d=await v4Call("/api/stable",{action:"status"}); betaShow("stableResult","Platform: "+d.platform+" | Windows verified: "+d.windows.verified_on_real_windows+" | "+d.windows.note); }catch(e){ betaShow("stableResult","Stable check fail: "+e.message); } };
 if($("betaActivityBtn")) $("betaActivityBtn").onclick=async()=>{ try{
   const op=await v4Call("/api/beta/operator",{action:"status"});
   const ag=await v4Call("/api/agent",{action:"history",source:"dashboard"});
@@ -1714,6 +1784,88 @@ if($("betaActivityBtn")) $("betaActivityBtn").onclick=async()=>{ try{
     (ag.history||[]).length));
  }catch(e){ betaShow("marketResult","Activity fail: "+e.message); } };
 operatorStatus(); loadMarketplace();
+
+/* ---------- Research / Documents / Builder / Reminders (safe DOM) ---------- */
+let docDataUrl="", docName="";
+if($("docFile")) $("docFile").onchange=()=>{ const f=$("docFile").files[0];
+  if(!f) return; docName=f.name; const r=new FileReader();
+  r.onload=()=>{ docDataUrl=String(r.result||"");
+    betaShow("docResult",docName+" tayyar hai. Document samjhao dabao."); };
+  r.readAsDataURL(f); };
+if($("researchBtn")) $("researchBtn").onclick=async()=>{ try{
+  const sources=[]; const txt=$("researchText").value.trim();
+  if(txt) sources.push({title:"Tumhara diya source",text:txt});
+  const d=await v4Call("/api/final/research",{action:"report",
+    question:$("researchQuestion").value,sources:sources,
+    url:$("researchUrl").value.trim()||undefined,
+    consent:$("researchConsent").checked});
+  betaShow("researchResult",d.report_markdown);
+ }catch(e){ betaShow("researchResult","Research fail: "+e.message); } };
+if($("docAnalyzeBtn")) $("docAnalyzeBtn").onclick=async()=>{ try{
+  if(!docDataUrl){ betaShow("docResult","Pehle document chuno."); return; }
+  const d=await v4Call("/api/final/documents",{action:"analyze",
+    name:docName,data:docDataUrl});
+  betaShow("docResult",d.citation+"\n\n"+d.summary+
+    (d.table?"\n\nTable: "+JSON.stringify(d.table,null,1):""));
+ }catch(e){ betaShow("docResult","Document fail: "+e.message); } };
+if($("docCreateBtn")) $("docCreateBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/documents",{action:"create",
+    format:$("docFormat").value,title:$("docTitle").value,
+    body:$("docBody").value});
+  const bytes=Uint8Array.from(atob(d.data_base64),c=>c.charCodeAt(0));
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([bytes]));
+  a.download=d.filename; a.click(); URL.revokeObjectURL(a.href);
+  betaShow("docResult",d.filename+" download ho gayi ("+d.bytes+" bytes).");
+ }catch(e){ betaShow("docResult","File fail: "+e.message); } };
+function wfSteps(){ return JSON.parse($("wfSteps").value); }
+if($("wfCreateBtn")) $("wfCreateBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/workflows",{action:"create",
+    name:$("wfName").value,steps:wfSteps()});
+  betaShow("wfResult","Workflow: "+d.workflow.name+"\nNodes: "+
+    d.workflow.visual.nodes.map(n=>n.label).join(" → ")+
+    "\nEdges: "+JSON.stringify(d.workflow.visual.edges));
+ }catch(e){ betaShow("wfResult","Workflow fail: "+e.message); } };
+if($("wfListBtn")) $("wfListBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/workflows",{action:"list"});
+  betaShow("wfResult",d.workflows.map(w=>w.name+" ("+
+    w.steps.length+" steps)").join("\n")||"Koi workflow nahi.");
+ }catch(e){ betaShow("wfResult",e.message); } };
+if($("taskCreateBtn")) $("taskCreateBtn").onclick=async()=>{ try{
+  const c=await v4Call("/api/final/tasks",{action:"create",
+    title:$("wfName").value,steps:wfSteps()});
+  const d=await v4Call("/api/final/tasks",{action:"run",id:c.task.id});
+  betaShow("wfResult",d.needs_approval?
+    "Approval chahiye: "+d.needs_approval.label:
+    "Task "+d.task.status+": "+JSON.stringify(d.report||d.task.results));
+ }catch(e){ betaShow("wfResult","Task fail: "+e.message); } };
+if($("taskListBtn")) $("taskListBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/tasks",{action:"list"});
+  betaShow("wfResult",d.tasks.map(t=>t.title+" — "+t.status+
+    " ("+t.done.length+"/"+t.steps.length+")").join("\n")+
+    "\nPending approvals: "+JSON.stringify(d.pending_approvals));
+ }catch(e){ betaShow("wfResult",e.message); } };
+if($("remAddBtn")) $("remAddBtn").onclick=async()=>{ try{
+  const when=$("remWhen").value;
+  if(!when){ betaShow("remResult","Pehle date/time chuno."); return; }
+  const d=await v4Call("/api/final/reminders",{action:"add",
+    title:$("remTitle").value,run_at:new Date(when).toISOString()});
+  betaShow("remResult","Reminder lag gaya: "+d.reminder.title+
+    " — "+d.reminder.run_at);
+ }catch(e){ betaShow("remResult","Reminder fail: "+e.message); } };
+if($("remListBtn")) $("remListBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/reminders",{action:"list"});
+  betaShow("remResult",d.reminders.map(r=>r.title+" — "+r.run_at+
+    (r.paused?" (paused)":"")).join("\n")||"Koi reminder nahi.");
+ }catch(e){ betaShow("remResult",e.message); } };
+if($("diagBtn")) $("diagBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/final/diagnostics",{action:"status"});
+  betaShow("remResult","Local default: "+d.checks.local_ai_default+
+    " | unsafe-HTML: "+d.checks.dashboard_innerhtml+
+    " | telemetry: "+d.checks.hidden_telemetry+
+    "\nPending approvals: "+JSON.stringify(d.pending_approvals)+
+    "\nPartial: "+d.partial.join("; ")+"\n"+d.note);
+ }catch(e){ betaShow("remResult","Diagnostics fail: "+e.message); } };
 
 if($("v4PluginsBtn")) $("v4PluginsBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/plugins");
