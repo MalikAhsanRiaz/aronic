@@ -107,7 +107,7 @@ class WebhookTests(unittest.TestCase):
             src = fh.read()
         self.assertIn('path == "/webhooks/whatsapp"', src)
         self.assertIn("X-Hub-Signature-256", src)
-        self.assertIn('path.startswith(("/api/v4/", "/api/v5/"))', src)
+        self.assertIn('path.startswith(("/api/v4/", "/api/v5/", "/api/agent"', src)
         self.assertNotIn('action == "webhook"', src)
 
 
