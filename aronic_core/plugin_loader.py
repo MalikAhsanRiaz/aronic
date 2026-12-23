@@ -39,6 +39,7 @@ class PluginManager:
     def discover(self):
         self.manifests, self.errors = {}, {}
         if not self.dir.is_dir():
+            self.errors["_dir"] = "plugins folder nahi hai"
             return []
         for folder in sorted(self.dir.iterdir()):
             mf = folder / "plugin.json"
@@ -61,7 +62,7 @@ class PluginManager:
                 self.manifests[name] = data
             except Exception as exc:
                 self.errors[folder.name] = f"{type(exc).__name__}: {exc}"
-        return self.list()
+        return [self.health(n) for n in sorted(self.manifests)]
 
     def is_enabled(self, name):
         return bool(self._state.get(str(name).lower(), {}).get("enabled", True))
@@ -139,6 +140,6 @@ class PluginManager:
                 "status": "ok" if loaded else ("disabled" if not self.is_enabled(name) else "not_loaded")}
 
     def list(self):
-        if not self.manifests and not self.errors:
+        if not self.manifests and not self.errors and self.dir.is_dir():
             self.discover()
         return [self.health(n) for n in sorted(self.manifests)]
