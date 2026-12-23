@@ -1,0 +1,16 @@
+{
+  "name": "discord_plugin",
+  "version": "1.0.0",
+  "api_version": 1,
+  "entry": "plugin.py",
+  "description": "Discord bot official API (env ARONIC_DISCORD_TOKEN)",
+  "actions": [
+    "me",
+    "health"
+  ],
+  "permissions": [
+    "discord.read"
+  ],
+  "config_schema": {},
+  "install": "Folder plugins/ mein rakho; token env/keyring mein do."
+}
