@@ -33,3 +33,14 @@
   `textContent` se render karta hai; `innerHTML` istemal nahi hota.
 - **OAuth:** state single-use + expiring hai; refresh token sirf
   OS keyring mein, plaintext file mein kabhi nahi.
+
+- **Professional edition:** Gemini keys localStorage/plaintext
+  settings backup se OS keyring mein migrate hoti hain; keyring na ho
+  to key sirf session memory mein rehti hai, disk par nahi. LAN
+  session cookie hashed/expiring/revocable hai; HTTPS ke liye
+  `--tls-cert/--tls-key`, warna status panel HTTP warning deta hai.
+
+
+## Ultimate Professional additions
+
+Browser POSTs require a CSRF token (`X-Aronic-CSRF`); CORS is same-origin/loopback only with no wildcard; API POSTs are rate-limited per IP; LAN pairing uses one-time expiring codes. Plugin code runs in an isolated worker process with resource limits and integrity checks — process isolation, not an OS sandbox. Diagnostics exports redact secrets. See docs/ULTIMATE-PRO.md.

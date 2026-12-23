@@ -23,7 +23,7 @@
 ## Test results
 - Main suite: 186 tests pass
 - Core suite (`tests/`): 126 tests pass
-- Total: **396 pass** (186 main + 210 core), JS `node --check` pass, server smoke test pass
+- Total: **462 pass** (186 main + 276 core), JS `node --check` pass, server smoke test pass
   (ARONIC AI status/memory/plugin/stop asal HTTP par)
 
 ## Known limitations
