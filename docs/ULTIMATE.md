@@ -1,6 +1,6 @@
-# Aroni AI — Ultimate Final Completion Report
+# ARONIC AI — Ultimate Final Completion Report
 
-Naam **Aroni AI** hai (purana ARONIC V4 nahi). Existing UI, buttons-only
+Naam **ARONIC AI** hai (purana ARONIC V4 nahi). Existing UI, buttons-only
 identity, Windows scripts, settings aur qwen3:8b default preserve hain.
 Installation mein sirf ye info hai: `ollama pull qwen3:8b`.
 
@@ -62,7 +62,7 @@ plugin env scrub, approval binding. Detail: [SECURITY.md](SECURITY.md).
 2. `CLEAN-OLD.bat` → `BUILD-APP.bat` → `INSTALL-APP.bat` (Y autostart).
 3. Ollama: `ollama pull qwen3:8b`.
 4. Installer chahiye to Inno Setup se `installer/ARONIC.iss` compile karo
-   (pehle BUILD-APP). Uninstall: Windows Settings → Apps → Aroni AI;
+   (pehle BUILD-APP). Uninstall: Windows Settings → Apps → ARONIC AI;
    settings/memory `%APPDATA%\ARONIC AI` mein rehti hai.
 5. Rollback: purani zip dobara extract karke wahi 3 steps; settings
    waisi hi milengi. Backup panel se pehle backup bana lo.

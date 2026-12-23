@@ -1,4 +1,4 @@
-# Aroni AI — Security
+# ARONIC AI — Security
 
 - **Permissions:** message/email bhejna, file delete/overwrite, purchase,
   system/security settings, plugin install/remove, backup restore aur
