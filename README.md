@@ -888,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **364 tests** hain (186 main + 178 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **376 tests** hain (186 main + 190 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -1121,7 +1121,7 @@ systems jorta hai (koi fake button nahi):
 Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md) · [docs/ULTIMATE.md](docs/ULTIMATE.md) · [docs/SECURITY.md](docs/SECURITY.md).
 - **Agent:** goal do, plan ke har sensitive action ko Approve/Reject karo, phir chalao; progress, cancel, STOP reset, task history.
 - **Organizer/Backup/Health:** Downloads preview→apply→undo, validated backup/restore, CPU/RAM/storage/online-offline health, AI usage limit.
-Tests: **364 pass** (186 main + 178 core), JS syntax check pass.
+Tests: **376 pass** (186 main + 190 core), JS syntax check pass.
 Sachai: asal mic, WhatsApp/Chrome layout, OCR, brightness aur Windows
 installer Malik ke 14-inch Windows laptop par hi confirm honge.
 
@@ -1140,7 +1140,7 @@ meetings, pending replies, project update), security center
 Tokens sirf environment/keyring mein; setup har platform ka
 [docs/WORKSTATION.md](docs/WORKSTATION.md) mein hai, misal
 `connectors.example.env`.
-Tests: **364 pass** (186 main + 178 core; workstation/gap-fix mock-API
+Tests: **376 pass** (186 main + 190 core; workstation/gap-fix mock-API
 tests samet), JS syntax check aur asal HTTP smoke pass. Live
 integration tumharay apne accounts/tokens se hi confirm hogi.
 
@@ -1150,8 +1150,8 @@ Unified agent (`/api/agent` — chat, voice aur dashboard ek hi engine),
 provider settings (local Ollama `qwen3:8b` default; cloud sirf tumhari
 choice par, fees provider ki), API rate limiting, audit log, editable
 drafts aur sent/failed tracking. Open-source guides: CONTRIBUTING.md,
-docs/ARCHITECTURE.md, docs/INSTALL.md, docs/AUDIT.md. Tests: **364 pass**
-(186 main + 178 core).
+docs/ARCHITECTURE.md, docs/INSTALL.md, docs/AUDIT.md. Tests: **376 pass**
+(186 main + 190 core).
 
 
 ## Open-source alpha
@@ -1161,4 +1161,18 @@ nahi. Local Ollama default hai (`ollama pull qwen3:8b`), cloud optional
 aur sirf tumhari ijazat se. Dashboard mein Setup wizard, Models,
 Workflows aur Memory ON/OFF hai. Tafseel: docs/SETUP.md,
 docs/PROVIDERS.md, docs/API.md, docs/SDK.md.
-Tests: **364 pass** (186 main + 178 core).
+Tests: **376 pass** (186 main + 190 core).
+
+
+## Vision, Computer Operator aur Marketplace
+
+Dashboard mein **Vision** panel hai: image/screenshot do, OCR aur
+local vision model (llava/moondream ho to) se screen samjho; screen/
+camera sirf ijazat se, camera indicator ke saath, cloud vision alag
+ijazat se. **Computer Operator** plan preview aur approval ke baad
+app/browser/file kaam karta hai, STOP aur ON/OFF ke saath; delete
+recycle hota hai, permanent nahi. **Agent Marketplace** local catalog
+hai (hosted nahi): plugin permissions parh kar approve karo, tab
+install/update/uninstall hoga. Tafseel: docs/VISION.md,
+docs/OPERATOR.md, docs/MARKETPLACE.md.
+Tests: **376 pass** (186 main + 190 core).

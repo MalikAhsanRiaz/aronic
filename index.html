@@ -522,6 +522,71 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       <div id="v5Timeline" class="small"></div>
       <div id="v5Result" class="result" hidden></div>
     </section>
+    <section class="card" id="betaPanel">
+      <h3>ARONIC AI — Vision</h3>
+      <p class="small">Screenshot/image do, ARONIC parh kar samjhayega.
+        Screen/camera sirf tumhari ijazat se, cloud vision alag ijazat se.
+        <b id="cameraIndicator" hidden>● CAMERA ON</b></p>
+      <div class="field"><label for="visionFile">Image / screenshot</label>
+        <input id="visionFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+      <div class="field"><label for="visionQuestion">Sawal</label>
+        <input id="visionQuestion" type="text" autocomplete="off"
+          placeholder="Is screen par kya hai? Error kya hai?"></div>
+      <label class="small"><input id="visionCloudConsent" type="checkbox">
+        Cloud vision ki ijazat (local model na mile to)</label>
+      <video id="visionCamera" autoplay playsinline muted hidden
+        style="width:100%;border-radius:12px"></video>
+      <div class="controls">
+        <button class="btn" id="visionAnalyzeBtn" type="button">Image samjhao</button>
+        <button class="btn" id="visionScreenBtn" type="button">Screen capture</button>
+        <button class="btn" id="visionCameraBtn" type="button">Camera start</button>
+        <button class="btn" id="visionCameraStopBtn" type="button">Camera stop</button>
+      </div>
+      <div id="visionResult" class="result" hidden></div>
+
+      <h3>Computer Operator</h3>
+      <p class="small" id="operatorStatus">Operator: check ho raha hai…</p>
+      <div class="field"><label for="operatorAction">Action</label>
+        <select id="operatorAction">
+          <option value="open_app">App kholo</option>
+          <option value="google_search">Google search</option>
+          <option value="youtube_search">Video search</option>
+          <option value="file_search">File dhoondo</option>
+          <option value="folder_list">Folder dekho</option>
+          <option value="file_create">File banao</option>
+          <option value="file_rename">File rename</option>
+          <option value="file_move">File move</option>
+          <option value="file_delete">File recycle</option>
+          <option value="whatsapp_message">WhatsApp message</option>
+        </select></div>
+      <div class="field"><label for="operatorTarget">App / query / path</label>
+        <input id="operatorTarget" type="text" autocomplete="off"
+          placeholder="notepad ya search ya Downloads/file.txt"></div>
+      <div class="field"><label for="operatorExtra">Message / naya path / text</label>
+        <input id="operatorExtra" type="text" autocomplete="off"></div>
+      <div class="controls">
+        <button class="btn" id="operatorPreviewBtn" type="button">Plan preview</button>
+        <button class="btn" id="operatorExecuteBtn" type="button">Approve &amp; chalao</button>
+        <button class="btn" id="operatorToggleBtn" type="button">Operator ON/OFF</button>
+        <button class="btn" id="operatorStopBtn" type="button">⛔ STOP</button>
+        <button class="btn" id="operatorResetBtn" type="button">STOP reset</button>
+      </div>
+      <div id="operatorResult" class="result" hidden></div>
+
+      <h3>Agent Marketplace (local)</h3>
+      <p class="small">Local catalog hai, hosted marketplace nahi.
+        Plugin untrusted hai — permissions parh kar approve karo.</p>
+      <div class="controls">
+        <button class="btn" id="marketRefreshBtn" type="button">Marketplace dekho</button>
+      </div>
+      <div class="v5-grid" id="marketGrid"></div>
+      <div id="marketResult" class="result" hidden></div>
+      <h3>Permissions · Running tasks · Activity</h3>
+      <div class="controls">
+        <button class="btn" id="betaActivityBtn" type="button">Activity dekho</button>
+      </div>
+      <div id="betaActivity" class="small"></div>
+    </section>
   </aside>
 
   <!-- ===== center stage: living core + chat ===== -->
@@ -1502,6 +1567,154 @@ if($("v5ProjectsBtn")) $("v5ProjectsBtn").onclick=async()=>{
 loadV5Status(false);
 
   }catch(e){ v4Show("Yaad nahi hua: "+e.message); }};
+
+/* ---------- ARONIC AI Vision / Operator / Marketplace (safe DOM) ---------- */
+function betaShow(id,text){ const o=$(id); if(o){o.hidden=false;
+  o.textContent=typeof text==="string"?text:JSON.stringify(text,null,1);
+  o.style.whiteSpace="pre-wrap";} }
+let visionDataUrl="", cameraStream=null, operatorPlan=null;
+if($("visionFile")) $("visionFile").onchange=()=>{ const f=$("visionFile").files[0];
+  if(!f) return; const r=new FileReader();
+  r.onload=()=>{ visionDataUrl=String(r.result||"");
+    betaShow("visionResult","Image tayyar hai. Ab Image samjhao dabao."); };
+  r.readAsDataURL(f); };
+async function visionAnalyze(dataUrl,source){ try{
+  const d=await v4Call("/api/beta/vision",{action:"analyze",image:dataUrl,
+    source:source||"upload",question:$("visionQuestion").value,
+    cloud_consent:$("visionCloudConsent").checked});
+  betaShow("visionResult",d.answer+"\n\nOCR:\n"+(d.ocr_text||"—")+
+    (d.note?"\n"+d.note:"")+"\nEngine: "+d.engine);
+ }catch(e){ betaShow("visionResult","Vision fail: "+e.message); } }
+if($("visionAnalyzeBtn")) $("visionAnalyzeBtn").onclick=()=>{
+  if(!visionDataUrl){ betaShow("visionResult","Pehle image chuno."); return; }
+  visionAnalyze(visionDataUrl,"upload"); };
+if($("visionScreenBtn")) $("visionScreenBtn").onclick=async()=>{
+  if(!confirm("Screen capture karun? Sirf ek screenshot, recording nahi.")) return;
+  try{ const stream=await navigator.mediaDevices.getDisplayMedia({video:true});
+    const video=document.createElement("video"); video.srcObject=stream;
+    await video.play();
+    const canvas=document.createElement("canvas");
+    canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+    canvas.getContext("2d").drawImage(video,0,0);
+    stream.getTracks().forEach(t=>t.stop());
+    visionAnalyze(canvas.toDataURL("image/png"),"screen");
+  }catch(e){ betaShow("visionResult","Screen capture nahi hua: "+e.message); } };
+if($("visionCameraBtn")) $("visionCameraBtn").onclick=async()=>{
+  if(!confirm("Camera on karun? Indicator nazar ayega, stop kabhi bhi kar sakte ho.")) return;
+  try{ cameraStream=await navigator.mediaDevices.getUserMedia({video:true});
+    const v=$("visionCamera"); v.srcObject=cameraStream; v.hidden=false;
+    $("cameraIndicator").hidden=false;
+    await v4Call("/api/beta/vision",{action:"camera_start",consent:true});
+    betaShow("visionResult","Camera ON hai. Photo ke liye Image samjhao se pehle capture server par nahi jata.");
+  }catch(e){ betaShow("visionResult","Camera nahi khula: "+e.message); } };
+if($("visionCameraStopBtn")) $("visionCameraStopBtn").onclick=async()=>{
+  if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop());
+  cameraStream=null; $("visionCamera").hidden=true;
+  $("cameraIndicator").hidden=true;
+  try{ await v4Call("/api/beta/vision",{action:"camera_stop"}); }catch(e){}
+  betaShow("visionResult","Camera band ho gaya."); };
+function operatorArgs(){ const a=$("operatorAction").value,
+  t=$("operatorTarget").value.trim(), x=$("operatorExtra").value.trim();
+  if(a==="open_app") return {app:t};
+  if(a.includes("search")) return {query:t};
+  if(a==="whatsapp_message") return {name:t,message:x};
+  if(a==="file_create") return {path:t,text:x};
+  if(a==="file_rename"||a==="file_move") return {path:t,new_path:x};
+  return {path:t}; }
+async function operatorStatus(){ try{
+  const d=await v4Call("/api/beta/operator",{action:"status"});
+  $("operatorStatus").textContent="Operator: "+(d.enabled?"ON":"OFF")+
+    (d.stopped?" · STOP laga hai":"")+
+    (d.current_app?" · controlling: "+d.current_app:"");
+ }catch(e){ $("operatorStatus").textContent="Operator status nahi aya"; } }
+if($("operatorPreviewBtn")) $("operatorPreviewBtn").onclick=async()=>{ try{
+  operatorPlan=await v4Call("/api/beta/operator",
+    {action:"preview",operator_action:$("operatorAction").value,
+     args:operatorArgs()});
+  betaShow("operatorResult",operatorPlan.plan.description+" ["+
+    operatorPlan.plan.level+"] app: "+operatorPlan.plan.app+
+    (operatorPlan.plan.sensitive?"\nApprove & chalao dabao to approval ke baad chalega.":""));
+ }catch(e){ betaShow("operatorResult","Preview fail: "+e.message); } };
+if($("operatorExecuteBtn")) $("operatorExecuteBtn").onclick=async()=>{ try{
+  if(!operatorPlan) await $("operatorPreviewBtn").onclick();
+  let token=null;
+  if(operatorPlan.plan.approval){
+    if(!confirm(operatorPlan.plan.description+" — pakka chalun?")) return;
+    token=operatorPlan.plan.approval.token;
+    await v4Call("/api/v4/approvals",{action:"approve",token}); }
+  const d=await v4Call("/api/beta/operator",
+    {action:"execute",operator_action:$("operatorAction").value,
+     args:operatorArgs(),approval_token:token});
+  operatorPlan=null; betaShow("operatorResult",d); operatorStatus();
+ }catch(e){ betaShow("operatorResult","Operator fail: "+e.message); } };
+if($("operatorToggleBtn")) $("operatorToggleBtn").onclick=async()=>{ try{
+  const d=await v4Call("/api/beta/operator",{action:"status"});
+  await v4Call("/api/beta/operator",
+    {action:d.enabled?"disable":"enable"}); operatorStatus();
+ }catch(e){ betaShow("operatorResult",e.message); } };
+if($("operatorStopBtn")) $("operatorStopBtn").onclick=async()=>{
+  try{ betaShow("operatorResult",
+    await v4Call("/api/beta/operator",{action:"stop"})); operatorStatus();
+  }catch(e){ betaShow("operatorResult",e.message); } };
+if($("operatorResetBtn")) $("operatorResetBtn").onclick=async()=>{
+  try{ await v4Call("/api/beta/operator",{action:"reset"}); operatorStatus();
+  }catch(e){ betaShow("operatorResult",e.message); } };
+async function loadMarketplace(){ const grid=$("marketGrid"); if(!grid) return;
+  try{ const d=await v4Call("/api/beta/marketplace",{action:"list"});
+    grid.replaceChildren();
+    for(const p of d.items){ const card=el("div","v5-card");
+      card.append(el("b","",p.name+" "+p.version));
+      card.append(el("div","small","Developer: "+p.developer));
+      card.append(el("div","small",p.description));
+      card.append(el("div","small","Permissions: "+
+        (p.permissions.join(", ")||"koi nahi")));
+      card.append(el("div","small",p.installed?
+        ("Installed "+p.installed_version+" · "+p.status+
+         (p.update_available?" · update available":"")):"Available"));
+      const actions=el("div","v5-actions");
+      const mk=(label,fn)=>{ const b=el("button","btn",label);
+        b.type="button"; b.onclick=fn; actions.append(b); };
+      if(!p.installed||p.update_available) mk(
+        p.update_available?"Update":"Install",async()=>{ try{
+          const prev=await v4Call("/api/beta/marketplace",
+            {action:"preview_install",name:p.name});
+          if(!confirm(prev.warning+"\nPermissions: "+
+              (prev.plugin.permissions.join(", ")||"koi nahi")+
+              "\nInstall karun?")) return;
+          await v4Call("/api/v4/approvals",
+            {action:"approve",token:prev.approval.token});
+          betaShow("marketResult",await v4Call("/api/beta/marketplace",
+            {action:"install",name:p.name,
+             approval_token:prev.approval.token}));
+          loadMarketplace();
+        }catch(e){ betaShow("marketResult","Install fail: "+e.message); } });
+      if(p.installed){ mk(p.enabled?"Disable":"Enable",async()=>{
+          await v4Call("/api/beta/marketplace",
+            {action:p.enabled?"disable":"enable",name:p.name});
+          loadMarketplace(); });
+        mk("Uninstall",async()=>{ if(!confirm(p.name+" uninstall karun?"))return;
+          betaShow("marketResult",await v4Call("/api/beta/marketplace",
+            {action:"uninstall",name:p.name,confirm:true}));
+          loadMarketplace(); }); }
+      card.append(actions); grid.append(card); }
+    if(!d.items.length) grid.append(el("p","small","Catalog khaali hai."));
+  }catch(e){ grid.replaceChildren(el("p","small",
+    "Marketplace nahi aya: "+e.message)); } }
+if($("marketRefreshBtn")) $("marketRefreshBtn").onclick=loadMarketplace;
+if($("betaActivityBtn")) $("betaActivityBtn").onclick=async()=>{ try{
+  const op=await v4Call("/api/beta/operator",{action:"status"});
+  const ag=await v4Call("/api/agent",{action:"history",source:"dashboard"});
+  const box=$("betaActivity"); box.replaceChildren();
+  box.append(el("div","small","Operator: "+(op.enabled?"ON":"OFF")+
+    (op.current_app?" · "+op.current_app:"")));
+  for(const item of (op.log||[]).slice(-8).reverse())
+    box.append(el("div","small",item.at+" · "+item.event+
+      (item.action?" · "+item.action:"")));
+  box.append(el("div","small","Agent tasks history: "+
+    (ag.history||[]).length));
+ }catch(e){ betaShow("marketResult","Activity fail: "+e.message); } };
+operatorStatus(); loadMarketplace();
+
 if($("v4PluginsBtn")) $("v4PluginsBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/plugins");
     v4Show(d.plugins.map(p=>(p.enabled?"✅ ":"⛔ ")+p.name+" "+p.version+" — "+p.status).join("\n")||"Plugin nahi hai.");

@@ -1,5 +1,9 @@
 # Changelog
 ## Unreleased
+- Vision (image/OCR/local model, camera/screen consent + indicator),
+  Computer Operator (preview/approval/STOP/disable, recycle delete),
+  local Agent Marketplace (catalog, install/update/uninstall,
+  permission approval). Tests: 376 pass (186 main + 190 core).
 - Unified agent endpoint (chat/voice/dashboard), provider architecture
   (local Ollama default qwen3:8b, cloud sirf user choice par, cost note),
   API rate limiting + audit log, editable drafts, sent/failed tracking,
@@ -13,4 +17,4 @@
   cloud, privacy consent (local fail par cloud khud nahi chalega).
 - Setup wizard, workflow library, memory ON/OFF + retention.
 - Example plugins: file/system/browser/Gmail/Calendar/Discord/Slack.
-- Docs: PROVIDERS, API, SDK, SETUP. Tests: 364 pass.
+- Docs: PROVIDERS, API, SDK, SETUP. Tests: 376 pass.

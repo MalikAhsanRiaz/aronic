@@ -4317,6 +4317,35 @@ def _v5_workstation():
     return _v4_state["workstation"]
 
 
+def _beta_vision():
+    if "vision" not in _v4_state:
+        from aronic_core.beta import VisionService
+        _v4_state["vision"] = VisionService(
+            provider_mode=_provider_registry().config.get("mode", "local"))
+    _v4_state["vision"].provider_mode = \
+        _provider_registry().config.get("mode", "local")
+    return _v4_state["vision"]
+
+def _beta_operator():
+    if "operator" not in _v4_state:
+        from aronic_core.beta import ComputerOperator
+        from aronic_core.audit import AuditLog
+        _v4_state["operator"] = ComputerOperator(
+            state_dir=_v4_dir(), roots=_search_roots(),
+            executor=lambda action, args: perform_action(action, args),
+            approvals=_v4_approvals(),
+            audit=AuditLog(_core_audit_path()),
+            file_search=lambda q: search_files(q))
+    return _v4_state["operator"]
+
+def _beta_marketplace():
+    if "marketplace" not in _v4_state:
+        from aronic_core.beta import LocalMarketplace
+        _v4_state["marketplace"] = LocalMarketplace(
+            _v4_plugins(), os.path.join(HERE, "marketplace"),
+            approvals=_v4_approvals())
+    return _v4_state["marketplace"]
+
 def _provider_registry():
     if "providers" not in _v4_state:
         from aronic_core.providers import ProviderRegistry
@@ -4726,14 +4755,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, result)
         elif path.startswith(("/api/v4/", "/api/v5/", "/api/agent",
                                   "/api/providers", "/api/setup",
-                                  "/api/workflows")):
+                                  "/api/workflows", "/api/beta/")):
             if not _rate_ok(self.client_address[0]):
                 self._send_json(429, {"ok": False,
                     "error": "bohat zyada requests; thoda ruk kar try karo"})
                 return
             if not self._require_pin():
                 return
-            body = self._read_body(262144)
+            body = self._read_body(12582912 if path.startswith("/api/beta/") else 262144)
             if body is None:
                 self._send_json(400, {"error": "bad request body"})
                 return
@@ -4748,6 +4777,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     result = {"ok": True, "setup": setup_status(_provider_registry())}
                 elif path == "/api/workflows":
                     result = self._handle_workflows(data)
+                elif path.startswith("/api/beta/"):
+                    result = self._handle_beta(path, data)
                 else:
                     result = (self._handle_v5(path, data)
                               if path.startswith("/api/v5/")
@@ -4815,7 +4846,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             self._send_json(200, result)
         elif path in ("/api/ollama/chat", "/api/ollama/generate"):
-            body = self._read_body(262144)
+            body = self._read_body(12582912 if path.startswith("/api/beta/") else 262144)
             if body is None:
                 self._send_json(400, {"error": "bad request body"})
                 return
@@ -4832,6 +4863,10 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                         "message": "STOP reset ho gaya; ab kaam chal sakta hai"}
             stopped = _v4_tasks().stop_all()
             agent = _v4_agent().emergency_stop()
+            try:
+                _beta_operator().stop(); _beta_vision().camera_stop()
+            except Exception:
+                pass
             return {"ok": True, "stopped_tasks": stopped,
                     "stopped": True, "agent": agent,
                     "message": "Aroni Stop: sab ruk gaya. Dobara chalane ke liye STOP reset dabao."}
@@ -5205,6 +5240,76 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     data.get("prefs") or {})}
             raise ValueError("workflow action theek nahi")
         raise ValueError("unknown communication endpoint")
+
+    def _handle_beta(self, path, data):
+        """Vision / Computer Operator / local Marketplace (PIN protected)."""
+        action = str(data.get("action") or "status")
+        if path == "/api/beta/vision":
+            vis = _beta_vision()
+            if action == "camera_start":
+                return {"ok": True, **vis.camera_start(
+                    bool(data.get("consent")))}
+            if action == "camera_stop":
+                return {"ok": True, **vis.camera_stop()}
+            if action == "capture":
+                return vis.capture_screen(
+                    bool(data.get("consent")), data.get("question", ""),
+                    data.get("region"),
+                    cloud_consent=bool(data.get("cloud_consent")))
+            if action == "analyze":
+                return vis.analyze(
+                    data.get("image"), data.get("question", ""),
+                    data.get("region"),
+                    cloud_consent=bool(data.get("cloud_consent")),
+                    source=str(data.get("source") or "upload"))
+            return {"ok": True, **vis.status()}
+        if path == "/api/beta/operator":
+            op = _beta_operator()
+            if action == "enable":
+                return {"ok": True, **op.set_enabled(True)}
+            if action == "disable":
+                return {"ok": True, **op.set_enabled(False)}
+            if action == "preview":
+                return op.preview(data.get("operator_action"),
+                                  data.get("args") or {})
+            if action == "execute":
+                return op.execute(
+                    data.get("operator_action"), data.get("args") or {},
+                    approval_token=data.get("approval_token"))
+            if action == "stop":
+                _v4_agent().emergency_stop()
+                return op.stop()
+            if action == "reset":
+                return {"ok": True, **op.reset_stop()}
+            return {"ok": True, **op.status()}
+        if path == "/api/beta/marketplace":
+            market = _beta_marketplace()
+            if action == "details":
+                return market.details(data.get("name"))
+            if action == "preview_install":
+                return market.preview_install(data.get("name"))
+            if action == "install":
+                return market.install(
+                    data.get("name"),
+                    approval_token=data.get("approval_token"))
+            if action == "uninstall":
+                return market.uninstall(
+                    data.get("name"), confirm=bool(data.get("confirm")))
+            if action == "enable":
+                return market.set_enabled(data.get("name"), True)
+            if action == "disable":
+                return market.set_enabled(data.get("name"), False)
+            if action == "config":
+                return market.configure(data.get("name"),
+                                        data.get("config") or {})
+            if action == "invoke":
+                return market.invoke(
+                    data.get("name"), data.get("plugin_action"),
+                    data.get("args") or {},
+                    approved=bool(data.get("confirm")),
+                    timeout=data.get("timeout", 10))
+            return market.list()
+        raise ValueError("unknown beta endpoint")
 
     def _handle_speak(self):
         if not self._require_pin():
