@@ -320,6 +320,13 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .v5-status.auth_required,.v5-status.unavailable{color:var(--warn)}
 .v5-status.connected{color:var(--ok)}
 .v5-status.rate_limited{color:#fda4af}
+.v5-card .small{overflow-wrap:anywhere;margin-top:4px}
+.v5-badge{display:inline-block;min-width:20px;text-align:center;border-radius:999px;
+  background:#164e63;color:#cffafe;padding:1px 6px;font-size:11px}
+.v5-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.v5-actions .btn{padding:5px 8px;font-size:12px}
+#v5Timeline{margin-top:10px;border-top:1px solid rgba(34,211,238,.2);padding-top:8px}
+@media(max-width:640px){.v5-grid{grid-template-columns:1fr}.v5-actions .btn{flex:1}}
 </style>
 </head>
 <body>
@@ -500,6 +507,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="v5ProjectAddBtn" type="button">Project add</button>
         <button class="btn" id="v5ProjectsBtn" type="button">Projects dekho</button>
       </div>
+      <div id="v5Timeline" class="small"></div>
       <div id="v5Result" class="result" hidden></div>
     </section>
   </aside>
@@ -1203,11 +1211,14 @@ function saveMemory(){
   localStorage.setItem("aronic-memory-v1", JSON.stringify(memory));
   renderMemory();
 }
+function el(tag, cls, text){ const n=document.createElement(tag);
+  if(cls)n.className=cls; if(text!==undefined)n.textContent=String(text);
+  return n; }
 function renderMemory(){
-  const box = $("memoryList"); box.innerHTML = "";
+  const box = $("memoryList"); box.replaceChildren();
   const entries = Object.entries(memory);
   if(!entries.length){
-    box.innerHTML = '<span class="small">—</span>';
+    box.replaceChildren(el("span","small","—"));
     return;
   }
   for(const [k,v] of entries){
@@ -1259,7 +1270,7 @@ async function loadCoreStatus(){
       (parts.join(" · ") || "tayyar");
     const hist = $("coreHistory");
     if(hist && Array.isArray(d.history) && d.history.length){
-      hist.innerHTML = "";
+      hist.replaceChildren();
       d.history.slice(-8).reverse().forEach(item => {
         const row = document.createElement("p");
         row.className = "small";
@@ -1329,11 +1340,75 @@ function v5Show(text){ const o=$("v5Result"); if(o){o.hidden=false;
 async function loadV5Status(probe){
   const grid=$("v5Platforms"); if(!grid) return;
   try{ const d=await v4Call("/api/v5/status",{probe:!!probe});
-    grid.innerHTML=d.platforms.map(p=>
-      '<div class="v5-card"><b>'+p.label+'</b>'+
-      '<span class="v5-status '+p.status+'">'+p.status.replace(/_/g," ")+'</span>'+
-      (p.note?'<div class="small">'+p.note+'</div>':"")+"</div>").join("");
-  }catch(e){ grid.innerHTML='<p class="small">Workstation status nahi aya: '+e.message+"</p>"; }
+    grid.replaceChildren();
+    for(const p of d.platforms){
+      const card=el("div","v5-card");
+      card.append(el("b","",p.label));
+      const st=el("span","v5-status "+p.status,
+        String(p.status).replace(/_/g," "));
+      card.append(st);
+      if(p.unread) card.append(el("span","v5-badge",p.unread+" unread"));
+      card.append(el("div","small","Sync: "+(p.sync_status||"never")+
+        (p.last_sync?" · "+p.last_sync:"")));
+      card.append(el("div","small","Permissions: "+
+        (p.permissions||[]).join(", ")));
+      if(p.setup) card.append(el("div","small",p.setup));
+      if(p.note) card.append(el("div","small",p.note));
+      if(p.last_error) card.append(el("div","small",p.last_error));
+      const actions=el("div","v5-actions");
+      const msgBtn=el("button","btn","Messages"); msgBtn.type="button";
+      msgBtn.onclick=async()=>{ try{
+        const r=await v4Call("/api/v5/connectors",
+          {action:"messages",platform:p.platform,limit:10});
+        v5Show(r.messages.length?r.messages.map(m=>
+          (m.from_name||m.from||"")+" — "+(m.subject||"")+" "+
+          (m.text||"")).join("\n"):(r.note||"Koi message nahi"));
+      }catch(e){ v5Show(p.label+" messages nahi aye: "+e.message); }};
+      actions.append(msgBtn);
+      if(["gmail","outlook","calendar"].includes(p.platform)){
+        const oauthBtn=el("button","btn","Connect OAuth");
+        oauthBtn.type="button";
+        oauthBtn.onclick=async()=>{ try{
+          const redirect=location.origin+"/oauth/callback/"+p.platform;
+          const r=await v4Call("/api/v5/connectors",
+            {action:"oauth_start",platform:p.platform,
+             redirect_uri:redirect});
+          window.open(r.authorization_url,"_blank","noopener");
+          v5Show("OAuth tab khul gaya. Consent ke baad Connectors check dabao.");
+        }catch(e){ v5Show("OAuth start nahi hua: "+e.message); }};
+        actions.append(oauthBtn);
+      }
+      const toggle=el("button","btn",
+        p.status==="disconnected"?"Enable":"Disable");
+      toggle.type="button";
+      toggle.onclick=async()=>{ await v4Call("/api/v5/connectors",
+        {action:p.status==="disconnected"?"enable":"disable",
+         platform:p.platform}); loadV5Status(false); };
+      actions.append(toggle);
+      const disc=el("button","btn","Disconnect"); disc.type="button";
+      disc.onclick=async()=>{ if(!confirm(p.label+
+          " disconnect/revoke karun?"))return;
+        try{ v5Show(await v4Call("/api/v5/connectors",
+          {action:"disconnect",platform:p.platform,confirm:true}));
+          loadV5Status(false);
+        }catch(e){ v5Show("Disconnect nahi hua: "+e.message); }};
+      actions.append(disc);
+      card.append(actions); grid.append(card);
+    }
+    const tl=$("v5Timeline");
+    if(tl){ tl.replaceChildren(el("b","","Activity timeline"));
+      for(const item of d.timeline||[])
+        tl.append(el("div","small",(item.at||"")+" · "+
+          (item.platform||"")+" · "+(item.event||"")+
+          (item.detail?" — "+item.detail:"")));
+      if(d.health) tl.append(el("div","small","Network health: "+
+        d.health.connected+" connected · "+
+        d.health.auth_required+" auth required"+
+        (d.health.rate_limited.length?
+          " · rate limited: "+d.health.rate_limited.join(", "):"")));
+    }
+  }catch(e){ grid.replaceChildren(el("p","small",
+    "Workstation status nahi aya: "+e.message)); }
 }
 if($("v5RefreshBtn")) $("v5RefreshBtn").onclick=()=>loadV5Status(true);
 if($("v5SummaryBtn")) $("v5SummaryBtn").onclick=async()=>{
@@ -1354,16 +1429,23 @@ if($("v5DraftsBtn")) $("v5DraftsBtn").onclick=async()=>{
       {action:"drafts",status:"pending"});
     if(!d.drafts.length){ v5Show("Koi pending draft nahi."); return; }
     const o=$("v5Result"); o.hidden=false; o.style.whiteSpace="normal";
-    o.innerHTML=d.drafts.map(x=>"<div>["+x.platform+"] "+x.recipient+
-      ": "+x.text+' <button class="btn" data-v5-approve="'+x.id+
-      '">Approve &amp; send</button> <button class="btn" data-v5-reject="'+
-      x.id+'">Reject</button></div>').join("");
-    document.querySelectorAll("[data-v5-approve]").forEach(b=>b.onclick=async()=>{
-      v5Show(await v4Call("/api/v5/connectors",
-        {action:"decide",id:b.dataset.v5Approve,approve:true}));});
-    document.querySelectorAll("[data-v5-reject]").forEach(b=>b.onclick=async()=>{
-      v5Show(await v4Call("/api/v5/connectors",
-        {action:"decide",id:b.dataset.v5Reject,approve:false}));});
+    o.replaceChildren();
+    for(const x of d.drafts){
+      const row=el("div","v5-card");
+      row.append(el("b","","["+x.platform+"] Recipient: "+x.recipient));
+      if(x.source) row.append(el("div","small","Source: "+
+        (x.source.from||"")+" "+(x.source.subject||"")+" — "+
+        (x.source.text||"")));
+      row.append(el("div","",x.text));
+      const approve=el("button","btn","Approve & send");
+      approve.type="button";
+      approve.onclick=async()=>v5Show(await v4Call("/api/v5/connectors",
+        {action:"decide",id:x.id,approve:true}));
+      const reject=el("button","btn","Reject"); reject.type="button";
+      reject.onclick=async()=>v5Show(await v4Call("/api/v5/connectors",
+        {action:"decide",id:x.id,approve:false}));
+      row.append(approve,reject); o.append(row);
+    }
   }catch(e){ v5Show("Drafts nahi mile: "+e.message); }};
 if($("v5NotifyBtn")) $("v5NotifyBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v5/notifications",{action:"list"});
@@ -1395,20 +1477,30 @@ loadV4Status();
 
 /* ---------- ARONIC AI Ultimate dashboard (asal backend buttons) ---------- */
 let agentTaskId = null, organizerPreview = null, organizerBatch = null;
-function agentShow(html){ const o=$("agentPlan"); if(o){o.hidden=false;o.innerHTML=html;} }
+function agentShow(node){ const o=$("agentPlan"); if(o){o.hidden=false;
+  o.replaceChildren(node);} }
 async function renderAgentTask(task){
   if(!task) return;
   agentTaskId = task.id;
   $("agentStatus").textContent = "Agent: " + task.status + " · " +
     task.done + "/" + task.total + (task.current ? " · " + task.current : "") +
     (task.message ? " · " + task.message : "");
-  agentShow((task.steps||[]).map((st,i)=>
-    "<div>" + (i+1) + ". " + st.action + " [" + st.level + "] " +
-    (st.description||"") + " — " + st.decision +
-    (st.decision==="pending"
-      ? ' <button class="btn" data-agent-approve="'+i+'">Approve</button>' +
-        ' <button class="btn" data-agent-reject="'+i+'">Reject</button>'
-      : "") + "</div>").join("") || "Koi step nahi bana.");
+  const box=document.createElement("div");
+  (task.steps||[]).forEach((st,i)=>{
+    const row=document.createElement("div");
+    row.textContent=(i+1)+". "+st.action+" ["+st.level+"] "+
+      (st.description||"")+" — "+st.decision+" ";
+    if(st.decision==="pending"){
+      const a=document.createElement("button"); a.className="btn";
+      a.textContent="Approve"; a.dataset.agentApprove=i;
+      const r=document.createElement("button"); r.className="btn";
+      r.textContent="Reject"; r.dataset.agentReject=i;
+      row.append(a,r);
+    }
+    box.append(row);
+  });
+  if(!(task.steps||[]).length) box.textContent="Koi step nahi bana.";
+  agentShow(box);
   document.querySelectorAll("[data-agent-approve]").forEach(b=>b.onclick=async()=>{
     const d=await v4Call("/api/v4/agent",{action:"decide",id:agentTaskId,
       step:+b.dataset.agentApprove,approve:true}); renderAgentTask(d.task);});
@@ -3759,9 +3851,9 @@ async function refreshModels(){
     }
     const data = await res.json();
     const models = (data.models || []).map(m => m.name).filter(Boolean);
-    sel.innerHTML = "";
+    sel.replaceChildren();
     if(!models.length){
-      sel.innerHTML = '<option value="">Local on hai, model lagao</option>';
+      sel.replaceChildren(new Option("Local on hai, model lagao",""));
       $("ollamaStatus").textContent = "Local online — model nahi laga";
     } else {
       for(const name of models){
@@ -3786,7 +3878,7 @@ async function refreshModels(){
     $("ollamaDot").classList.add("on");
     preloadOllama(); // model garam rakho, pehla jawab fori aye
   }catch{
-    sel.innerHTML = '<option value="">Demo mode (local offline)</option>';
+    sel.replaceChildren(new Option("Demo mode (local offline)",""));
     $("ollamaStatus").textContent = "Local offline — demo mode";
     $("ollamaDot").classList.remove("on");
   }finally{ _refreshingModels = false; }
@@ -5204,8 +5296,9 @@ function saveReminders(list){
 function renderReminders(){
   const box = $("reminderList"); if(!box) return;
   const list = loadReminders();
-  box.innerHTML = list.length ? "" :
-    '<span class="small">—</span>';
+  box.replaceChildren();
+  if(!list.length){ const dash=document.createElement("span");
+    dash.className="small"; dash.textContent="—"; box.append(dash); }
   for(const r of list){
     const chip = document.createElement("span"); chip.className = "chip";
     chip.textContent = new Date(r.at).toLocaleString("en-GB",
@@ -5635,7 +5728,7 @@ $("checkLink").onclick = () => {
   const box = $("linkResult"); box.hidden = false;
   if(!v){ box.textContent = "Pehle link paste karo."; return; }
   const r = checkPhishing(v);
-  box.innerHTML = "";
+  box.replaceChildren();
   const s = document.createElement("div"); s.className="score"; s.textContent = `${r.score}/100 — ${r.verdict}`;
   box.append(s, document.createTextNode(r.reasons.map(x=>"• "+x).join("\n")));
   setCoreState("speaking","Guardian report");

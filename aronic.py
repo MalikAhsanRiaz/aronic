@@ -4258,13 +4258,25 @@ def _v4_agent():
         from aronic_core.audit import AuditLog
         _v4_tasks()  # permissions + brain executor tayyar
         def executor(step):
+            if getattr(step, "tool", "") == "connector":
+                # AgentManager already consumed the per-action approval
+                # token for sensitive steps before calling executor.
+                return _v5_workstation().agent_execute(
+                    step, approved=bool(
+                        getattr(step, "requires_confirmation", False)))
             from aronic_core.brain import AronicBrain
             brain = _v4_state.setdefault(
                 "brain", AronicBrain(permissions=_v4_permissions()))
             return brain._run_step(step.description or step.action,
                                    step, True)
+        def plan_builder(goal):
+            plan = _v5_workstation().agent_plan_steps(goal)
+            if plan is not None:
+                return plan
+            from aronic_core.planner import build_plan
+            return build_plan(goal)
         _v4_state["agent"] = AgentManager(
-            executor, state_dir=_v4_dir(),
+            executor, state_dir=_v4_dir(), plan_builder=plan_builder,
             permissions=_v4_permissions(), approvals=_v4_approvals(),
             audit=AuditLog(_core_audit_path()))
     return _v4_state["agent"]
@@ -4432,9 +4444,44 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
 
     # -- GET ----------------------------------------------------------
     def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/webhooks/whatsapp":
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).items()}
+            try:
+                challenge = _v5_workstation(
+                ).whatsapp_verify_challenge(q)
+            except PermissionError as exc:
+                self._send_json(403, {"error": str(exc)})
+                return
+            body = challenge.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+            return
+        if path.startswith("/oauth/callback/"):
+            platform = path.rsplit("/", 1)[-1]
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query).items()}
+            try:
+                if q.get("error"):
+                    raise PermissionError("OAuth consent reject: "
+                                          + q["error"])
+                result = _v5_workstation().oauth_callback(
+                    platform, q.get("code"), q.get("state"))
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            body = ("ARONIC AI: %s connect ho gaya. Ye tab band "
+                    "kar do." % platform).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+            return
         if not self._request_allowed():
             return
-        path = self.path.split("?")[0]
         if path == "/api/status":
             local = self.client_address[0] in ("127.0.0.1", "::1")
             payload = {
@@ -4595,9 +4642,25 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
 
     # -- POST ---------------------------------------------------------
     def do_POST(self):
+        path = self.path.split("?")[0]
+        if path == "/webhooks/whatsapp":
+            body = self._read_body(1048576)
+            if body is None:
+                self._send_json(400, {"error": "bad webhook body"})
+                return
+            try:
+                result = _v5_workstation().whatsapp_webhook_signed(
+                    body, self.headers.get("X-Hub-Signature-256"))
+            except PermissionError as exc:
+                self._send_json(403, {"error": str(exc)})
+                return
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200, {"ok": True, **result})
+            return
         if not self._request_allowed():
             return
-        path = self.path.split("?")[0]
         if path == "/api/speak":
             self._handle_speak()
         elif path == "/api/transcribe":
@@ -4915,9 +4978,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                                data.get("recipient"), data.get("text"),
                                approved=bool(data.get("confirm")),
                                subject=data.get("subject"))
-            if action == "webhook":
-                return {"ok": True,
-                        **ws.whatsapp_webhook(data.get("payload"))}
+            if action == "oauth_start":
+                return {"ok": True, **ws.oauth_start(
+                    data.get("platform"), data.get("redirect_uri"))}
+            if action == "oauth_revoke":
+                if not data.get("confirm"):
+                    raise PermissionError("revoke ke liye confirm chahiye")
+                return {"ok": True, **ws.disconnect(
+                    data.get("platform"))}
             return ws.status(probe=bool(data.get("probe")))
         if path == "/api/v5/projects":
             if action == "create":
