@@ -1,0 +1,1 @@
+{"name":"sample_echo","version":"1.0.0","api_version":1,"entry":"plugin.py","description":"Sample plugin: text wapis bolta hai","actions":["echo","health"],"permissions":[]}
