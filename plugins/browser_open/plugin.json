@@ -1,0 +1,16 @@
+{
+  "name": "browser_open",
+  "version": "1.0.0",
+  "api_version": 1,
+  "entry": "plugin.py",
+  "description": "Browser mein URL kholo (http/https sirf)",
+  "actions": [
+    "open_url",
+    "health"
+  ],
+  "permissions": [
+    "browser"
+  ],
+  "config_schema": {},
+  "install": "Folder plugins/ mein rakho; token env/keyring mein do."
+}
