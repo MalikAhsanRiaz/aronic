@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+*.log
+dist/
+build/
+*.spec
+.aronic-ai/
+provider.json
+*-state.json
+checkpoints.json
+usage.json

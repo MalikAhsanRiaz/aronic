@@ -888,7 +888,7 @@ Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
 jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **347 tests** hain (186 main + 161 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **354 tests** hain (186 main + 168 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -1121,7 +1121,7 @@ systems jorta hai (koi fake button nahi):
 Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md) · [docs/ULTIMATE.md](docs/ULTIMATE.md) · [docs/SECURITY.md](docs/SECURITY.md).
 - **Agent:** goal do, plan ke har sensitive action ko Approve/Reject karo, phir chalao; progress, cancel, STOP reset, task history.
 - **Organizer/Backup/Health:** Downloads preview→apply→undo, validated backup/restore, CPU/RAM/storage/online-offline health, AI usage limit.
-Tests: **347 pass** (186 main + 161 core), JS syntax check pass.
+Tests: **354 pass** (186 main + 168 core), JS syntax check pass.
 Sachai: asal mic, WhatsApp/Chrome layout, OCR, brightness aur Windows
 installer Malik ke 14-inch Windows laptop par hi confirm honge.
 
@@ -1140,6 +1140,15 @@ meetings, pending replies, project update), security center
 Tokens sirf environment/keyring mein; setup har platform ka
 [docs/WORKSTATION.md](docs/WORKSTATION.md) mein hai, misal
 `connectors.example.env`.
-Tests: **347 pass** (186 main + 161 core; workstation/gap-fix mock-API
+Tests: **354 pass** (186 main + 168 core; workstation/gap-fix mock-API
 tests samet), JS syntax check aur asal HTTP smoke pass. Live
 integration tumharay apne accounts/tokens se hi confirm hogi.
+
+
+## Production hardening
+Unified agent (`/api/agent` — chat, voice aur dashboard ek hi engine),
+provider settings (local Ollama `qwen3:8b` default; cloud sirf tumhari
+choice par, fees provider ki), API rate limiting, audit log, editable
+drafts aur sent/failed tracking. Open-source guides: CONTRIBUTING.md,
+docs/ARCHITECTURE.md, docs/INSTALL.md, docs/AUDIT.md. Tests: **354 pass**
+(186 main + 168 core).

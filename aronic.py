@@ -4317,6 +4317,30 @@ def _v5_workstation():
     return _v4_state["workstation"]
 
 
+def _provider_registry():
+    if "providers" not in _v4_state:
+        from aronic_core.providers import ProviderRegistry
+        cfg={}
+        try:
+            with open(os.path.join(_v4_dir(),"provider.json")) as fh:
+                cfg=json.load(fh)
+        except Exception: pass
+        _v4_state["providers"]=ProviderRegistry(cfg)
+    return _v4_state["providers"]
+
+def _save_provider_config():
+    reg=_provider_registry()
+    with open(os.path.join(_v4_dir(),"provider.json"),"w") as fh:
+        json.dump(reg.config,fh)
+
+_rate_limiter=None
+def _rate_ok(key):
+    global _rate_limiter
+    if _rate_limiter is None:
+        from aronic_core.ratelimit import RateLimiter
+        _rate_limiter=RateLimiter(limit=180,window=60)
+    return _rate_limiter.allow(key)
+
 def v4_status():
     import shutil
     mem = _v4_memory()
@@ -4338,6 +4362,9 @@ def v4_status():
             "pending_approvals": _v4_approvals().pending(),
             "usage": _v4_usage().status(),
             "backups": _v4_backup().list()[:5],
+            "provider": _provider_registry().public_config(),
+            "platform": __import__("aronic_core.platform_info",
+                fromlist=["platform_info"]).platform_info(),
             "health": health}
 
 
@@ -4686,7 +4713,12 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(502, {"ok": False, "error": str(exc)})
                 return
             self._send_json(200, result)
-        elif path.startswith(("/api/v4/", "/api/v5/")):
+        elif path.startswith(("/api/v4/", "/api/v5/", "/api/agent",
+                                  "/api/providers")):
+            if not _rate_ok(self.client_address[0]):
+                self._send_json(429, {"ok": False,
+                    "error": "bohat zyada requests; thoda ruk kar try karo"})
+                return
             if not self._require_pin():
                 return
             body = self._read_body(262144)
@@ -4695,9 +4727,23 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             try:
                 data = json.loads(body.decode("utf-8")) if body else {}
-                result = (self._handle_v5(path, data)
-                          if path.startswith("/api/v5/")
-                          else self._handle_v4(path, data))
+                if path == "/api/agent":
+                    result = self._handle_unified_agent(data)
+                elif path == "/api/providers":
+                    result = self._handle_providers(data)
+                else:
+                    result = (self._handle_v5(path, data)
+                              if path.startswith("/api/v5/")
+                              else self._handle_v4(path, data))
+                try:
+                    from aronic_core.audit import AuditLog
+                    AuditLog(_core_audit_path()).record(
+                        "api", path=path,
+                        action=str(data.get("action") or ""),
+                        ok=bool(result.get("ok", True))
+                        if isinstance(result, dict) else True)
+                except Exception:
+                    pass
             except (ValueError, KeyError, PermissionError) as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
                 return
@@ -4863,6 +4909,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     priority=data.get("priority", 0),
                     timeout=data.get("timeout", 120),
                     retries=data.get("retries", 1))}
+            if action == "edit_draft":
+                return {"ok": True, "draft": ws.edit_draft(
+                    data.get("id"), text=data.get("text"),
+                    recipient=data.get("recipient"),
+                    subject=data.get("subject"))}
+            if action == "delivery_log":
+                return {"ok": True, "items": ws.delivery_log(
+                    int(data.get("limit", 50)))}
             if action == "decide":
                 return {"ok": True, "task": agent.decide(
                     data.get("id"), data.get("step", 0),
@@ -4938,6 +4992,52 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     "stopped": _v4_agent().stopped}
         raise ValueError("unknown v4 endpoint")
 
+    def _handle_unified_agent(self, data):
+        """Chat, voice and dashboard all use the same AgentManager."""
+        source = str(data.get("source") or "dashboard")
+        if source not in ("chat", "voice", "dashboard"):
+            raise ValueError("source chat/voice/dashboard ho")
+        agent = _v4_agent()
+        action = str(data.get("action") or "plan")
+        if action == "plan":
+            return {"ok": True, "source": source, "task": agent.plan_goal(
+                data.get("goal") or data.get("command") or data.get("text"),
+                priority=data.get("priority", 0),
+                timeout=data.get("timeout", 120),
+                retries=data.get("retries", 1))}
+        if action == "decide":
+            return {"ok": True, "source": source, "task": agent.decide(
+                data.get("id"), data.get("step", 0),
+                bool(data.get("approve")))}
+        if action == "start":
+            return {"ok": True, "source": source,
+                    "task": agent.start(data.get("id"))}
+        if action == "cancel":
+            return {"ok": True, "source": source,
+                    "task": agent.cancel(data.get("id"))}
+        if action == "stop":
+            return {"ok": True, "source": source, **agent.emergency_stop()}
+        if action == "history":
+            return {"ok": True, "source": source,
+                    "history": agent.history(50)}
+        return {"ok": True, "source": source, "tasks": agent.list(20),
+                "stopped": agent.stopped}
+
+    def _handle_providers(self, data):
+        reg = _provider_registry()
+        action = str(data.get("action") or "status")
+        if action == "test":
+            return {"ok": True, "test": reg.test_connection(),
+                    "config": reg.public_config()}
+        if action == "switch":
+            cfg = reg.switch(mode=data.get("mode"),
+                             provider=data.get("provider"),
+                             model=data.get("model"),
+                             timeout=data.get("timeout"))
+            _save_provider_config()
+            return {"ok": True, "config": cfg}
+        return {"ok": True, "config": reg.public_config()}
+
     def _handle_v5(self, path, data):
         """ARONIC AI communication center: connectors/projects/workflows."""
         ws = _v5_workstation()
@@ -4970,6 +5070,14 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             if action == "drafts":
                 return {"ok": True, "drafts": ws.drafts(
                     data.get("status"))}
+            if action == "edit_draft":
+                return {"ok": True, "draft": ws.edit_draft(
+                    data.get("id"), text=data.get("text"),
+                    recipient=data.get("recipient"),
+                    subject=data.get("subject"))}
+            if action == "delivery_log":
+                return {"ok": True, "items": ws.delivery_log(
+                    int(data.get("limit", 50)))}
             if action == "decide":
                 return ws.decide_draft(data.get("id"),
                                        bool(data.get("approve")))

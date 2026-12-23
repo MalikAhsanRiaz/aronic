@@ -498,6 +498,9 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="v5RepliesBtn" type="button">Pending replies</button>
         <button class="btn" id="v5DraftsBtn" type="button">Drafts approve</button>
         <button class="btn" id="v5NotifyBtn" type="button">Notifications</button>
+        <button class="btn" id="providerBtn" type="button">AI provider</button>
+        <button class="btn" id="providerTestBtn" type="button">Provider test</button>
+        <button class="btn" id="deliveryBtn" type="button">Sent/failed</button>
       </div>
       <div class="field">
         <label for="v5ProjectInput">Active project</label>
@@ -1436,7 +1439,12 @@ if($("v5DraftsBtn")) $("v5DraftsBtn").onclick=async()=>{
       if(x.source) row.append(el("div","small","Source: "+
         (x.source.from||"")+" "+(x.source.subject||"")+" — "+
         (x.source.text||"")));
-      row.append(el("div","",x.text));
+      const edit=el("textarea","",x.text); edit.rows=3;
+      edit.setAttribute("aria-label","Draft edit karo");
+      const save=el("button","btn","Draft save"); save.type="button";
+      save.onclick=async()=>v5Show(await v4Call("/api/v5/connectors",
+        {action:"edit_draft",id:x.id,text:edit.value}));
+      row.append(edit,save);
       const approve=el("button","btn","Approve & send");
       approve.type="button";
       approve.onclick=async()=>v5Show(await v4Call("/api/v5/connectors",
@@ -1447,6 +1455,20 @@ if($("v5DraftsBtn")) $("v5DraftsBtn").onclick=async()=>{
       row.append(approve,reject); o.append(row);
     }
   }catch(e){ v5Show("Drafts nahi mile: "+e.message); }};
+if($("providerBtn")) $("providerBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/providers",{action:"status"});
+    v5Show("Mode: "+d.config.mode+" | Provider: "+d.config.provider+
+      " | Model: "+d.config.model+"\n"+d.config.cost_disclosure); }
+  catch(e){ v5Show("Provider nahi mila: "+e.message); }};
+if($("providerTestBtn")) $("providerTestBtn").onclick=async()=>{
+  try{ v5Show(await v4Call("/api/providers",{action:"test"})); }
+  catch(e){ v5Show("Provider test fail: "+e.message); }};
+if($("deliveryBtn")) $("deliveryBtn").onclick=async()=>{
+  try{ const d=await v4Call("/api/v5/connectors",{action:"delivery_log"});
+    v5Show(d.items.length?d.items.map(i=>i.status+" "+i.platform+
+      " -> "+i.recipient+" "+(i.detail||"")).join("\n")
+      :"Abhi koi sent/failed record nahi."); }
+  catch(e){ v5Show("Delivery log nahi mila: "+e.message); }};
 if($("v5NotifyBtn")) $("v5NotifyBtn").onclick=async()=>{
   try{ const d=await v4Call("/api/v5/notifications",{action:"list"});
     v5Show(d.items.length?d.items.map(i=>(i.read?"":"● ")+i.title+
