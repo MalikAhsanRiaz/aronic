@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ARONIC AI launcher + local helper endpoints.
+"""Aroni AI launcher + local helper endpoints.
 
 Serves index.html on your own computer and opens it in the browser.
 The AI brain is Ollama running locally; without Ollama, ARONIC still
@@ -1836,10 +1836,10 @@ def _window_score(title, process, parts):
 
 
 def _minimize_aronic(gui, sleeper, target_parts=()):
-    """ARONIC ki apni window peeche karo taake click asal app par lage.
+    """Aroni AI ki apni window peeche karo taake click asal app par lage.
 
-    Sirf asal ARONIC window: desktop app ka exact title "ARONIC AI",
-    ya browser tab jiska title ARONIC se shuru ho. Pehle title mein
+    Sirf asal Aroni AI window: desktop app ka title "Aroni AI" (purana "ARONIC AI" bhi),
+    ya browser tab jiska title Aroni/ARONIC se shuru ho. Pehle title mein
     "aronic" anay wali KOI bhi window minimize ho jati thi — code
     editor mein khuli aronic.py ya folder wali window bhi. Aur jab
     Chrome hi saamne lana ho to Chrome window minimize nahi karni,
@@ -1853,8 +1853,8 @@ def _minimize_aronic(gui, sleeper, target_parts=()):
         for window in windows or []:
             title = str(getattr(window, "title", "") or "")
             low = title.lower().strip()
-            is_desktop = low == "aronic ai"
-            is_browser_tab = low.startswith("aronic") and \
+            is_desktop = low in ("aroni ai", "aronic ai")
+            is_browser_tab = low.startswith(("aroni", "aronic")) and \
                 any(browser in low for browser in
                     ("google chrome", "microsoft edge", "firefox",
                      "brave", "opera"))
@@ -1870,7 +1870,7 @@ def _minimize_aronic(gui, sleeper, target_parts=()):
                 if hwnd:
                     ctypes.windll.user32.ShowWindow(hwnd, 6)
             sleeper(0.15)
-            _visual_log("ARONIC window peeche kar di.")
+            _visual_log("Aroni AI window peeche kar di.")
             return True
     except Exception as exc:
         _visual_log("ARONIC minimize fail: %s" % exc)
@@ -4198,7 +4198,7 @@ def core_status():
 
 
 # ------------------------------------------------------------------
-# ARONIC V4: memory, plugins, tasks, stop, health (PIN protected)
+# Aroni AI: memory, plugins, tasks, stop, health (PIN protected)
 # ------------------------------------------------------------------
 _v4_state = {}
 
@@ -4585,7 +4585,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/v4/stop":
             stopped = _v4_tasks().stop_all()
             return {"ok": True, "stopped_tasks": stopped,
-                    "message": "Aronic Stop: sab ruk gaya"}
+                    "message": "Aroni Stop: sab ruk gaya"}
         if path == "/api/v4/memory":
             action = str(data.get("action") or "search")
             mem = _v4_memory()
@@ -4854,7 +4854,7 @@ def make_server(port, directory=HERE, lan=False, pin=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Run ARONIC AI locally")
+    parser = argparse.ArgumentParser(description="Run Aroni AI locally")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help="port to serve on (default: %(default)s)")
     parser.add_argument("--no-browser", action="store_true",
@@ -4878,7 +4878,7 @@ def main(argv=None):
 
     config = server.aronic_config
     url = "http://127.0.0.1:%d/" % config.port
-    print("ARONIC AI is running at", url)
+    print("Aroni AI is running at", url)
     if args.lan:
         print("Mobile remote ON hai. Phone ko usi WiFi par rakho aur ye kholo:")
         print("  ", config.mobile_url())

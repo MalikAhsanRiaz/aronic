@@ -1,4 +1,4 @@
-# ARONIC AI
+# Aroni AI
 
 ### Tumhara apna AI character — dost bhi, bodyguard bhi
 
@@ -9,7 +9,7 @@
 [![Kali Linux](https://img.shields.io/badge/Kali-Linux-557C94?logo=kalilinux&logoColor=white)](#kali-linux-installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Main ek aisa AI banana chahta tha jo sirf chat box na ho. ARONIC screen par
+Main ek aisa AI banana chahta tha jo sirf chat box na ho. Aroni screen par
 zinda lagta hai, awaz mein baat karta hai, tumhein yaad rakhta hai, Roman Urdu
 mein jawab deta hai — aur saath mein tumhari hifazat bhi karta hai.
 
@@ -18,7 +18,7 @@ koi monthly fees nahi, chat kahin bahir nahi jati, offline bhi chalega.
 Ya apni muft **Gemini key** lagao to dimagh **Gemini Flash cloud** par
 chala jata hai aur jawab Stonic ki tarah fori ata hai (internet lazmi,
 baat Google ko jati hai). Default **Auto** hai: key ho to cloud, warna
-local. Ollama band ho aur key bhi na ho to ARONIC demo mode mein phir
+local. Ollama band ho aur key bhi na ho to Aroni demo mode mein phir
 bhi baat kar leta hai.
 
 > **Short mein:** voice + memory + personality + security tools, sab ek hi
@@ -28,9 +28,9 @@ bhi baat kar leta hai.
 
 ## Screenshot
 
-![ARONIC AI screenshot](docs/screenshot.png)
+![Aroni AI screenshot](docs/screenshot.png)
 
-*ARONIC ka living core, personality modes aur Guardian tools ek hi screen par.*
+*Aroni ka living core, personality modes aur Guardian tools ek hi screen par.*
 
 ---
 
@@ -39,7 +39,7 @@ bhi baat kar leta hai.
 | Feature | Kya karta hai |
 | --- | --- |
 | **Living core** | Black/red sci-fi core jo idle, sunte, sochte aur bolte waqt alag andaaz mein harkat karta hai |
-| **Voice chat** | Mic se bolo, ARONIC sunega; jawab **asal insani neural awaz** mein dega — Asad (mardana) ya Uzma (zanana), jo pasand ho chuno |
+| **Voice chat** | Mic se bolo, Aroni sunega; jawab **asal insani neural awaz** mein dega — Asad (mardana) ya Uzma (zanana), jo pasand ho chuno |
 | **Room mode** | Door se **“Aronic”** bol kar bulao — mic musalsal sunta hai, lekin sirf naam sun kar jaagta hai, baaki baat ignore |
 | **Roman Urdu replies** | Jawab pehle Roman Urdu mein ata hai, chahe tum English mein likho. Technical alfaaz English mein reh sakte hain |
 | **Local AI brain** | Ollama se judta hai aur tumhare pull kiye hue models khud list mein ajate hain |
@@ -51,18 +51,18 @@ bhi baat kar leta hai.
 | **PC control (visual)** | Har kaam screen par saamne hota hai: desktop app khulti hai, naam search type hota hai, message aankhon ke saamne type hota hai, browser mein search type hoti dikhti hai. Laptop ki koi bhi installed app naam bol kar khul jati hai, har step bol kar batata hai |
 | **Auto mode (hands-free)** | Default OFF. ON karo to message type karke khud send aur call par tumhari baat khud bol dega — warning ke saath. OFF ho to message par pehle haan poochhega, haan bolo to type karke bhej dega; call ka hukm milay to call button khud click karega |
 | **Choice poochhna** | Kai account/profile, kai milti julti apps, kai files ya ganay ke kai natayej hon to pehle awaz + chat mein poochhta hai konsa wala — number ya naam bolo, pasand yaad rehti hai. "Profile badlo" bolo to dobara poochhega |
-| **Mobile remote** | `--lan` se phone (usi WiFi) par ARONIC khulta hai, PIN ke saath. Bahir se Tailscale |
+| **Mobile remote** | `--lan` se phone (usi WiFi) par Aroni khulta hai, PIN ke saath. Bahir se Tailscale |
 | **Custom personality** | Naam, andaaz aur khaas hidayat khud likho |
 | **Mood + greeting** | Core ka rang mood se badalta hai, salaam waqt ke hisaab se |
 | **Morning briefing** | Waqt, tareekh, mausam (Open-Meteo, muft), aaj ke reminder aur plan |
-| **Reminders + timer** | Awaz se reminder/timer lagao, waqt par ARONIC bol kar yaad dilayega |
+| **Reminders + timer** | Awaz se reminder/timer lagao, waqt par Aroni bol kar yaad dilayega |
 | **Screen awareness** | Tum ijazat do to screen ki tasveer le kar vision model (llava) se samjhaye |
 | **File search** | Downloads/Documents/Desktop mein file dhoond kar khol de |
 | **Clipboard, news, system** | Clipboard parhe/khulasa kare, BBC Urdu khabrain sunaye, battery/CPU/RAM bataye |
 | **Power control** | PC lock/sleep/restart/band — hamesha pehle confirm |
 | **Quick actions** | YouTube, GitHub, portfolio, Gmail waghera ek tap par |
 | **Desktop app** | Browser ke baghair apni window mein khulta hai — `ARONIC.exe` bana kar Desktop par lagao, double click aur hazir |
-| **Windows autostart** | Laptop on hote hi ARONIC khud jaag jata hai (optional) |
+| **Windows autostart** | Laptop on hote hi Aroni khud jaag jata hai (optional) |
 | **Privacy first** | Local mode mein chat sirf tumhare PC par rehti hai, Guardian checks device par hote hain, memory browser mein rehti hai. Asad/Uzma awaz ke liye jawab ka text Microsoft ko, aur Gemini dimagh/Charon chuno to baat Google ko jati hai — ye tumhari marzi se on hota hai |
 
 ---
@@ -76,11 +76,11 @@ bhi baat kar leta hai.
 | **Browser** | Chrome ya Edge recommended hai, khaas taur par voice ke liye |
 | **AI brain** | [Ollama](https://ollama.com/download) + `llama3.2` model (takreeban 2 GB download) |
 | **RAM** | 8 GB recommended. Zyada RAM ho to bara model bhi aaram se chalega |
-| **Disk space** | Model ke liye takreeban 2 GB, ARONIC khud bohat halka hai |
+| **Disk space** | Model ke liye takreeban 2 GB, Aroni khud bohat halka hai |
 | **Microphone** | Optional — sirf voice chat ke liye. Likh kar bhi baat ho sakti hai |
-| **Internet** | Pehli dafa Python, Ollama aur model download ke liye — aur asal insani neural awaz (Asad/Uzma) ke liye har jawab par. Internet na ho to ARONIC khud browser voice par chala jata hai, baaki sab offline chalta hai |
+| **Internet** | Pehli dafa Python, Ollama aur model download ke liye — aur asal insani neural awaz (Asad/Uzma) ke liye har jawab par. Internet na ho to Aroni khud browser voice par chala jata hai, baaki sab offline chalta hai |
 
-> Ollama na bhi ho to ARONIC khul jayega aur demo mode chalega. Asal samajhdar
+> Ollama na bhi ho to Aroni khul jayega aur demo mode chalega. Asal samajhdar
 > jawabon ke liye Ollama + model zaroor lagao.
 
 ---
@@ -110,12 +110,12 @@ bhi baat kar leta hai.
    ollama pull qwen3:8b
    ```
 
-   Ye ARONIC ka default local model hai (takreeban 5 GB, 16 GB RAM behtar; 8 GB par sust ho to `ollama pull llama3.2:1b` fallback hai). ARONIC isay khud default chun lega.
+   Ye Aroni ka default local model hai (takreeban 5 GB, 16 GB RAM behtar; 8 GB par sust ho to `ollama pull llama3.2:1b` fallback hai). Aroni isay khud default chun lega.
 
-### Step 3 — ARONIC chalao
+### Step 3 — Aroni chalao
 
 1. Is project ko download karke folder kholo. Folder ko aisi jagah rakho jahan
-   wo hamesha rahe, misal `C:\ARONIC`.
+   wo hamesha rahe, misal `C:\Aroni`.
 2. Folder mein Command Prompt kholo aur chalao:
 
    ```bat
@@ -123,41 +123,41 @@ bhi baat kar leta hai.
    ```
 
 3. Browser khud khul jayega. Upar **Ollama online** likha aye to samjho
-   ARONIC ka dimagh jud gaya hai.
+   Aroni ka dimagh jud gaya hai.
 
 Bas. Ab **Bolo** dabao aur bolo, ya neeche likh kar bhejo.
 
 ### Ek click se chalana
 
 Roz command likhne ka dil na kare to folder mein mojood
-**`START-ARONIC.bat`** par double click kar do. Ye Ollama bhi chala dega aur
-ARONIC bhi khol dega.
+**`START-Aroni.bat`** par double click kar do. Ye Ollama bhi chala dega aur
+Aroni bhi khol dega.
 
 ---
 
-## Windows Autostart — laptop on hote hi ARONIC jaage
+## Windows Autostart — laptop on hote hi Aroni jaage
 
-Agar tum chahte ho ke laptop khulte hi ARONIC khud hazir ho jaye:
+Agar tum chahte ho ke laptop khulte hi Aroni khud hazir ho jaye:
 
 1. Pehle upar wale steps se Python aur Ollama install kar lo, aur ek dafa
    `python aronic.py` chala kar check kar lo ke sab theek hai.
-2. ARONIC folder ko usi jagah rehne do jahan tum ne rakha hai.
+2. Aroni folder ko usi jagah rehne do jahan tum ne rakha hai.
 3. **`INSTALL-AUTOSTART.bat`** par double click karo.
 4. "Ho gaya" likha aye to samjho autostart lag gaya.
 
-Ab har dafa Windows mein login hote hi Ollama chalega aur ARONIC browser mein
+Ab har dafa Windows mein login hote hi Ollama chalega aur Aroni browser mein
 khul jayega.
 
 **Autostart band karna ho** to **`REMOVE-AUTOSTART.bat`** chala do.
 
-> Note: autostart tumhare ARONIC folder ki jagah yaad rakhta hai. Folder ko
+> Note: autostart tumhare Aroni folder ki jagah yaad rakhta hai. Folder ko
 > kahin aur move karo to `INSTALL-AUTOSTART.bat` dobara chala lena.
 
 ---
 
-## Windows App Tareeqa — ARONIC ko asal app banao
+## Windows App Tareeqa — Aroni ko asal app banao
 
-Har dafa browser mein khulna pasand nahi? ARONIC ko asal Windows app bana
+Har dafa browser mein khulna pasand nahi? Aroni ko asal Windows app bana
 lo. Ek dafa banana hai, phir roz sirf Desktop par double click — apni
 window mein khulega, browser ka koi chakkar nahi, aur Python ki bhi
 zaroorat nahi rahegi.
@@ -170,20 +170,20 @@ zaroorat nahi rahegi.
 - Ollama install ho aur `ollama pull qwen3:8b` ho chuka ho (Step 2)
 - Pehli dafa internet — app banane wale packages download honge
 
-### Step 1 — ARONIC download karo
+### Step 1 — Aroni download karo
 
 1. GitHub par is repo ke upar **Code** wala hara button dabao.
 2. **Download ZIP** par click karo.
 3. Download hui zip file par right click karke **Extract All** karo.
 4. Nikla hua folder aisi jagah rakho jahan wo hamesha rahe, misal
-   `C:\ARONIC`. Folder ka naam saaf rakho, ajeeb nishan na hon.
+   `C:\Aroni`. Folder ka naam saaf rakho, ajeeb nishan na hon.
 
 > Zip ke andar se seedha chalane ki koshish mat karna — pehle extract
 > karna zaroori hai, warna app nahi banegi.
 
 ### Step 2 — App banao (BUILD-APP.bat)
 
-1. ARONIC folder kholo.
+1. Aroni folder kholo.
 2. **`BUILD-APP.bat`** par double click karo.
 3. Kaali window khulegi aur likha ayega ke app ban rahi hai. Ye khud
    teen packages install karega — `pywebview` (app ki window),
@@ -199,18 +199,18 @@ App tumhein folder ke andar **`dist`** naam ke folder mein milegi:
 
 ### Step 3 — App install karo (INSTALL-APP.bat)
 
-1. Wapis ARONIC folder mein **`INSTALL-APP.bat`** par double click karo.
+1. Wapis Aroni folder mein **`INSTALL-APP.bat`** par double click karo.
 2. Ye app ko **Desktop** par copy kar dega aur **Start Menu** mein bhi
-   "ARONIC AI" laga dega.
-3. Phir poochhega: *"Laptop on hote hi ARONIC khud khule? (Y/N)"*
-   - **Y** likh kar Enter dabao to har dafa login hote hi ARONIC khud
+   "Aroni AI" laga dega.
+3. Phir poochhega: *"Laptop on hote hi Aroni khud khule? (Y/N)"*
+   - **Y** likh kar Enter dabao to har dafa login hote hi Aroni khud
      jaag jayega.
    - **N** dabao to sirf tab khulega jab tum khud chalao ge.
-4. "Ab Desktop par ARONIC par double click karo" likha aye to tayyar hai.
+4. "Ab Desktop par Aroni par double click karo" likha aye to tayyar hai.
 
 ### Step 4 — App chalao
 
-Desktop par **ARONIC** par double click karo. Apni window khulegi —
+Desktop par **Aroni** par double click karo. Apni window khulegi —
 zinda core, chat, modes, Guardian tools, sab kuch. Upar **Ollama
 online** likha aye to dimagh jud gaya hai, baat shuru karo.
 
@@ -219,15 +219,15 @@ online** likha aye to dimagh jud gaya hai, baat shuru karo.
 
 ### App hatana ho to (Uninstall)
 
-ARONIC koi registry mein ghusne wala program nahi hai, hatana asaan hai:
+Aroni koi registry mein ghusne wala program nahi hai, hatana asaan hai:
 
 1. Desktop se `ARONIC.exe` delete kar do.
-2. Start Menu wala shortcut hata do: Start Menu mein "ARONIC AI" par
+2. Start Menu wala shortcut hata do: Start Menu mein "Aroni AI" par
    right click karke file ki jagah kholo aur shortcut delete kar do.
 3. Autostart lagaya tha to wo bhi hatao — keyboard par
    **Windows + R** dabao, `shell:startup` likh kar Enter karo, aur
-   wahan se "ARONIC AI" shortcut delete kar do.
-4. Chaho to ARONIC folder bhi delete kar do. Ollama aur model alag
+   wahan se "Aroni AI" shortcut delete kar do.
+4. Chaho to Aroni folder bhi delete kar do. Ollama aur model alag
    hain, wo tumhare laptop par rehte hain — hatane hon to Windows
    Settings se Ollama uninstall karo.
 
@@ -240,7 +240,7 @@ ARONIC koi registry mein ghusne wala program nahi hai, hatana asaan hai:
   Edge ke saath ajata hai).
 - Room mode ka mic app window mein WebView2 ki mic ijazat par munhasir
   hai. Agar wahan mic na chale to room mode ke liye browser wala
-  tareeqa (`START-ARONIC.bat`) istemal karo, baaki sab app mein
+  tareeqa (`START-Aroni.bat`) istemal karo, baaki sab app mein
   chalega.
 - Asal jawabon ke liye Ollama ka chal raha hona zaroori hai. Ollama ki
   Windows app aam taur par khud background mein chalti rehti hai; band
@@ -248,9 +248,9 @@ ARONIC koi registry mein ghusne wala program nahi hai, hatana asaan hai:
 
 ---
 
-## Offline Tareeqa — internet ke baghair ARONIC
+## Offline Tareeqa — internet ke baghair Aroni
 
-ARONIC is tarah banaya gaya hai ke is ka dimagh tumhare apne laptop mein
+Aroni is tarah banaya gaya hai ke is ka dimagh tumhare apne laptop mein
 rahe. Is liye internet band ho tab bhi zyada tar cheezein chalti hain.
 Bas pehli dafa ki tayyari internet se hoti hai.
 
@@ -262,11 +262,11 @@ Ye sab ek dafa download hota hai, phir laptop mein reh jata hai:
 | --- | --- | --- |
 | Python | python.org | Chhota installer, PATH tick zaroor karna |
 | Ollama | ollama.com | Dimagh chalane wala program |
-| `qwen3:8b` model | `ollama pull qwen3:8b` | Takreeban 5 GB — ARONIC ka default local dimagh |
-| ARONIC khud | GitHub se ZIP | Bohat halka |
+| `qwen3:8b` model | `ollama pull qwen3:8b` | Takreeban 5 GB — Aroni ka default local dimagh |
+| Aroni khud | GitHub se ZIP | Bohat halka |
 | App packages | `BUILD-APP.bat` khud lata hai | pywebview, PyInstaller, edge-tts |
 
-Ye ho jaye to internet band karke bhi ARONIC hazir hai.
+Ye ho jaye to internet band karke bhi Aroni hazir hai.
 
 ### Offline kya chalega, kya nahi
 
@@ -278,18 +278,18 @@ Ye ho jaye to internet band karke bhi ARONIC hazir hai.
 | Memory | **Haan** | Tumhare device par rehti hai, server par jati hi nahi |
 | Guardian tools | **Haan** | Link, password, prompt check — sab device par hota hai |
 | Living core / interface | **Haan** | App aur page dono local hain |
-| Asad / Uzma neural awaz | **Nahi** | Ye awazein Microsoft ki voice service se banti hain. Internet na ho to ARONIC khud **browser voice** par chala jata hai — awaz ayegi, bas robot jaisi lag sakti hai |
+| Asad / Uzma neural awaz | **Nahi** | Ye awazein Microsoft ki voice service se banti hain. Internet na ho to Aroni khud **browser voice** par chala jata hai — awaz ayegi, bas robot jaisi lag sakti hai |
 | Mic se sunna / Room mode | **Shayad nahi** | Browser ki speech recognition ko aam taur par internet chahiye. Offline ho to likh kar baat karo, wo pakki chalegi |
 | Quick actions | **Nahi** | YouTube, Gmail waghera websites hain — internet ke baghair nahi khulengi |
 
 Short mein: **dimagh, memory aur hifazat offline; insani awaz aur mic
-online.** Internet jaye to ARONIC chup nahi hota, bas awaz badal jati
+online.** Internet jaye to Aroni chup nahi hota, bas awaz badal jati
 hai.
 
 ### Offline istemal ki achi aadat
 
 - Model ek dafa pull karke rakh lo, bar bar download nahi karna parta.
-- Laptop on karte hi Ollama background mein chal raha ho to ARONIC
+- Laptop on karte hi Ollama background mein chal raha ho to Aroni
   foran tayyar milta hai.
 - Safar ya load-shedding se pehle ek dafa app khol kar check kar lo ke
   "Ollama online" araha hai.
@@ -304,10 +304,10 @@ Terminal kholo aur ye commands chalao:
 sudo apt update
 sudo apt install -y python3
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen3:8b  # ARONIC ka default model, khud select ho jayega
+ollama pull qwen3:8b  # Aroni ka default model, khud select ho jayega
 ```
 
-Phir ARONIC folder mein ja kar:
+Phir Aroni folder mein ja kar:
 
 ```bash
 python3 aronic.py
@@ -322,7 +322,7 @@ wali command kaafi hai. Voice ke liye Chrome ya Chromium behtar rahega.
 
 ### Baat shuru karna
 
-1. ARONIC chalao (`python aronic.py` Windows par, `python3 aronic.py` Kali par).
+1. Aroni chalao (`python aronic.py` Windows par, `python3 aronic.py` Kali par).
 2. Upar status dekho — **Ollama online** matlab asal model tayyar hai,
    **Demo mode** matlab Ollama band hai aur jawab limited honge.
 3. Model wali list se apna model chuno. Jo model tum ne pull kiya hoga,
@@ -331,9 +331,9 @@ wali command kaafi hai. Voice ke liye Chrome ya Chromium behtar rahega.
 5. Jawab awaz mein sunna ho to voice on rakho, band karna ho to wahi se
    off kar do.
 
-### ARONIC ki awaz — Asad ya Uzma
+### Aroni ki awaz — Asad ya Uzma
 
-ARONIC robot wali awaz mein nahi bolta. Is ke paas do **asal insani neural
+Aroni robot wali awaz mein nahi bolta. Is ke paas do **asal insani neural
 awazein** hain, Microsoft Edge ki Urdu voices:
 
 | Awaz | Kaisi hai |
@@ -342,13 +342,13 @@ awazein** hain, Microsoft Edge ki Urdu voices:
 | **Uzma** | Zanana, narm Urdu lehja |
 | **Browser voice** | Tumhare browser ki apni awaz, bilkul offline |
 
-Awaz badalna ho to **Settings** khol kar **Awaz** wali list se chuno — ARONIC usi awaz
+Awaz badalna ho to **Settings** khol kar **Awaz** wali list se chuno — Aroni usi awaz
 mein salaam karke suna dega, aur tumhari pasand yaad bhi rakh lega.
 
 **Sachi baat:** Asad/Uzma awazein internet se banti hain (jawab ka text
 Microsoft ki voice service ko jata hai, awaz wapis ati hai). Internet band ho
-ya `edge-tts` install na ho to ARONIC khud browser voice par chala jata hai —
-khamosh kabhi nahi rehta. Windows par `START-ARONIC.bat` pehli dafa
+ya `edge-tts` install na ho to Aroni khud browser voice par chala jata hai —
+khamosh kabhi nahi rehta. Windows par `START-Aroni.bat` pehli dafa
 `edge-tts` khud install kar deta hai; Kali par `pip install -r requirements.txt`
 chala lo.
 
@@ -357,7 +357,7 @@ chala lo.
 **Sachi baat pehle:** Stonic fori jawab is liye deta hai ke us ka dimagh
 **cloud** par hai (Google Gemini Live) — baray server, fori jawab, lekin
 internet lazmi aur baat bahir jati hai. Local Ollama tumhare laptop par
-chalta hai, is liye wo cloud jitna fori kabhi nahi ho sakta. ARONIC mein
+chalta hai, is liye wo cloud jitna fori kabhi nahi ho sakta. Aroni mein
 ab dono raastay hain, **Brain** wali list se chuno:
 
 | Brain | Raftaar | Internet | Data |
@@ -368,16 +368,16 @@ ab dono raastay hain, **Brain** wali list se chuno:
 
 Gemini key lagate hi Auto khud cloud dimagh par chala jata hai — wahi
 key jo Charon awaz ke liye lagti hai (neeche wala section). Cloud na
-mile (internet band ya muft had khatam) to ARONIC khud local Ollama par
+mile (internet band ya muft had khatam) to Aroni khud local Ollama par
 gir jata hai, jawab rukta nahi.
 
 Local par bhi raftaar behtar ki hai:
 
 1. **Streaming jawab** — alfaaz bantay hi screen par ate hain aur pehla
-   mukammal jumla bantay hi ARONIC bolna shuru kar deta hai.
+   mukammal jumla bantay hi Aroni bolna shuru kar deta hai.
 2. **Fast mode** (default ON) — chhota tez model khud chun liya jata
    hai, jawab 2-3 jumlon tak mehdood (`num_predict 80`, `num_ctx 2048`).
-3. **Model garam rakha jata hai** — ARONIC khulte hi Ollama model pehle
+3. **Model garam rakha jata hai** — Aroni khulte hi Ollama model pehle
    se load ho jata hai aur 30 minute garam rehta hai (`keep_alive`),
    taake pehla jawab load par na atke.
 
@@ -398,7 +398,7 @@ hai. Jo chahiye, Brain list se chun lo.
 
 ### Hukm par tasdeeq aur har step ki khabar
 
-Awaz se koi baat ya kaam bolo to ARONIC pehle jo suna, wohi bol kar
+Awaz se koi baat ya kaam bolo to Aroni pehle jo suna, wohi bol kar
 tasdeeq karta hai: **"Malik, aap ne kaha: YouTube par gana chalao.
 Abhi kar ke deta hon"** — taake foran pata chale ke us ne kya samjha.
 Phir har step bol kar aur chat mein
@@ -441,23 +441,23 @@ Gemini API key chahiye:
 1. [aistudio.google.com/apikey](https://aistudio.google.com/apikey) kholo
    aur Google account se sign in karo.
 2. **Create API key** dabao, key copy karo.
-3. ARONIC mein **Settings** khol kar **Gemini keys** wale khane mein key lagao aur
+3. Aroni mein **Settings** khol kar **Gemini keys** wale khane mein key lagao aur
    **Save** dabao.
-4. Awaz wali list mein **Charon** chuno — ARONIC usi awaz mein
+4. Awaz wali list mein **Charon** chuno — Aroni usi awaz mein
    salaam karega.
 
 **Sachi baatein:**
 
-- Key sirf tumhare browser mein rehti hai (localStorage). ARONIC use
+- Key sirf tumhare browser mein rehti hai (localStorage). Aroni use
   sirf Google ki voice/Live service ko bhejta hai, kahin aur nahi, aur key
   kisi file ya GitHub par nahi jati. Key hatani ho to **Key hatao** dabao.
 - Charon awaz ke liye internet lazmi hai, aur jawab ka text Google ko
-  jata hai. Internet band ho, key na ho ya Google jawab na de to ARONIC
+  jata hai. Internet band ho, key na ho ya Google jawab na de to Aroni
   khud **Asad** awaz par, phir browser voice par gir jata hai — khamosh
   kabhi nahi rehta.
 - Muft key ki had hoti hai (roz ke istemal ki limit). **Ek se zyada
   keys** comma laga kar ek saath de sakte ho (`key1, key2, key3`) —
-  ek par limit (429) aye to ARONIC us key ko cooldown par daal kar
+  ek par limit (429) aye to Aroni us key ko cooldown par daal kar
   khud agli key try karta hai. Sab keys limit par hon to dimagh khud
   local Ollama par aur awaz Asad par chali jati hai, sirf ek chhota
   note ata hai, aur cooldown khatam honay tak Gemini ko bar bar nahi
@@ -482,12 +482,12 @@ Haath lagaye baghair baat karni ho to **Room mode** on karo:
    jo bolo ge, wahi hukm hai.
 4. Sirf **“Aronic”** bolo to core jaag jayega aur 9 second hukm ka intezar
    karega. Naam ke baghair boli gayi baat ignore ho jati hai, taake room ki
-   aam baat cheet par ARONIC beech mein na bol pare.
+   aam baat cheet par Aroni beech mein na bol pare.
 5. “Hey Aronic” aur “Aronic suno” bhi chalta hai. Naam thora alag sunai de
    (Aronik waghera) to bhi pehchanne ki koshish hoti hai.
 
 Upar hari batti aur “Room mode sun raha hai” wala nishan batata hai ke mic
-on hai. ARONIC jab khud bol raha ho to sunna band kar deta hai, taake apni
+on hai. Aroni jab khud bol raha ho to sunna band kar deta hai, taake apni
 awaz sun kar khud jaag na jaye — jawab khatam hote hi khud dobara sunne
 lagta hai.
 
@@ -511,7 +511,7 @@ hain — browser ki **ur-PK Urdu pehchan** (bolte hi alfaaz screen par
 jeet-ta hai. Aadha suna jumla bhi qabool hai, kam confidence par bhi
 reject nahi hota, aur Urdu script mein aya hukm (یوٹیوب پر گانا چلاؤ)
 khud Roman Urdu hukm ban kar chal jata hai. Kuch saaf na mile to
-ARONIC **"dobara bolo" kabhi nahi kehta** — khamoshi se do dafa phir
+Aroni **"dobara bolo" kabhi nahi kehta** — khamoshi se do dafa phir
 sunta hai, phir jo best guess mila wohi chala deta hai. Live guftagu
 mein bhi yehi race chalti hai, is liye jawab foran ata hai.
 
@@ -519,7 +519,7 @@ mein bhi yehi race chalti hai, is liye jawab foran ata hai.
   **Base** tez aur saaf (default, recommended), **Small** sab se saaf
   lekin sust. Pehli dafa chuna hua model download hoga (tiny ~75 MB,
   base ~145 MB, small ~500 MB), us ke baad sab offline hai.
-  `START-ARONIC.bat` faster-whisper khud install/update kar deta hai.
+  `START-Aroni.bat` faster-whisper khud install/update kar deta hai.
 - Bolo, khamoshi (1.4 second) par recording khud ruk jayegi, lekin kam
   se kam 1.2 second record lazmi hai taake jumla beech mein kat na jaye.
   Upar volume wali patti dikhati hai ke mic tumhari awaz pakar raha hai,
@@ -529,10 +529,10 @@ mein bhi yehi race chalti hai, is liye jawab foran ata hai.
   jo saaf text de wahi ruk jati hai.
 - Agar kabhi **"Whisper fail: open() got an unexpected keyword argument
   'metadata_errors'"** aye to ye puranay PyAV (`av`) package ka bug hai.
-  ARONIC ab recording ko WAV bana kar khud decode karta hai, is liye ye
+  Aroni ab recording ko WAV bana kar khud decode karta hai, is liye ye
   error ana hi nahi chahiye; phir bhi aye to Command Prompt mein chalao:
-  `pip install -U av faster-whisper` aur ARONIC dobara kholo.
-- Whisper install na ho to ARONIC khud browser wali pehchan par chala jata
+  `pip install -U av faster-whisper` aur Aroni dobara kholo.
+- Whisper install na ho to Aroni khud browser wali pehchan par chala jata
   hai — sunna band nahi hota. Upar "Sunna:" wali line batati hai konsa chal raha hai.
 - Room mode pehle browser pehchan se naam sunta hai; wo na ho ya bar bar
   fail ho to khud Whisper chunks (4 second record karke) par chala jata
@@ -550,9 +550,9 @@ pukarna bhi zaroori nahi:
   na alag awaz banne ka — is liye jawab foran shuru ho jata hai, 20
   second bolne par 42 second sochne wala masla nahi rehta.
 - Google ka server khud samajhta hai kab tumhari baat khatam hui
-  (server VAD). ARONIC bol raha ho aur tum beech mein bolo to wo
+  (server VAD). Aroni bol raha ho aur tum beech mein bolo to wo
   **foran chup karke sunega** (barge-in).
-- Jo tum ne kaha aur jo ARONIC ne bola, dono **chat mein transcript**
+- Jo tum ne kaha aur jo Aroni ne bola, dono **chat mein transcript**
   ki surat mein nazar ate hain. Upar wali line pehli awaz tak ka waqt
   bhi batati hai.
 - App khulte hi Live session **pehle se garam** ho jata hai (mic tab
@@ -572,7 +572,7 @@ pukarna bhi zaroori nahi:
   hai. Ye tumhari marzi se on hota hai — band karna ho to **Gemini
   Live** button OFF kar do, phir sab local/private rasta chalega.
 - Muft key ki had hoti hai. Had aa jaye, key na ho ya connection fail
-  ho jaye to ARONIC sach bata kar khud **purana Live rasta** (browser
+  ho jaye to Aroni sach bata kar khud **purana Live rasta** (browser
   Urdu pehchan + Whisper + Asad awaz) chala deta hai — baat rukti nahi,
   bas jawab thora sust ho jata hai.
 - Live model Google badal sakta hai; is liye fallback models ki list
@@ -587,10 +587,10 @@ Gemini Live band ho ya key na lagi ho to ye local rasta chalta hai.
 **Live** wala button on karo (Room mode khud saath on ho jata hai), ek
 dafa **"Aronic"** bolo, phir bas baat karte raho:
 
-- Jawab khatam hote hi ARONIC khud dobara sunna shuru kar deta hai —
+- Jawab khatam hote hi Aroni khud dobara sunna shuru kar deta hai —
   har dafa button dabana ya naam lena zaroori nahi.
 - Jawab chhota aur dost jaisa hota hai (1-2 jumlay), lambi list nahi.
-- ARONIC bol raha ho aur tum beech mein bolna shuru kar do to wo
+- Aroni bol raha ho aur tum beech mein bolna shuru kar do to wo
   **chup karke tumhein sunega** (barge-in), phir tumhari nayi baat ka
   jawab dega.
 - Lambi baat par beech mein "haan, sun raha hoon" jaisi chhoti tasdeeq
@@ -604,7 +604,7 @@ bohat unchi ho ya room mein shor ho to kabhi apni goonj par ruk sakta
 hai ya tumhari awaz miss kar sakta hai — aisi surat mein thora saaf aur
 uncha bolo.
 
-### PC control — bolo, ARONIC kar dega
+### PC control — bolo, Aroni kar dega
 
 Awaz ya likh kar hukm do, chat mein har kaam ka log bhi ayega:
 
@@ -631,7 +631,7 @@ Registry jaisay khatarnak system tools block hain. Browser profiles ke
 sirf naam parhe jate hain, password kabhi nahi. Message default mein
 **kabhi khud send nahi hota** — type karke ruk jata hai.
 
-**ARONIC Eyes — dekh kar click:** ab ye sirf WhatsApp tak nahi, har
+**Aroni Eyes — dekh kar click:** ab ye sirf WhatsApp tak nahi, har
 app aur site par hai. Pehle Windows UI Automation (`uiautomation` /
 `pywinauto`, BUILD-APP.bat khud laga deta hai — na lage to build nahi
 rukta) se asal hisse naam/type se pehchane jate hain: WhatsApp ka
@@ -640,7 +640,7 @@ message khana, Send aur call button; browser mein YouTube/Facebook/
 Instagram/Google/Mail/X/GitHub ka search khana aur query wala natija;
 kisi bhi app ka search/likhne wala hisa; aur Windows Settings ka
 search khana aur topic wali setting. Click hamesha usi hisse ke exact
-center par hota hai, mouse saamne chalta dikhta hai aur ARONIC bolta
+center par hota hai, mouse saamne chalta dikhta hai aur Aroni bolta
 hai "Dekh kar click kar raha hon". UIA na mile to screenshot OCR
 (pytesseract, warna easyocr — dono optional) se likha hua lafz, phir
 icon ki tasveer se template matching, aur aakhir mein purana
@@ -648,13 +648,13 @@ coordinate wala rasta chalta hai. Click ke baad screen dobara parh kar
 verify bhi hota hai; verify saaf fail ho to doosra candidate try hota
 hai.
 
-**Pakka tareeqa:** app khulne ke baad ARONIC pehle us ki window ko
+**Pakka tareeqa:** app khulne ke baad Aroni pehle us ki window ko
 saamne la kar bari (maximize) karta hai — pehle yehi masla tha ke app
-khul jati thi lekin ARONIC ki window samne rehti thi aur click/type
+khul jati thi lekin Aroni ki window samne rehti thi aur click/type
 wahin lagta tha. Search khana kai jagah aur keyboard shortcuts
 (Ctrl+F/Ctrl+N) se focus hota hai, naam aur message type karke
 **parh kar confirm** bhi hota hai ke asal mein likha gaya; na likha
-jaye to paste wala tareeqa, phir bhi na ho to ARONIC bol kar batata
+jaye to paste wala tareeqa, phir bhi na ho to Aroni bol kar batata
 hai kahan ruka — khamosh kabhi nahi rehta. Har step chat + screen
 overlay par dikhta hai aur `visual.log` file mein bhi likha jata hai
 (Windows par `%APPDATA%\ARONIC AI\visual.log`), fail ho to screen ki
@@ -672,7 +672,7 @@ ho to Settings mein **Settings reset karo** dabao — confirm karne par
 backup file aur app ki settings dono saaf ho jati hain.
 
 **Sachi had:** desktop app ka layout badal jaye to click miss ho sakta
-hai, lekin ab ARONIC wo miss pakar kar bol deta hai aur doosra tareeqa
+hai, lekin ab Aroni wo miss pakar kar bol deta hai aur doosra tareeqa
 try karta hai. App pehle se login ho to sab se behtar chalta hai. Ek
 hi naam ki kai chats hon to pehli chat khulti hai, is liye pura naam
 bolo. Asal window/click ka confirm tumharay laptop par hi hoga.
@@ -702,7 +702,7 @@ ON karne par pehle warning ayegi, kyunke phir:
   wali. Saaf awaz ke liye **VB-CABLE** lagao:
   1. vb-audio.com/Cable se VB-CABLE download karke install karo, PC restart.
   2. Windows Sound settings mein playback device **CABLE Input** rakho jab
-     call par bolna ho (ARONIC ki awaz cable mein jayegi).
+     call par bolna ho (Aroni ki awaz cable mein jayegi).
   3. WhatsApp call ki mic setting mein **CABLE Output** chuno.
   4. Kaam ho jaye to playback wapis apne speaker par kar do.
 - WhatsApp automation un ki sharaait (ToS) ke khilaf ja sakti hai — ye tum
@@ -710,7 +710,7 @@ ON karne par pehle warning ayegi, kyunke phir:
   apne account par, tumhare kehne par chalta hai.
 - Mouse screen ke corner mein le jao to pyautogui ruk jata hai (failsafe).
 
-### Mobile remote — phone se ARONIC
+### Mobile remote — phone se Aroni
 
 PC par chalao:
 
@@ -719,7 +719,7 @@ python aronic.py --lan
 ```
 
 Console par mobile URL aur 6 hindsay wala **PIN** ayega. Wahi URL aur PIN
-PC wali ARONIC screen par QR code ke saath bhi
+PC wali Aroni screen par QR code ke saath bhi
 dikhega. Phone ko **usi WiFi** par rakho, QR scan karo ya URL likho, PIN
 lagao — ab phone se chat, awaz aur PC control sab chalega. Chat PC ke
 Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
@@ -766,11 +766,11 @@ Ollama se hi hoti hai (proxy ke zariye), phone par kuch install nahi karna.
 | **Friend** | Halki phulki Roman Urdu baat cheet | "Yaar aaj bohat thak gaya hoon" |
 | **Guardian** | Security wala shak ya sawal hai | "Ye link aya hai, click karun ya nahi?" |
 
-Mode badalte hi ARONIC ka lehja aur jawab dene ka andaaz badal jata hai.
+Mode badalte hi Aroni ka lehja aur jawab dene ka andaaz badal jata hai.
 
 ### Memory istemal karna
 
-ARONIC ko apne baray mein batao, wo yaad rakh lega:
+Aroni ko apne baray mein batao, wo yaad rakh lega:
 
 - "Mera naam Malik hai"
 - "Main Kot Addu mein rehta hoon"
@@ -790,7 +790,7 @@ tum check karte ho, wo kahin bheja nahi jata.
 
 #### 1. Phishing link checker
 
-Koi mashkook link aye to click karne se pehle yahan paste karo. ARONIC
+Koi mashkook link aye to click karne se pehle yahan paste karo. Aroni
 0–100 ka risk score aur wajah batata hai — HTTPS hai ya nahi, domain asli
 brand se milta hai ya nahi, shortener hai, ajeeb domain ending hai, ya
 "free gift / urgent verify" jaisi dabao wali zuban hai.
@@ -803,7 +803,7 @@ kisi shared screen par mat likho — milta julta test password istemal karo.
 #### 3. Prompt-injection demo test
 
 Koi prompt paste karo jo kisi chatbot ko behkane ke liye likha gaya ho.
-ARONIC batata hai ke us mein injection ki nishaniyan kitni mazboot hain.
+Aroni batata hai ke us mein injection ki nishaniyan kitni mazboot hain.
 Sample attack button se ek tayyar misal bhi try kar sakte ho.
 
 ### Asal test results
@@ -827,19 +827,19 @@ python aronic.py --no-browser    # browser khud na khule
 python aronic.py --lan           # mobile remote (PIN ke saath)
 ```
 
-Default port `8765` hai. Agar wo busy ho to ARONIC khud khaali port dhoond
+Default port `8765` hai. Agar wo busy ho to Aroni khud khaali port dhoond
 leta hai.
 
 ---
 
 ## Roman Urdu Examples
 
-Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
+Tum Roman Urdu mein bolo ya likho, Aroni jawab Roman Urdu mein dega:
 
-| Tum bolo | ARONIC kuch is tarah jawab dega |
+| Tum bolo | Aroni kuch is tarah jawab dega |
 | --- | --- |
-| "Assalam o alaikum" | "Walaikum assalam! Main ARONIC hoon — tumhara AI dost aur bodyguard." |
-| "Tum kon ho?" | "Main ARONIC AI hoon. Voice, memory aur Guardian security tools ke saath." |
+| "Assalam o alaikum" | "Walaikum assalam! Main Aroni hoon — tumhara AI dost aur bodyguard." |
+| "Tum kon ho?" | "Main Aroni AI hoon. Voice, memory aur Guardian security tools ke saath." |
 | "Mera naam Malik hai" | "Theek hai Malik, yaad kar liya." |
 | "Mujhe phishing samjhao" | Mentor mode mein step by step, asaan Roman Urdu mein samjhaye ga |
 | "Ye link check karo" | Guardian tools mein score aur wajah ke saath report milegi |
@@ -856,22 +856,22 @@ Tum Roman Urdu mein bolo ya likho, ARONIC jawab Roman Urdu mein dega:
 | Masla | Hal |
 | --- | --- |
 | `python` command nahi milti | Python dobara install karo aur **Add Python to PATH** tick karna mat bhoolna. Phir Command Prompt band karke dobara kholo |
-| "Ollama offline — demo mode" likha ata hai | Ollama install hai ya nahi check karo, phir `ollama serve` chalao ya Windows par `START-ARONIC.bat` istemal karo |
+| "Ollama offline — demo mode" likha ata hai | Ollama install hai ya nahi check karo, phir `ollama serve` chalao ya Windows par `START-Aroni.bat` istemal karo |
 | Ollama online hai lekin model list khaali hai | Model pull nahi hua. `ollama pull qwen3:8b` chalao, phir page refresh karo |
 | Jawab bohat sust hai | Model RAM ke hisaab se bara hai. Chhota model try karo, ya doosri bhaari apps band kar do. 8 GB RAM recommended hai |
 | Mic kaam nahi karta | Browser ko microphone ki ijazat do. Chrome/Edge istemal karo, aur page `localhost` se khula ho |
 | Room mode door se naam nahi pakarta | Room khamosh karo, laptop ka dhakkan khula aur screen apni taraf rakho, saaf aur thora uncha bolo. Pankha/TV band karke try karo — shor mein browser naam miss kar sakta hai |
-| Room mode khud band ho jata hai | Chrome khamoshi par recognition band kar deta hai, ARONIC khud dobara chala deta hai. Bar bar band ho to mic ijazat aur internet check karo |
-| Awaz robot jaisi lagti hai | Neural awaz nahi mili, ARONIC browser voice par gir gaya hai. Internet check karo, aur `pip install edge-tts` chalao (Windows par `START-ARONIC.bat` ye khud karta hai). Awaz wali list mein Asad ya Uzma chuna ho, Browser voice nahi |
+| Room mode khud band ho jata hai | Chrome khamoshi par recognition band kar deta hai, Aroni khud dobara chala deta hai. Bar bar band ho to mic ijazat aur internet check karo |
+| Awaz robot jaisi lagti hai | Neural awaz nahi mili, Aroni browser voice par gir gaya hai. Internet check karo, aur `pip install edge-tts` chalao (Windows par `START-Aroni.bat` ye khud karta hai). Awaz wali list mein Asad ya Uzma chuna ho, Browser voice nahi |
 | Port busy wala error | `python aronic.py --port 9000` chala lo |
-| Autostart kaam nahi karta | ARONIC folder move to nahi ho gaya? Folder wapis rakho ya `INSTALL-AUTOSTART.bat` dobara chalao. Python aur Ollama install hona bhi zaroori hai |
+| Autostart kaam nahi karta | Aroni folder move to nahi ho gaya? Folder wapis rakho ya `INSTALL-AUTOSTART.bat` dobara chalao. Python aur Ollama install hona bhi zaroori hai |
 | Windows "Windows protected your PC" (SmartScreen) warning deta hai | Ye nayi, bina signature wali exe par aam hai. **More info** par click karo, phir **Run anyway** dabao. App tum ne khud apne laptop par banayi hai, is liye ye qadam mehfooz hai |
 | `ARONIC.exe` pehli dafa sust khulti hai | Ek-file wali app pehli dafa khud ko kholti hai, kuch second lagte hain. Doosri dafa se tez hogi. Antivirus pehli dafa scan kare to aur dair lag sakti hai |
 | App khulti hai lekin "Ollama offline" likha ata hai | Ollama chal nahi raha. Start Menu se **Ollama** kholo, ya Command Prompt mein `ollama serve` chalao, phir app band karke dobara kholo. Model pull hai ya nahi, `ollama list` se check karo |
 | `BUILD-APP.bat` fail ho jata hai | Internet aur Python check karo — `python --version` chalana chahiye. Folder zip ke andar se to nahi chala rahe? Pehle extract karo, phir chalao |
 | `INSTALL-APP.bat` kehta hai app bani nahi | Pehle `BUILD-APP.bat` chalao aur "Ho gaya" wala message dekho, us ke baad install wala chalao |
-| App mein mic / room mode nahi chalta | App window mein mic WebView2 ki ijazat par hai. Na chale to room mode ke liye `START-ARONIC.bat` se browser wala tareeqa istemal karo |
-| Jawab English mein ajata hai | Chhota model kabhi phisal jata hai. Bara model pull karo, ya ARONIC ko yaad dilao: "Roman Urdu mein jawab do" |
+| App mein mic / room mode nahi chalta | App window mein mic WebView2 ki ijazat par hai. Na chale to room mode ke liye `START-Aroni.bat` se browser wala tareeqa istemal karo |
+| Jawab English mein ajata hai | Chhota model kabhi phisal jata hai. Bara model pull karo, ya Aroni ko yaad dilao: "Roman Urdu mein jawab do" |
 
 ---
 
@@ -885,10 +885,10 @@ python test_aronic.py
 (Ahmad → Ahmed, Jainab → Zainab, "Atif Islam" → Atif Aslam, "Arjit Sing"
 → Arijit Singh). Yaad walay contacts se pehle milaya jata hai, browser
 Urdu pehchan aur Whisper ki race mein jo candidate saaf hukm banay wohi
-jeetta hai, aur naam par shak ho to search/message se pehle ARONIC naam
+jeetta hai, aur naam par shak ho to search/message se pehle Aroni naam
 confirm karta hai — ghalat banday ko message ya ghalat gana nahi chalta.
 
-Abhi **300 tests** hain (186 main + 114 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
+Abhi **302 tests** hain (186 main + 116 core) aur sab pass hain. In mein launcher ka asal HTTP serve,
 living core, voice, room mode wake word, neural awaz ka `/api/speak` endpoint, Ollama model picker, memory, chaaro modes, Guardian tools,
 quick actions aur Roman Urdu default jawab — sab check hota hai.
 
@@ -898,14 +898,14 @@ quick actions aur Roman Urdu default jawab — sab check hota hai.
 
 ```text
 aronic/
-├── index.html              # ARONIC ka poora interface aur dimagh se rabta
+├── index.html              # Aroni ka poora interface aur dimagh se rabta
 ├── aronic.py               # Launcher — local server + browser kholta hai
-├── test_aronic.py          # 186 tests, tests/ mein 114 core tests
+├── test_aronic.py          # 186 tests, tests/ mein 116 core tests
 ├── desktop.py              # Desktop app — apni native window, browser nahi
 ├── BUILD-APP.bat           # Windows: ARONIC.exe banao (ek dafa)
 ├── INSTALL-APP.bat         # Windows: app Desktop + Start Menu mein lagao
 ├── requirements.txt        # edge-tts (neural awaz) + pywebview (app window)
-├── START-ARONIC.bat        # Windows: ek click mein Ollama + ARONIC
+├── START-Aroni.bat        # Windows: ek click mein Ollama + Aroni
 ├── INSTALL-AUTOSTART.bat   # Windows: login par khud jaagne ki setting
 ├── REMOVE-AUTOSTART.bat    # Windows: autostart band karna
 ├── docs/
@@ -917,7 +917,7 @@ aronic/
 Optional packages: `edge-tts` neural awaz, `faster-whisper` behtar sunna,
 `pyautogui` Auto mode, `qrcode` mobile QR, `psutil` battery/CPU, aur
 `pywebview` desktop app window ke liye. Jo package na ho, wo feature
-saaf message de kar band rehta hai — ARONIC crash nahi karta.
+saaf message de kar band rehta hai — Aroni crash nahi karta.
 
 ---
 
@@ -925,7 +925,7 @@ saaf message de kar band rehta hai — ARONIC crash nahi karta.
 
 Main jhooti baat nahi likhunga, is liye saaf sun lo:
 
-- **Screen awareness abhi nahi hai.** ARONIC tumhari screen nahi dekhta.
+- **Screen awareness abhi nahi hai.** Aroni tumhari screen nahi dekhta.
   Ye roadmap mein hai.
 - **Room mode browser ke mic par hai.** “Aronic” bol kar door se bula sakte
   ho, lekin ye khaas wake-word chip nahi — browser ki speech recognition
@@ -948,7 +948,7 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
   voices par munhasir hai. Mic se sunna Whisper (local) ya browser par hai;
   Room mode ka musalsal sunna abhi browser par hai.
 - **Model tumhara, jawab usi ke.** Chhota model chhoti baat karega.
-  Bara model lagao ge to ARONIC zyada samajhdar hoga.
+  Bara model lagao ge to Aroni zyada samajhdar hoga.
 - **Guardian tools madad hain, guarantee nahi.** 0 score ka matlab ye nahi ke
   link 100% mehfooz hai — hoshiyar hamesha raho. Aur kisi ke system ko test
   karna ho to sirf apna system, ya likhi hui ijazat ke saath.
@@ -958,7 +958,7 @@ Main jhooti baat nahi likhunga, is liye saaf sun lo:
 ## Roadmap
 
 - [x] Screen awareness — ijazat se screen dekh kar madad (llava model ke saath)
-- [x] Wake word — Room mode: “Aronic” bolo aur ARONIC jaag jaye
+- [x] Wake word — Room mode: “Aronic” bolo aur Aroni jaag jaye
 - [x] Whisper sunna — local, behtar Urdu pehchan
 - [x] PC control — YouTube, WhatsApp, apps, volume (whitelist)
 - [x] Auto mode — hands-free message/call (default OFF, warning ke saath)
@@ -978,7 +978,7 @@ jayegi.
 
 ## Open Source Shukriya
 
-ARONIC in open-source projects ki madad se sunta aur bolta hai — sab
+Aroni in open-source projects ki madad se sunta aur bolta hai — sab
 ka shukriya:
 
 | Project | Kaam | License |
@@ -1001,8 +1001,8 @@ alag (CC BY-NC-SA) hai aur wo "Aronic" naam ke hain bhi nahi. Model na
 ho to wake word browser ki Urdu pehchan se hi chalta hai, bilkul waisa
 jaisa pehle tha.
 
-`START-ARONIC.bat` pehli dafa poochh kar ye optional package lagata hai
-(default NAHI, download bara hai) aur fail ho jayen to bhi ARONIC pura
+`START-Aroni.bat` pehli dafa poochh kar ye optional package lagata hai
+(default NAHI, download bara hai) aur fail ho jayen to bhi Aroni pura
 chalta hai. `ARONIC.exe` mein ye detector bundle nahi hota (torch ke
 saath exe bohat bari ho jati) — exe mein Whisper ka apna VAD aur
 browser wake word chalta hai, baaki sab waisa hi hai.
@@ -1014,7 +1014,7 @@ browser wake word chalta hai, baaki sab waisa hi hai.
 MIT — tafseel [LICENSE](LICENSE) file mein hai.
 
 Interface ke neeche **Developed by Malik Ahsan** ka tag bhi hai.
-ARONIC asal assistant ki tarah bartao karta hai: khud salaam karta hai,
+Aroni asal assistant ki tarah bartao karta hai: khud salaam karta hai,
 pichli baat aur memory yaad rakhta hai, kaam ho jaye to Roman Urdu mein
 report deta hai, aur sawal sirf tab poochhta hai jab waqai zaroorat ho.
 
@@ -1024,7 +1024,7 @@ report deta hai, aur sawal sirf tab poochhta hai jab waqai zaroorat ho.
 
 ---
 
-## ARONIC Core 2.0 — Modular Upgrade (2026-12-22)
+## Aroni Core 2.0 — Modular Upgrade (2026-12-22)
 
 Purani app waisi ki waisi hai; us ke gird ek naya modular core
 (`aronic_core/`) lag gaya hai. Tafseel: [docs/UPGRADE_PLAN.md](docs/UPGRADE_PLAN.md)
@@ -1040,7 +1040,7 @@ Purani app waisi ki waisi hai; us ke gird ek naya modular core
   security/power changes baghair tumhari tasdeeq ke nahi honge.
   Emergency stop: **"Aronic Stop"** ya "ruk jao".
 - **Action history** — har core action audit log mein likha jata hai
-  (secrets redact ho kar). Dashboard ke "ARONIC Core" panel mein status,
+  (secrets redact ho kar). Dashboard ke "Aroni Core" panel mein status,
   permission gates, plan preview aur history dikhti hai.
 - **Adapters** — Desktop, Browser, YouTube, WhatsApp (uncertain/ambiguous
   contact par message kabhi nahi jata, pehle tasdeeq), aur Fiverr, Upwork,
@@ -1069,10 +1069,10 @@ python -m unittest discover -s tests -v    # naye core tests
 **Windows installer**
 
 1. `BUILD-APP.bat` chalao — `dist\ARONIC.exe` banegi (core bundle ke saath).
-2. Inno Setup 6 lagao, `installer\ARONIC.iss` kholo, Compile dabao —
-   `installer\Output\ARONIC-Setup.exe` tayyar.
+2. Inno Setup 6 lagao, `installer\Aroni.iss` kholo, Compile dabao —
+   `installer\Output\Aroni-Setup.exe` tayyar.
 3. Autostart installer mein opt-in hai, default OFF. Baghair tumhari
-   ijazat ke ARONIC khud nahi khulega.
+   ijazat ke Aroni khud nahi khulega.
 
 **Windows par pehle ye test karo** (ye cheezein Linux par verify nahi ho
 saktin, is liye in ka daawa nahi kiya gaya):
@@ -1100,9 +1100,9 @@ integration limitations.
 
 
 
-## ARONIC V4 — Complete Upgrade
+## Aroni AI — Complete Upgrade
 
-V4 existing UI, branding, scripts aur settings preserve karke ye asal
+Aroni AI existing UI, branding, scripts aur settings preserve karke ye asal
 systems jorta hai (koi fake button nahi):
 
 - **Brain:** multi-turn context, long-term memory se relevant yaad,
@@ -1115,10 +1115,10 @@ systems jorta hai (koi fake button nahi):
   enable/disable, health, sample plugin `sample_echo`.
 - **Voice:** mic selection, noise suppression/echo cancellation,
   wake word, interruption aur **Aronic Stop** / Stop button.
-- **Security:** PIN-protected V4 endpoints, permission gates,
+- **Security:** PIN-protected Aroni AI endpoints (purane `/api/v4/...` raste compatibility ke liye), permission gates,
   sensitive action par tasdeeq, audit log mein secret redaction.
 
 Tafseel: [docs/V4_FEATURES.md](docs/V4_FEATURES.md).
-Tests: **300 pass** (186 main + 114 core), JS syntax check pass.
+Tests: **302 pass** (186 main + 116 core), JS syntax check pass.
 Sachai: asal mic, WhatsApp/Chrome layout, OCR, brightness aur Windows
 installer Malik ke 14-inch Windows laptop par hi confirm honge.

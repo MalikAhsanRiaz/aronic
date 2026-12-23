@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ARONIC AI — Your AI Guardian</title>
-<meta name="description" content="ARONIC AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
+<title>Aroni AI — Your AI Guardian</title>
+<meta name="description" content="Aroni AI is a local-first AI character with voice, memory, personality modes and built-in security tools.">
 <style>
 :root{
   --bg:#050507; --glass:rgba(17,17,23,.72); --glass-2:rgba(24,20,27,.78);
@@ -317,7 +317,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
   <div class="brand">
     <div class="brand-mark" aria-hidden="true">A</div>
     <div>
-      <div class="logo">ARONIC <span>AI</span></div>
+      <div class="logo">ARONI <span>AI</span></div>
     </div>
   </div>
   <div class="topbar-meta">
@@ -469,7 +469,7 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 
   <!-- ===== center stage: living core + chat ===== -->
   <section class="stage">
-    <div class="card core-wrap" aria-label="ARONIC living core">
+    <div class="card core-wrap" aria-label="Aroni AI living core">
       <canvas id="core" width="560" height="560"></canvas>
       <div id="coreState" class="core-state">Idle — ready</div>
     </div>
@@ -577,10 +577,10 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
       </div>
     </section>
     <section class="card" id="corePanel">
-      <h3>ARONIC Core</h3>
+      <h3>Aroni AI Core</h3>
       <p class="small" id="coreStatus">Core status: check ho raha hai…</p>
       <p class="small">Permission gates: message/email bhejna, file delete, purchase aur
-        security/power changes baghair tasdeeq ke nahi honge. Emergency stop: “Aronic Stop”.</p>
+        security/power changes baghair tasdeeq ke nahi honge. Emergency stop: “Aroni Stop” (purana “Aronic Stop” bhi chalega).</p>
       <div class="field">
         <label for="corePlanInput">Command ka plan dekho (kuch execute nahi hoga)</label>
         <input id="corePlanInput" type="text" autocomplete="off"
@@ -591,8 +591,8 @@ h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
         <button class="btn" id="coreRefreshBtn" type="button">Status refresh</button>
       </div>
       <div id="corePlanResult" class="result" hidden></div>
-      <h3>ARONIC V4</h3>
-      <p class="small" id="v4Status">V4 status: check ho raha hai…</p>
+      <h3>Aroni AI</h3>
+      <p class="small" id="v4Status">Aroni AI status: check ho raha hai…</p>
       <div class="field">
         <label for="v4MemoryInput">Memory</label>
         <input id="v4MemoryInput" type="text" autocomplete="off" placeholder="Yaad search / naya yaad likho">
@@ -785,7 +785,7 @@ const URDU_COMMAND_WORDS = {
   "لگاؤ":"lagao", "لگا":"laga", "تلاش":"search", "ڈھونڈو":"dhoondo",
   "پر":"par", "پے":"par", "کو":"ko", "کا":"ka", "کی":"ki", "کے":"ke",
   "میں":"mein", "مجھے":"mujhe", "میرا":"mera", "میری":"meri",
-  "ارونک":"aronic", "ارونیک":"aronic", "لیپ ٹاپ":"laptop",
+  "ارونی":"aroni", "ایرونی":"aroni", "ارونک":"aronic", "ارونیک":"aronic", "لیپ ٹاپ":"laptop",
   "لیپ":"laptop", "پی سی":"pc", "کمپیوٹر":"computer",
   "آف":"off", "شٹ ڈاؤن":"shutdown", "شٹ":"shutdown",
   "ڈاؤن":"down", "فوراً":"foran", "فورا":"foran", "پکا":"pakka",
@@ -841,7 +841,7 @@ function fuzzyNormalizeCommand(raw){
   }
   // Shuru mein pukara gaya naam hukm nahi hai
   while(fixed.length > 1 &&
-        ["aronic","aronik","aronek","hey","suno"].includes(fixed[0]))
+        ["aroni","aronic","aronik","aronek","hey","suno"].includes(fixed[0]))
     fixed.shift();
   return fixed.join(" ").trim();
 }
@@ -889,7 +889,7 @@ function bestTranscript(candidates){
   return bestScore > 0 ? best : "";
 }
 /* Jo suna, wohi bol kar tasdeeq — Malik ko foran pata chale ke
-   ARONIC ne kya samjha, phir kaam shuru. */
+   Aroni ne kya samjha, phir kaam shuru. */
 function echoBackPhrase(heard){
   const clean = String(heard || "").replace(/\s+/g, " ")
     .replace(/[.!?،؟]+$/g, "").trim().slice(0, 140);
@@ -1042,7 +1042,7 @@ function systemPrompt(){
   if(customPersonality && (customPersonality.name ||
      customPersonality.tone || customPersonality.instructions)){
     return ROMAN_URDU_RULE + ASSISTANT_RULE + " Tumhara naam " +
-      (customPersonality.name || "ARONIC") + " hai. Tumhara andaaz: " +
+      (customPersonality.name || "Aroni") + " hai. Tumhara andaaz: " +
       (customPersonality.tone || "dost jaisa") + ". Khaas hidayat: " +
       (customPersonality.instructions || "koi khaas nahi") +
       " Mode: " + mode + "." + (liveMode ?
@@ -1069,10 +1069,10 @@ const ASSISTANT_RULE = " ASSISTANT BEHAVIOUR: tum Malik ke asal personal assista
   "Mauqa ho to khud madad ki peshkash karo, lekin tang mat karo.";
 const ROMAN_URDU_RULE = "Always reply in simple Roman Urdu by default, even if the user writes in English; if the user writes English you may mix a little English, but prefer Roman Urdu. Technical terms (like password, link, model) may stay in English. Do not reply in Urdu script or pure English unless the user explicitly asks for that language.";
 const PERSONALITIES = {
-  Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI, a clear and practical assistant. Answer directly and keep it useful.",
-  Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
-  Friend: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
-  Guardian: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are ARONIC AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
+  Assistant: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI, a clear and practical assistant. Answer directly and keep it useful.",
+  Mentor: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Mentor mode. Teach patiently, one small step at a time, and check understanding.",
+  Friend: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Friend mode: warm, natural, a little playful. Keep replies conversational, not robotic.",
+  Guardian: ROMAN_URDU_RULE + ASSISTANT_RULE + " You are Aroni AI in Guardian mode, a security-first AI bodyguard. Warn plainly about phishing, weak passwords, prompt injection and unsafe links. Only help test systems the user owns or has permission to test."
 };
 
 /* ---------- living core ---------- */
@@ -1124,7 +1124,7 @@ function drawCore(t){
   ctx.fillStyle="#fff"; ctx.shadowColor="#ff2e4d"; ctx.shadowBlur=34*energy; ctx.fill(); ctx.shadowBlur=0;
   ctx.fillStyle="rgba(255,255,255,.92)";
   ctx.font="900 25px system-ui"; ctx.textAlign="center";
-  ctx.fillText("ARONIC",cx,cy+coreR+58);
+  ctx.fillText("ARONI",cx,cy+coreR+58);
   requestAnimationFrame(drawCore);
 }
 requestAnimationFrame(drawCore);
@@ -1179,7 +1179,7 @@ function apiHeaders(extra = {}){
   return pin ? {...extra, "X-Aronic-Pin": pin} : extra;
 }
 
-/* ---------- ARONIC core: status, permission gates, plan preview ---------- */
+/* ---------- Aroni AI core: status, permission gates, plan preview ---------- */
 async function loadCoreStatus(){
   const el = $("coreStatus"); if(!el) return;
   try{
@@ -1243,10 +1243,10 @@ function v4Show(text){ const o=$("v4Result"); if(o){o.hidden=false;o.textContent
 async function loadV4Status(){
   const el=$("v4Status"); if(!el) return;
   try{ const d=await v4Call("/api/v4/status");
-    el.textContent="V4 · model "+d.preferred_model+" · yaad "+d.memory.count+
+    el.textContent="Aroni AI · model "+d.preferred_model+" · yaad "+d.memory.count+
       " · plugins "+d.plugins.filter(p=>p.enabled).length+"/"+d.plugins.length+
       " · disk "+d.health.disk_free_gb+" GB free";
-  }catch(e){ el.textContent="V4 status: server se jawab nahi aya"; }
+  }catch(e){ el.textContent="Aroni AI status: server se jawab nahi aya"; }
 }
 if($("v4MemorySearch")) $("v4MemorySearch").onclick=async()=>{
   try{ const d=await v4Call("/api/v4/memory?q="+encodeURIComponent($("v4MemoryInput").value));
@@ -1417,7 +1417,7 @@ $("savePin").onclick = () => {
 /* Roman Urdu + English hukm. Sirf whitelist actions — server bhi yehi
    list check karta hai, is se bahir kuch nahi chalta. */
 function cleanQuery(s){
-  return (s || "").replace(/\b(please|plz|zara|bhai|aronic)\b/gi, " ")
+  return (s || "").replace(/\b(please|plz|zara|bhai|aroni|aronic)\b/gi, " ")
     .replace(/[.!?]+$/g, "").replace(/\s+/g, " ").trim();
 }
 
@@ -1609,7 +1609,7 @@ function parsePcCommandRaw(raw){
   // Aur andaaz: "ali ko call karo whatsapp par", "whatsapp call
   // ali ko karo", "ali se whatsapp par baat karo", "whatsapp par
   // ali ko salaam bhejo/likh do" — pehle ye parser se nikal jate
-  // thay aur ARONIC sirf baat karta rehta tha, kaam nahi hota tha
+  // thay aur Aroni sirf baat karta rehta tha, kaam nahi hota tha
   m = t.match(/(.+?)\s+ko\s+(?:video\s+|voice\s+)?call\s*(?:karo|kar do|kr do|lagao|mila do)\s+(?:whatsapp\s*(?:par|pe|per)?)?\s*$/);
   if(m){
     const who = cleanQuery(m[1].replace(/\b(whatsapp|par|pe|per)\b/g, " "));
@@ -1767,7 +1767,7 @@ $("autoModeToggle").onclick = () => {
   if(!autoMode){
     const ok = confirm("Auto mode ON karun?\n\n" +
       "Message baghair confirm kiye khud SEND ho jayega aur " +
-      "call par ARONIC khud bol dega. Ghalat chat khuli ho to message " +
+      "call par Aroni khud bol dega. Ghalat chat khuli ho to message " +
       "ghalat banday ko ja sakta hai.\n\nPakka on karna hai?");
     if(!ok) return;
   }
@@ -2096,7 +2096,7 @@ function confirmPcAction(cmd){
    WhatsApp waghera) transcript se yahin pehchan kar chala diye
    jate hain. Key na ho / limit aye / connection fail ho to purana
    Live rasta (browser ur-PK + Whisper race) khud chal jata hai —
-   ARONIC khamosh kabhi nahi rehta.
+   Aroni khamosh kabhi nahi rehta.
    Sachi baat: is mode mein mic ki awaz Google ko jati hai, internet
    lazmi hai, aur muft key ki had hoti hai. */
 let geminiLiveWs = null;
@@ -2602,7 +2602,7 @@ async function geminiLiveStartMic(){
       sum += samples[i] * samples[i];
     const rms = Math.sqrt(sum / Math.max(1, samples.length / 16));
     setMicMeter(rms);
-    // Apni awaz ki goonj par khud ko mat toko: jab ARONIC bol
+    // Apni awaz ki goonj par khud ko mat toko: jab Aroni bol
     // raha ho to sirf unchi awaz (asal barge-in) server ko jaye
     if(geminiLiveSources.length &&
        rms < (geminiLiveTurnDone ? 0.12 : 0.07)) return;
@@ -3062,7 +3062,7 @@ renderGeminiLiveToggle();
 function addMsg(who, text){
   const div = document.createElement("div");
   div.className = "msg " + who;
-  const b = document.createElement("b"); b.textContent = who === "user" ? "You" : "ARONIC";
+  const b = document.createElement("b"); b.textContent = who === "user" ? "You" : "ARONI";
   div.append(b, document.createTextNode(text));
   $("chat").appendChild(div);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -3078,9 +3078,9 @@ function demoReply(text){
   const t = text.toLowerCase();
   const name = memory.name ? ` ${memory.name}` : "";
   if(/salam|salaam|assalam|aoa|hello|hi\b|hey/.test(t))
-    return `Walaikum assalam${name}! Main ARONIC hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
+    return `Walaikum assalam${name}! Main Aroni hoon — tumhara AI dost aur bodyguard. ${mode} mode on hai. Local model chala do to main asal jawab dunga.`;
   if(/kaun ho|kon ho|who are you|tumhara naam/.test(t))
-    return "Main ARONIC AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
+    return "Main Aroni AI hoon. Voice, memory, personality modes aur Guardian security tools ke saath — aur mera dimagh tumhare apne PC par local model se chalta hai, kisi monthly cloud ke baghair.";
   if(/kaisay ho|kaise ho|kya haal|kia haal|how are you/.test(t))
     return `Main bilkul theek hoon${name}, shukriya. Tum sunao, aaj kya karna hai?`;
   if(/kya kar sakte|kia kar sakte|kya kar sakta|tumhari khasiyat|features|what can you do/.test(t))
@@ -3338,7 +3338,7 @@ function preloadOllama(){
 const BACKCHANNELS = ["Haan, sun raha hoon.", "Acha, samajh gaya.", "Hmm, theek hai."];
 let backchannelIdx = 0;
 function isLiveStopPhrase(text){
-  return /^(live band karo|baat band karo|chup ho jao|allah hafiz|bye aronic)[.! ]*$/i
+  return /^(live band karo|baat band karo|chup ho jao|allah hafiz|bye (?:aroni|aronic))[.! ]*$/i
     .test(normalizeSpeech ? normalizeSpeech(text) : text.toLowerCase().trim());
 }
 async function sendChat(text){
@@ -3383,13 +3383,13 @@ async function sendChat(text){
   if(liveMode && isLiveStopPhrase(text)){
     liveConversation = false;
     addMsg("user", text);
-    addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aronic kehna.");
+    addMsg("bot", "Theek hai Malik, Allah Hafiz. Dobara bulana ho to bas Aroni kehna.");
     enqueueSpeech("Theek hai Malik, Allah Hafiz.");
     pushHistory(text, "Allah Hafiz.");
     await waitSpeechQueue();
     chatBusy = false;
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
     resumeRoomListening();
     return;
   }
@@ -3412,7 +3412,7 @@ async function sendChat(text){
       pushHistory(text, "Roz ka kaam kar diya.");
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       resumeRoomListening();
       return;
     }
@@ -3427,7 +3427,7 @@ async function sendChat(text){
       pushHistory(text, "PC action: " + pcCmd.label);
       await waitSpeechQueue();
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       resumeRoomListening();
       return;
     }
@@ -3489,7 +3489,7 @@ async function sendChat(text){
     await waitSpeechQueue(); // room mode jawab khatam honay par resume hota hai
     if(!speakReplies){
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       resumeRoomListening();
     }
   } finally {
@@ -3586,7 +3586,7 @@ document.querySelectorAll(".mode").forEach(b => b.onclick = () => setMode(b.data
 
 /* ---------- voice out ---------- */
 /* Asad/Uzma neural awaz pehle try hoti hai (/api/speak, internet
-   chahiye). Na mile to browser ki apni awaz chalti hai — ARONIC
+   chahiye). Na mile to browser ki apni awaz chalti hai — Aroni
    kabhi khamosh nahi rehta. */
 let currentAudio = null;
 let speakSeq = 0;
@@ -3609,7 +3609,7 @@ function prepareTtsText(text){
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[\u{1F300}-\u{1FAFF}☀-➿✅⏰•*_#`>]/gu, " ");
   const expansions = [
-    [/\bARONIC\b/gi, "Aronic"], [/\bWhatsApp\b/gi, "Whats App"],
+    [/\bARONIC\b/gi, "Aroni"], [/\bAroni\b/gi, "Aroni"], [/\bWhatsApp\b/gi, "Whats App"],
     [/\bYouTube\b/gi, "You Tube"], [/\bAPI\b/g, "A P I"],
     [/\bPIN\b/g, "pin"], [/\bPC\b/g, "P C"],
     [/\bGB\b/g, "giga byte"], [/\bMB\b/g, "mega byte"],
@@ -3671,7 +3671,7 @@ async function prewarmAckVoice(){
     ttsCacheSet("ur-PK-AsadNeural", ACK_PHRASE, blob);
   }catch(e){ ackPrewarmed = false; /* server na ho to pehli dafa ban jayegi */ }
 }
-/* Barge-in: ARONIC bol raha ho aur user bolna shuru kare to ARONIC
+/* Barge-in: Aroni bol raha ho aur user bolna shuru kare to Aroni
    chup karke sunta hai — asal guftagu jaisa. Mic ki awaz naapi jati
    hai; echoCancellation apni awaz ko rokta hai, phir bhi shuru ke
    700ms nahi naapte taake apni awaz se khud na ruk jaye. */
@@ -3749,7 +3749,7 @@ function browserSpeak(clean, seq){
     speechResolve = resolve;
     if(!("speechSynthesis" in window)){
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       finishSpeaking(seq); resumeRoomListening(); return;
     }
     const u = new SpeechSynthesisUtterance(clean);
@@ -3762,7 +3762,7 @@ function browserSpeak(clean, seq){
     u.onend = u.onerror = () => {
       if(seq !== speakSeq) return;
       setCoreState(roomMode ? "listening" : "idle",
-        roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+        roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       finishSpeaking(seq);
       resumeRoomListening();
     };
@@ -3857,7 +3857,7 @@ function playAudioBlob(blob, seq){
       if(currentAudio === audio) currentAudio = null;
       if(seq === speakSeq){
         setCoreState(roomMode ? "listening" : "idle",
-          roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+          roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
       }
       finishSpeaking(seq);
     };
@@ -3946,14 +3946,14 @@ $("voicePicker").onchange = () => {
       "Tab tak Asad awaz chalegi.");
     return;
   }
-  speak("Assalam o alaikum Malik, main ARONIC hoon. Ye meri awaz hai.");
+  speak("Assalam o alaikum Malik, main Aroni hoon. Ye meri awaz hai.");
 };
 /* Har awaz test-play: picker se chuno ya Suno dabao, namuna sunai dega.
    Talafuz ke liye Uzma (★) sab se saaf Pakistani Urdu hai; Asad Malik
    ki pasand ke tor par default rehta hai. */
 $("testVoice").onclick = () => {
   const name = $("voicePicker").selectedOptions[0]?.textContent
-    .replace(" ★", "") || "ARONIC";
+    .replace(" ★", "") || "Aroni";
   speak("Assalam o alaikum Malik, main " + name +
     " hoon. Abhi kar ke deta hon, fikar na karo.");
 };
@@ -4018,7 +4018,7 @@ $("saveGeminiKey").onclick = () => {
 $("resetSettings").onclick = async () => {
   const ok = confirm("Pakka reset karun Malik?\n\n" +
     "Purani settings, Gemini keys, memory aur pasand sab saaf " +
-    "ho jayengi aur ARONIC nayi shuruaat karega. Ye wapis nahi ayega.");
+    "ho jayengi aur Aroni nayi shuruaat karega. Ye wapis nahi ayega.");
   if(!ok) return;
   // Pehle laptop wali backup file saaf karo — warna reload par
   // purani settings phir wapis aa jayengi
@@ -4071,33 +4071,34 @@ $("speakToggle").onclick = () => {
   if(!speakReplies){
     stopSpeaking(true);
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
   }
 };
 $("stopVoice").onclick = () => {
   geminiLiveFlushPlayback();
   stopSpeaking(true);
   setCoreState(roomMode ? "listening" : "idle",
-    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+    roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
 };
 
 /* ---------- voice in + room mode (door se wake word) ---------- */
-/* Room mode: mic musalsal sunta rehta hai, lekin sirf "Aronic" sun kar
+/* Room mode: mic musalsal sunta rehta hai, lekin sirf "Aroni" (ya purana "Aronic") sun kar
    jaagta hai. Wake word ke baghair boli gayi baat ignore ho jati hai.
-   ARONIC bolte waqt sunna band ho jata hai (echo rokna) aur jawab ke
+   Aroni bolte waqt sunna band ho jata hai (echo rokna) aur jawab ke
    baad khud dobara shuru ho jata hai. */
 let roomRec = null;          // chalta hua recognition object
 let roomPaused = false;      // bolne / sochne ke doran ruka hua
 let roomRestartTimer = null;
 let roomErrorStreak = 0;
-let awaitingCommandUntil = 0; // sirf "Aronic" bola ho to hukm ka intezar
+let awaitingCommandUntil = 0; // sirf "Aroni" bola ho to hukm ka intezar
 let roomWhisperOn = false;    // browser fail ho to Whisper chunks
 let roomWhisperRec = null;
 
 const WAKE_WORDS = [
+  "aroni", "aronii", "aronee", "aaroni", "eroni",
   "aronic", "aronik", "aronek", "aronick", "aaronic", "aroniq",
   "eronik", "aronicx", "aaronik", "aron", "aaron",
-  "ارونک", "ارونیک", "ایرونک", "ارون"
+  "ارونی", "ایرونی", "ارونک", "ارونیک", "ایرونک", "ارون"
 ];
 function normalizeSpeech(text){
   return (text || "").toLowerCase()
@@ -4121,7 +4122,7 @@ function parseWakeCommand(text){
     if((WAKE_WORDS.includes(words[i]) || twoWord) &&
        words.slice(0, i).every(w => callers.includes(w))){
       let rest = words.slice(i + (twoWord ? 2 : 1));
-      // "Aronic suno, ..." / "suno Aronic ..." mein suno hukm nahi hai
+      // "Aroni suno, ..." / "suno Aroni ..." (Aronic bhi chalega) mein suno hukm nahi hai
       if(rest[0] === "suno" || rest[0] === "sun") rest = rest.slice(1);
       return {command: rest.join(" ").trim()};
     }
@@ -4206,7 +4207,7 @@ function handleRoomTranscript(text, isFinal){
     return;
   }
   if(isFinal && roomMode && !roomPaused){
-    setRoomStatus("Sun raha hoon… “Aronic” bol kar bulao, baaki baat ignore hai.");
+    setRoomStatus("Sun raha hoon… “Aroni” bol kar bulao, baaki baat ignore hai.");
   }
 }
 /* Browser pehchan na ho / bar bar fail ho to Whisper chunks: 4 second
@@ -4258,7 +4259,7 @@ async function startRoomWhisperChunks(){
       setTimeout(startRoomWhisperChunks, 250);
   };
   rec.start();
-  setRoomStatus("Sun raha hoon… “Aronic” bolo.");
+  setRoomStatus("Sun raha hoon… “Aroni” bolo.");
   setTimeout(() => { try{ rec.stop(); }catch(e){} }, 4000);
 }
 function startRoomListening(){
@@ -4275,8 +4276,8 @@ function startRoomListening(){
   rec.onstart = () => {
     // Error streak yahan reset nahi: start ho kar bar bar error
     // dene par Whisper fallback kabhi ata hi nahi tha
-    if(!chatBusy) setCoreState("listening", "Room mode — “Aronic” bolo");
-    setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+    if(!chatBusy) setCoreState("listening", "Room mode — “Aroni” bolo");
+    setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
   };
   rec.onresult = e => {
     roomErrorStreak = 0; // asal natija aya, pehchan chal rahi hai
@@ -4348,7 +4349,7 @@ async function setRoomMode(on, message){
       rec.onend = null; rec.onerror = null; rec.onresult = null;
       try { rec.abort(); } catch(e) {}
     }
-    setRoomStatus(message || "Band hai. On karo, phir room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+    setRoomStatus(message || "Band hai. On karo, phir room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
     if(coreState === "listening") setCoreState("idle", "Idle — ready");
     return;
   }
@@ -4376,12 +4377,12 @@ async function setRoomMode(on, message){
   }
   if(!roomMode) return; // intezar ke doran band kar diya gaya
   roomPaused = false;
-  setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aronic, kaisay ho?”");
+  setRoomStatus("Sun raha hoon… room mein kahin se bhi bolo: “Aroni, kaisay ho?”");
   startRoomListening();
 }
 $("roomModeToggle").onclick = () => setRoomMode(!roomMode);
 /* Live Mode: Room + Live combined. On karo, ek dafa "Aronic" bolo,
-   phir baghair button dabaye baat chalti rahegi — ARONIC jawab de
+   phir baghair button dabaye baat chalti rahegi — Aroni jawab de
    kar khud sunega, tum toko to chup karke sunega. "Allah Hafiz"
    ya "live band karo" kehne par wapis wake word par. */
 function renderLiveToggle(){
@@ -4404,8 +4405,8 @@ async function setLiveMode(on){
       return;
     }
     if(!roomMode) await setRoomMode(true);
-    setRoomStatus("Live ON — bas “Aronic” bolo, phir baat chalti rahegi.", true);
-    addMsg("bot", "Live mode on hai Malik. Bas Aronic bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
+    setRoomStatus("Live ON — bas “Aroni” bolo, phir baat chalti rahegi.", true);
+    addMsg("bot", "Live mode on hai Malik. Bas Aroni bolo, phir baghair button dabaye baat karte rahenge. Beech mein tokna ho to bolna shuru kar dena, main chup karke sununga." +
       (hasGeminiKey() ? "" : " Key laga do to jawab aur bhi fori ho jayega."));
   } else {
     // Session garam rakho taake dobara Live foran shuru ho
@@ -4413,7 +4414,7 @@ async function setLiveMode(on){
     else stopGeminiLive(true);
     liveConversation = false;
     clearTimeout(liveListenTimer);
-    setRoomStatus(roomMode ? "Live band — “Aronic” bol kar bulao." : "OFF");
+    setRoomStatus(roomMode ? "Live band — “Aroni” bol kar bulao." : "OFF");
     resumeRoomListening(); // roomPaused atka na rahe
   }
 }
@@ -4429,7 +4430,7 @@ $("voiceLang").onchange = () => {
 /* ---------- Whisper sunna (local, behtar Urdu) ---------- */
 /* Mic dabao, bolo, khamoshi par khud ruk jayega. Recording PC par
    Whisper ko jati hai (/api/transcribe). Whisper na ho to browser
-   wali pehchan chalti hai — ARONIC sunna band nahi karta. */
+   wali pehchan chalti hai — Aroni sunna band nahi karta. */
 let whisperRecorder = null;
 const MIC_CONSTRAINTS = {
   echoCancellation: true, noiseSuppression: true, autoGainControl: true,
@@ -4602,7 +4603,7 @@ function stopVoiceRace(){
   race.done = true;
   cleanupVoiceRace(race);
   setCoreState(roomMode ? "listening" : "idle",
-    roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+    roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
   resumeRoomListening();
 }
 function handleVoiceRaceFailure(race){
@@ -4904,7 +4905,7 @@ $("micBtn").onclick = async () => {
     localStorage.setItem("aronic-live-mode", "0");
     renderLiveToggle();
     setCoreState(roomMode ? "listening" : "idle",
-      roomMode ? "Room mode — “Aronic” bolo" : "Idle — ready");
+      roomMode ? "Room mode — “Aroni” bolo" : "Idle — ready");
     resumeRoomListening();
     return;
   }
@@ -5029,7 +5030,7 @@ async function readNews(){
     speakAndShow("Aaj ki bari khabrain: " +
       data.headlines.map((t,i) => (i+1) + ". " + t).join(" "));
   }catch(e){
-    speakAndShow("Khabrain nahi mil sakin. Internet aur ARONIC server check karo.");
+    speakAndShow("Khabrain nahi mil sakin. Internet aur Aroni AI server check karo.");
   }
 }
 async function systemInfo(){
@@ -5048,7 +5049,7 @@ async function systemInfo(){
     if(d.note) text += " " + d.note;
     speakAndShow(text);
   }catch(e){
-    speakAndShow("System info ke liye ARONIC server chahiye (aronic.py se chalao).");
+    speakAndShow("System info ke liye Aroni AI server chahiye (aronic.py se chalao).");
   }
 }
 async function searchMyFiles(query){
@@ -5082,7 +5083,7 @@ async function searchMyFiles(query){
     addMsg("bot", d.message || d.error || "File khul gayi.");
     if(d.message) enqueueSpeech(d.message);
   }catch(e){
-    speakAndShow("File search ke liye ARONIC server chahiye: " + e.message);
+    speakAndShow("File search ke liye Aroni AI server chahiye: " + e.message);
   }
 }
 async function readClipboard(summarize){
@@ -5361,7 +5362,7 @@ $("saveCustom").onclick = () => {
   localStorage.setItem("aronic-custom-personality",
     JSON.stringify(customPersonality));
   speakAndShow("Personality save ho gayi hai. Ab main " +
-    (customPersonality.name || "ARONIC") + " hoon, " +
+    (customPersonality.name || "Aroni") + " hoon, " +
     (customPersonality.tone || "apne andaaz") + " mein baat karunga.");
 };
 renderReminders();
@@ -5518,12 +5519,12 @@ else if(liveMode || localStorage.getItem("aronic-room-mode") === "1") setRoomMod
 const _todayReminders = loadReminders().filter(r =>
   new Date(r.at).toDateString() === new Date().toDateString()).length;
 const _greeting = (memory.name
-  ? `${timeGreeting()}, ${memory.name}. ARONIC hazir hai — ${mode} mode mein.`
-  : timeGreeting() + ". Main ARONIC hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
+  ? `${timeGreeting()}, ${memory.name}. Aroni hazir hai — ${mode} mode mein.`
+  : timeGreeting() + ". Main Aroni hoon — tumhara AI dost aur bodyguard. Apna naam batao, main yaad rakh lunga: “mera naam … hai”.")
   + (_todayReminders ? ` Aaj ke ${_todayReminders} reminder bhi hain.` : "")
   + (liveMode && geminiLiveWanted()
       ? " Live on hai, bas bolo aur baat shuru."
-      : liveMode ? " Live mode on hai, bas Aronic bolo aur baat shuru." :
+      : liveMode ? " Live mode on hai, bas Aroni bolo aur baat shuru." :
      " Bolo ya likho, ya “subah ki briefing sunao” kaho.");
 addMsg("bot", _greeting);
 if(liveMode && !geminiLiveWanted()) enqueueSpeech(_greeting);

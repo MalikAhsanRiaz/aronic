@@ -1,5 +1,5 @@
 @echo off
-title ARONIC App Build
+title Aroni AI App Build
 cd /d "%~dp0"
 echo ARONIC.exe bana raha hon, thora waqt lagega...
 echo.
@@ -20,7 +20,7 @@ python -m pip install -U pygetwindow pymsgbox pytweening pyscreeze pyrect mousei
 rem Dekh kar click wala hissa (UI Automation + OCR) - optional hai,
 rem na lage to bhi build nahi rukta, purana coordinate rasta chalega
 python -m pip install -U uiautomation pywinauto pytesseract
-if errorlevel 1 echo Optional dekh-kar-click package nahi lage, koi baat nahi - ARONIC chalega.
+if errorlevel 1 echo Optional dekh-kar-click package nahi lage, koi baat nahi - Aroni AI chalega.
 set UIA_FLAGS=
 python -c "import uiautomation" 2>nul && set UIA_FLAGS=%UIA_FLAGS% --collect-all uiautomation --hidden-import uiautomation
 python -c "import pywinauto" 2>nul && set UIA_FLAGS=%UIA_FLAGS% --collect-all pywinauto --hidden-import pywinauto
@@ -32,10 +32,10 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-python -c "from aronic_core.planner import build_plan; p=build_plan('Chrome kholo aur YouTube par motivational videos search karo'); assert len(p.steps)>=2, p; print('ARONIC core tayyar hai:', len(p.steps), 'steps')"
+python -c "from aronic_core.planner import build_plan; p=build_plan('Chrome kholo aur YouTube par motivational videos search karo'); assert len(p.steps)>=2, p; print('Aroni AI core tayyar hai:', len(p.steps), 'steps')"
 if errorlevel 1 (
     echo.
-    echo ARONIC core import nahi hua. aronic_core folder check karo.
+    echo Aroni AI core import nahi hua. aronic_core folder check karo.
     pause
     exit /b 1
 )
