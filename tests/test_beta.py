@@ -219,8 +219,8 @@ class DashboardTests(unittest.TestCase):
     def test_panels_safe_dom_no_innerhtml(self):
         html = (Path(__file__).parent.parent / "index.html").read_text(
             encoding="utf-8")
-        for marker in ("betaPanel", "visionAnalyzeBtn", "cameraIndicator",
-                       "operatorPreviewBtn", "marketGrid",
+        for marker in ('defineView("vision"', "analyzeVision",
+                       "CAMERA ON", "operatorPreview", "marketList",
                        "/api/beta/vision", "/api/beta/operator",
                        "/api/beta/marketplace"):
             self.assertIn(marker, html)

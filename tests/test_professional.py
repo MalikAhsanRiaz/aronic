@@ -185,16 +185,15 @@ class OperatorTests(unittest.TestCase):
 
 class UiTests(unittest.TestCase):
     def test_professional_nav_and_status(self):
-        for marker in ('id="proNav"', 'data-pro-target="chatPanel"',
-                       'id="proStatusBtn"', 'id="proHistoryBtn"',
-                       "migrateGeminiKeys", "_geminiKeysMemory",
+        for marker in ('id="viewJump"', 'defineView("chat"',
+                       "loadGeminiKeys", "geminiKeysMemory",
                        "/api/professional", "prefers-reduced-motion"):
             self.assertIn(marker, HTML)
         self.assertNotIn("innerHTML", HTML)
 
     def test_display_name_aronic_only(self):
         self.assertIn("<title>Aronic", HTML)
-        self.assertIn('aria-label="Aronic"', HTML)
+        self.assertIn('class="brand-name">Aronic<', HTML)
 
     def test_key_not_saved_to_localstorage(self):
         self.assertNotIn(

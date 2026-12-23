@@ -188,8 +188,8 @@ class ToolRegistryTests(unittest.TestCase):
 
     def test_uncertainty_labels(self):
         report = up.uncertainty_report(
-            ["Malik Kot Addu mein rehta hai", "Chand par ghar hai"],
-            ["Malik Kot Addu Pakistan mein rehta hai"])
+            ["Malik Lahore mein rehta hai", "Chand par ghar hai"],
+            ["Malik Lahore Pakistan mein rehta hai"])
         self.assertEqual(report["claims"][0]["label"], "supported")
         self.assertEqual(report["claims"][1]["label"], "uncertain")
 
@@ -305,16 +305,16 @@ class DbBackupDiagnosticsTests(unittest.TestCase):
 
 class UiAndEndpointTests(unittest.TestCase):
     def test_ui_toast_shortcuts_search_empty_loading(self):
-        for marker in ("toastStack", "function toast", "navSearch",
-                       "navEmpty", "empty-state", "btn.loading",
-                       "diagExportBtn", "pairingBtn", "Ctrl+K",
+        for marker in ('id="toasts"', "function toast",
+                       '"empty"', "diagnostics_export",
+                       "pairing_create", "ctrlKey",
                        "X-Aronic-CSRF", "ensureCsrf"):
             self.assertIn(marker, HTML)
         self.assertNotIn("innerHTML", HTML)
 
     def test_display_name_and_theme_preserved(self):
-        self.assertIn('aria-label="Aronic"', HTML)
-        self.assertGreaterEqual(HTML.count("data-feature="), 12)
+        self.assertIn('class="brand-name">Aronic<', HTML)
+        self.assertGreaterEqual(HTML.count("defineView("), 14)
 
     def test_endpoint_actions(self):
         import aronic

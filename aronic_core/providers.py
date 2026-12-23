@@ -10,15 +10,20 @@ import time
 PREFERRED_OLLAMA_MODEL = "qwen3:8b"
 FAST_OLLAMA_MODELS = ("llama3.2:1b", "qwen2.5:1.5b", "llama3.2:latest", "qwen2.5:3b")
 
+def _norm_model(name):
+    n = str(name or "").strip().lower()
+    return n[:-7] if n.endswith(":latest") else n
+
 def pick_ollama_model(available, saved=""):
+    # Purani saved setting jo installed nahi, kabhi select nahi hogi.
     names = [str(n) for n in (available or []) if n]
-    if PREFERRED_OLLAMA_MODEL in names:
-        return PREFERRED_OLLAMA_MODEL
-    if saved and saved in names:
-        return saved
-    for m in FAST_OLLAMA_MODELS:
-        if m in names:
-            return m
+    by_norm = {}
+    for n in names:
+        by_norm.setdefault(_norm_model(n), n)
+    for want in (PREFERRED_OLLAMA_MODEL, saved) + FAST_OLLAMA_MODELS:
+        hit = by_norm.get(_norm_model(want))
+        if hit:
+            return hit
     return names[0] if names else ""
 
 class ProviderChain:
@@ -103,7 +108,7 @@ class ProviderRegistry:
         if self.config["mode"] == "local":
             try:
                 status, data = self._get(self.config["ollama_url"] + "/api/tags")
-                models = [m.get("name") for m in data.get("models", [])]
+                models = [m.get("name") for m in data.get("models", []) if isinstance(m, dict) and m.get("name")]
                 return {"ok": status == 200, "provider": "ollama",
                         "model": pick_ollama_model(models, self.config["model"]),
                         "models": models, "cost_disclosure": COST_DISCLOSURE}
@@ -149,6 +154,26 @@ class ProviderRegistry:
         prompt=str(prompt or "").strip()
         if not prompt: raise ValueError("prompt khaali hai")
         if self.config["mode"]=="local":
+            try:
+                detected = self.test_connection()
+                if detected.get("models"):
+                    self.config["model"] = pick_ollama_model(
+                        detected["models"], self.config["model"])
+                elif detected.get("error"):
+                    raise RuntimeError(detected["error"])
+                else:
+                    raise RuntimeError(
+                        "Ollama chal raha hai lekin model koi nahi — "
+                        "ollama pull " + PREFERRED_OLLAMA_MODEL)
+            except RuntimeError as exc:
+                if not cloud_consent:
+                    return {"ok":False,"provider":"ollama",
+                        "needs_cloud_consent":True,
+                        "error":"Local AI fail: %s. Cloud istemal "
+                        "karun? Pehle ijazat do."%exc,
+                        "cost_disclosure":COST_DISCLOSURE}
+            except Exception:
+                pass
             try:
                 if self.http:
                     status,data=self.http("POST",self.config["ollama_url"]+"/api/generate",

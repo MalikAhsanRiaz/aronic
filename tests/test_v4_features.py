@@ -84,7 +84,7 @@ class ServerV4Tests(unittest.TestCase):
             self.assertIn(ep, src)
         self.assertIn('OLLAMA_PREFERRED_MODEL = "qwen3:8b"', src)
         html = (ROOT/"index.html").read_text(encoding="utf-8")
-        for marker in ("v4Status","v4StopBtn","micSelect","PREFERRED_MODEL","Developed by"):
+        for marker in ("loadSystem","stopBtn","voiceSelect","qwen3:8b","Developed by <b>Malik Ahsan</b>"):
             self.assertIn(marker, html)
 
 class BrandingTests(unittest.TestCase):
@@ -92,7 +92,7 @@ class BrandingTests(unittest.TestCase):
         html = (ROOT/"index.html").read_text(encoding="utf-8")
         readme = (ROOT/"README.md").read_text(encoding="utf-8")
         self.assertIn("<title>Aronic", html)
-        self.assertTrue(readme.startswith("# ARONIC AI"))
+        self.assertTrue(readme.startswith("# Aronic"))
         # Simple naam: display mein version nahi, internal API raste
         # compatibility ke liye waisay hi rehte hain.
         docs = "\n".join((ROOT/"docs"/name).read_text(encoding="utf-8")
@@ -102,7 +102,7 @@ class BrandingTests(unittest.TestCase):
             self.assertNotIn("ARONIC AI V5", shown)
             self.assertNotIn(" V5 ", shown)
             self.assertNotIn(" V5\n", shown)
-        self.assertIn("Aronic — Communication Center", html)
+        self.assertIn('defineView("connect"', html)
         self.assertIn("/api/v5/status", html)
     def test_wake_aroni_and_aronic_both(self):
         w = WakeWordDetector()

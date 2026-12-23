@@ -45,7 +45,7 @@ import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
-BUILD_ID = "2026-12-23-stylish2"  # UI build marker; cache purani screen na dikhaye
+BUILD_ID = "2026-12-23-agent11"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
@@ -111,6 +111,10 @@ def prepare_tts_text(text):
     return text
 
 
+_tts_cache = {}
+_tts_cache_lock = threading.Lock()
+
+
 def synthesize(text, voice=DEFAULT_VOICE):
     """Return MP3 bytes for ``text`` in a neural voice.
 
@@ -122,6 +126,13 @@ def synthesize(text, voice=DEFAULT_VOICE):
     text = prepare_tts_text(text)[:MAX_SPEAK_CHARS]
     if not text:
         raise ValueError("empty text")
+    # agent11: server cache — dohra/prefetch jumla foran, rukawat nahi
+    key = (voice, text.lower())
+    with _tts_cache_lock:
+        hit = _tts_cache.get(key)
+        if hit:
+            _tts_cache[key] = _tts_cache.pop(key)
+            return hit
     import edge_tts  # optional dependency; ImportError -> 501
 
     async def _collect():
@@ -133,9 +144,15 @@ def synthesize(text, voice=DEFAULT_VOICE):
         return b"".join(chunks)
 
     try:
-        return asyncio.run(asyncio.wait_for(_collect(), timeout=25))
+        audio = asyncio.run(asyncio.wait_for(_collect(), timeout=25))
     except asyncio.TimeoutError as exc:
         raise RuntimeError("neural voice timeout") from exc
+    if audio:
+        with _tts_cache_lock:
+            _tts_cache[key] = audio
+            while len(_tts_cache) > 40:
+                _tts_cache.pop(next(iter(_tts_cache)))
+    return audio
 
 
 # --------------------------------------------------------------- voice in
@@ -526,24 +543,83 @@ def transcribe_audio(data, suffix=".webm", model_name=None):
 
 
 # ------------------------------------------------------------ local brain
-def preload_ollama():
-    """Ollama ka tez model pehle se garam rakho (keep_alive 30m).
+def normalize_model_name(name):
+    """Model naam compare ke liye: chhota harf, :latest hatao.
+    'qwen3' aur 'qwen3:latest' aik hi hain; 'qwen3:8b' alag tag hai."""
+    n = str(name or "").strip().lower()
+    if n.endswith(":latest"):
+        n = n[:-len(":latest")]
+    return n
 
-    ARONIC khulte hi background mein chalta hai taake pehla jawab
-    model load honay par na atke. Ollama band ho ya model na ho to
-    khamoshi se wapis — demo mode waisa hi chalega. Model ka naam
-    wapis karta hai, na mile to None.
-    """
-    try:
-        with urllib.request.urlopen(
-                OLLAMA_URL + "/api/tags", timeout=5) as res:
-            data = json.loads(res.read().decode("utf-8"))
-    except Exception:
+
+def pick_ollama_model(names, saved=""):
+    """Installed models mein se sahi chuno. Purani saved setting jo
+    ab installed nahi, wo kabhi nahi chalegi (yahi 'model not found'
+    ki wajah thi) — qwen3:8b pehle, phir saved (agar installed ho),
+    phir tez models, phir jo bhi pehla installed ho."""
+    installed = [str(n) for n in (names or []) if n]
+    if not installed:
+        return ""
+    by_norm = {}
+    for n in installed:
+        by_norm.setdefault(normalize_model_name(n), n)
+    for want in (OLLAMA_PREFERRED_MODEL, saved) + OLLAMA_FAST_MODELS:
+        hit = by_norm.get(normalize_model_name(want))
+        if hit:
+            return hit
+    return installed[0]
+
+
+_ollama_cache = {"at": 0.0, "data": None}
+
+
+def ollama_status(force=False):
+    """Ollama se installed models poochho (127.0.0.1, phir localhost).
+    10 second cache taake /api/status sust na ho. Kabhi exception
+    nahi — Roman Urdu error ke saath dict wapis."""
+    import time as _time
+    now = _time.time()
+    if not force and _ollama_cache["data"] is not None and \
+            now - _ollama_cache["at"] < 10:
+        return _ollama_cache["data"]
+    urls = [OLLAMA_URL]
+    if "127.0.0.1" in OLLAMA_URL:
+        urls.append(OLLAMA_URL.replace("127.0.0.1", "localhost"))
+    names, last_err = [], ""
+    for base in urls:
+        try:
+            with urllib.request.urlopen(base + "/api/tags",
+                                        timeout=3) as res:
+                data = json.loads(res.read().decode("utf-8"))
+            names = [m.get("name") for m in data.get("models", [])
+                     if isinstance(m, dict) and m.get("name")]
+            last_err = ""
+            break
+        except Exception as exc:
+            last_err = str(exc)
+    if last_err:
+        result = {"ok": False, "models": [], "selected": "",
+                  "error": "Ollama band hai — Ollama app kholo, "
+                           "phir Aronic dobara kholo."}
+    elif not names:
+        result = {"ok": False, "models": [], "selected": "",
+                  "error": "Ollama chal raha hai lekin model koi "
+                           "nahi — Command Prompt mein likho: "
+                           "ollama pull qwen3:8b"}
+    else:
+        result = {"ok": True, "models": names,
+                  "selected": pick_ollama_model(names), "error": ""}
+    _ollama_cache.update(at=now, data=result)
+    return result
+
+
+def preload_ollama():
+    """Pasandeeda installed model pehle se garam rakho (keep_alive).
+    Ollama band ho ya model na ho to khamoshi se wapis."""
+    status = ollama_status(force=True)
+    model = status.get("selected") or ""
+    if not model:
         return None
-    names = [m.get("name") for m in data.get("models", []) if m.get("name")]
-    if not names:
-        return None
-    model = OLLAMA_PREFERRED_MODEL if OLLAMA_PREFERRED_MODEL in names else next((m for m in OLLAMA_FAST_MODELS if m in names), names[0])
     body = json.dumps({"model": model, "prompt": "",
                        "keep_alive": OLLAMA_KEEP_ALIVE,
                        "stream": False}).encode("utf-8")
@@ -4928,6 +5004,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 "whisper_model": WHISPER_MODEL,
                 "whisper_models": list(WHISPER_MODELS),
                 "actions": sorted(ALLOWED_ACTIONS),
+                "ollama": ollama_status(),
                 "csrf_token": _csrf_tokens().issue(),
             }
             if local and self.config.lan:
@@ -5064,7 +5141,13 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": str(exc)})
             return
         if path == "/api/ollama/tags":
-            self._proxy_ollama("/api/tags", None)
+            if not self._require_pin():
+                return
+            st = ollama_status(force=True)
+            self._send_json(200, {
+                "ok": st["ok"], "error": st["error"],
+                "selected": st["selected"],
+                "models": [{"name": n} for n in st["models"]]})
             return
         # Sirf interface files serve karo — LAN par poora folder
         # (code/bat files) download nahi hona chahiye.
@@ -5992,9 +6075,25 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json(200, result)
 
     def _proxy_ollama(self, ollama_path, body):
-        """Mobile chat ke liye Ollama tak pul — phone ka localhost PC nahi."""
+        """Mobile chat ke liye Ollama tak pul — phone ka localhost PC nahi.
+        Body mein purana/ghalat model ho to installed model se badal
+        do, taake 'model not found' kabhi na aye."""
         if not self._require_pin():
             return
+        if body:
+            try:
+                payload = json.loads(body.decode("utf-8"))
+            except Exception:
+                payload = None
+            if isinstance(payload, dict) and "model" in payload:
+                st = ollama_status()
+                if not st["models"]:
+                    self._send_json(503, {"ok": False,
+                                          "error": st["error"]})
+                    return
+                payload["model"] = pick_ollama_model(
+                    st["models"], payload.get("model") or "")
+                body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             OLLAMA_URL + ollama_path,
             data=body,
@@ -6018,9 +6117,19 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     except (BrokenPipeError, ConnectionResetError):
                         return
         except urllib.error.HTTPError as exc:
-            self._send_json(exc.code, {"error": "Local model: %s" % exc.reason})
+            detail = ""
+            try:
+                detail = json.loads(
+                    exc.read().decode("utf-8")).get("error", "")
+            except Exception:
+                pass
+            self._send_json(exc.code, {"ok": False, "error":
+                "Local model masla: " + (detail or exc.reason)})
         except Exception:
-            self._send_json(502, {"error": "Local model nahi chal raha PC par"})
+            _ollama_cache.update(at=0.0, data=None)
+            self._send_json(502, {"ok": False, "error":
+                "Ollama band hai — Ollama app kholo, phir dobara "
+                "koshish karo."})
 
     def log_message(self, fmt, *args):  # console saaf rakho
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))

@@ -121,11 +121,11 @@ class Final(unittest.TestCase):
     def test_memory_encryption(self):
         with tempfile.TemporaryDirectory() as td:
             vault = MemoryVault(td)
-            vault.save_encrypted({"city": "Kot Addu"}, "mera-pass-123")
+            vault.save_encrypted({"city": "Lahore"}, "mera-pass-123")
             raw = (Path(td) / "memory_vault.json").read_text()
-            self.assertNotIn("Kot Addu", raw)
+            self.assertNotIn("Lahore", raw)
             out = vault.load_encrypted("mera-pass-123")
-            self.assertEqual(out["items"]["city"], "Kot Addu")
+            self.assertEqual(out["items"]["city"], "Lahore")
             with self.assertRaises(PermissionError):
                 vault.load_encrypted("ghalat-pass-123")
             with self.assertRaises(ValueError):

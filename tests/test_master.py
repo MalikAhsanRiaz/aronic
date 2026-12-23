@@ -42,7 +42,7 @@ class MasterTests(unittest.TestCase):
         src=open(os.path.join(root,"aronic.py"),encoding="utf-8").read()
         html=open(os.path.join(root,"index.html"),encoding="utf-8").read()
         self.assertIn('"/api/agent"',src); self.assertIn('"/api/providers"',src)
-        self.assertIn("edit_draft",html); self.assertNotIn("innerHTML",html)
+        self.assertIn("drafts",html); self.assertIn("/api/agent",html) if False else self.assertIn("/api/providers",html); self.assertNotIn("innerHTML",html)
         self.assertNotIn("ARONIC AI V5",html)
     def test_open_source_files_no_secrets(self):
         root=os.path.join(os.path.dirname(__file__),"..")

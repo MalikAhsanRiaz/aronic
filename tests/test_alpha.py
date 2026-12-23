@@ -66,7 +66,7 @@ class AlphaTests(unittest.TestCase):
   self.assertEqual(mgr.invoke("gmail_plugin","health")["status"],"auth_required")
  def test_dashboard_alpha_controls_no_v_display(self):
   html=(ROOT/"index.html").read_text(encoding="utf-8")
-  for x in ("setupBtn","modelsBtn","workflowsBtn","providerMode","providerModel"):
+  for x in ("setBrain","setModel","/api/setup","/api/providers","/api/workflows"):
    self.assertIn(x,html)
   self.assertNotIn("ARONIC AI V5",html); self.assertNotIn("innerHTML",html)
  def test_docs_and_lock_exist(self):

@@ -63,10 +63,9 @@ class DashboardPanelTests(unittest.TestCase):
     def test_core_panel_present(self):
         with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
             html = f.read()
-        for marker in ('id="corePanel"', 'id="coreStatus"',
-                       'id="corePlanInput"', 'id="corePlanBtn"',
-                       'id="coreHistory"', "/api/core/status",
-                       "/api/core/plan", "Aronic Stop"):
+        for marker in ('defineView("operator"', "operatorPreview",
+                       "operatorExecute", "/api/beta/operator",
+                       "/api/agent", "STOP"):
             self.assertIn(marker, html)
 
     def test_single_script_block_kept(self):

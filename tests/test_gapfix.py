@@ -191,8 +191,8 @@ class XssSurfaceTests(unittest.TestCase):
         with open(os.path.join(ROOT, "index.html"),
                   encoding="utf-8") as fh:
             html = fh.read()
-        for marker in ("Recipient: ", "Source: ", "p.setup",
-                       "p.last_error", "x.text", "st.description"):
+        for marker in ("textContent", "replaceChildren",
+                       "listItem(", "showOut("):
             self.assertIn(marker, html)
 
 

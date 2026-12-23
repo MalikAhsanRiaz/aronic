@@ -1,209 +1,355 @@
+"""Agent workstation UI (build 2026-12-23-agent11).
+
+Malik ki tasveer: center cute robot agent, peeche glass workstation
+panels asal data ke saath, sides par feature tiles circuit lines se
+jude hue, black + blood-red hacker glass. Hifazat wahi: display Aronic,
+no white buttons, no clipping, safe DOM, build marker.
+"""
 import pathlib
 import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
 def read(name):
     return (ROOT / name).read_text(encoding="utf-8")
+
+
 HTML = read("index.html")
+CSS = HTML[HTML.index("<style>"):HTML.index("</style>")]
 
-FEATURES = {
-    "voice": "voicePanel",
-    "chat": "chatPanel",
-    "vision": "betaPanel",
-    "operator": "operatorPanel",
-    "research": "researchPanel",
-    "documents": "documentsPanel",
-    "workflows": "workflowsPanel",
-    "marketplace": "marketplacePanel",
-    "memory": "memoryPanel",
-    "guardian": "guardianPanel",
-    "communication": "v5Panel",
-    "settings": "settingsPanel",
-}
+VIEWS = ["home", "chat", "voice", "vision", "operator", "research",
+         "documents", "automate", "plugins", "memory", "guardian",
+         "connect", "settings", "system"]
 
 
-class PremiumUiTests(unittest.TestCase):
+class NewUiTests(unittest.TestCase):
     def test_display_name_is_aronic_only(self):
-        # Display par sirf Aronic, sath AI nahi.
-        self.assertIn('class="logo" aria-label="Aronic">Aron<span>ic</span>', HTML)
-        self.assertIn('class="holo-title">Aron<span>ic</span>', HTML)
-        self.assertIn("<title>Aronic", HTML)
-        self.assertNotIn('class="logo">ARONI ', HTML)
-        self.assertNotIn("ARONIC <span>AI</span>", HTML)
+        self.assertIn("<title>Aronic</title>", HTML)
+        self.assertIn('class="brand-name">Aronic<', HTML)
+        self.assertNotIn("ARONIC AI</", HTML)
+        self.assertNotIn("Aroni bolo", HTML)
 
-    def test_red_black_theme_and_previous_logo(self):
-        # Theme black/blood-red, neela/cyan nahi; center mein purana
-        # living-core logo hai, robot nahi.
-        self.assertIn("--holo:#E00000", HTML)
-        self.assertIn("--bg:#050505", HTML)
-        self.assertIn("--card:#0B0B0B", HTML)
-        self.assertIn("--accent-2:#FF2020", HTML)
-        for blue in ("#38bdf8", "#22d3ee", "56,189,248", "34,211,238"):
-            self.assertNotIn(blue, HTML)
-        hero = HTML[HTML.index('class="holo-hero"'):]
-        hero = hero[:hero.index('id="chatPanel"')]
-        self.assertIn('class="hero-core"', hero)
-        self.assertIn('<canvas id="core"', hero)
-        self.assertNotIn("robot", hero)
-        self.assertEqual(HTML.count('<canvas id="core"'), 1)
+    def test_black_red_hacker_design_system(self):
+        self.assertIn("--bg:#050505", CSS)
+        self.assertIn("--red:#e00000", CSS)
+        self.assertIn("--red-deep:#7a0008", CSS)
+        self.assertIn("color-scheme:dark", CSS)
+        self.assertIn("backdrop-filter:blur(20px)", CSS)
 
-    def test_tiles_are_real_features_with_real_targets(self):
-        for feature, target in FEATURES.items():
-            self.assertIn(
-                f'data-feature="{feature}" data-target="{target}"', HTML)
-            # Har target asal panel/heading hai, decorative nahi.
-            self.assertIn(f'id="{target}"', HTML)
-        self.assertIn("/api/v5/status", HTML)
-        self.assertIn("/api/providers", HTML)
-        self.assertIn("/api/beta/operator", HTML)
-        self.assertIn("/api/beta/marketplace", HTML)
+    def test_no_old_ui_remains(self):
+        # Purani UI ka koi markup/CSS layer nahi bacha.
+        for old in ("holo-hero", "holo-title", "app-tile", "pro-nav-btn",
+                    "msg-actions", "BLACK & BLOOD RED HACKER THEME",
+                    "RED GLASS CYBERPUNK", "STYLISH FIX",
+                    "data-feature=", "data-holo-app", "stylish3",
+                    "stylish2"):
+            self.assertNotIn(old, HTML, old)
 
-    def test_no_decorative_app_tiles_in_hero(self):
-        hero = HTML[HTML.index('class="holo-hero"'):]
-        hero = hero[:hero.index('id="chatPanel"')]
-        self.assertNotIn("data-holo-app", hero)
-        for app in ("Discord", "iMessage", "Slack", "WhatsApp",
-                    "Google Meet"):
-            self.assertNotIn(f"<b>{app}</b>", hero)
-        self.assertNotIn("holo-bars", hero)
-
-    def test_every_feature_tile_target_exists_once(self):
-        for target in FEATURES.values():
+    def test_every_view_defined_once(self):
+        for view in VIEWS:
             self.assertEqual(
-                len(re.findall(rf'id="{target}"', HTML)), 1, target)
+                len(re.findall(rf'defineView\("{view}"', HTML)), 1, view)
+
+    def test_features_wired_to_real_apis(self):
+        for path in ("/api/providers", "/api/beta/vision",
+                     "/api/beta/operator", "/api/beta/marketplace",
+                     "/api/final/research", "/api/final/documents",
+                     "/api/final/workflows", "/api/final/tasks",
+                     "/api/final/reminders", "/api/final/memory",
+                     "/api/final/diagnostics", "/api/v4/memory",
+                     "/api/v4/plugins", "/api/v4/approvals",
+                     "/api/v4/stop", "/api/v5/connectors",
+                     "/api/v5/projects", "/api/nextgen",
+                     "/api/professional", "/api/ultimate-pro",
+                     "/api/setup", "/api/stable", "/api/action",
+                     "/api/speak", "/api/transcribe",
+                     "/api/ollama/chat", "/api/settings-backup"):
+            self.assertIn(path, HTML, path)
 
     def test_safe_dom(self):
         self.assertNotIn("innerHTML", HTML)
+        self.assertIn("textContent", HTML)
 
-    def _hacker_layer(self):
-        marker = "BLACK & BLOOD RED HACKER THEME"
-        self.assertIn(marker, HTML)
-        return HTML[HTML.index(marker):HTML.index("</style>")]
-
-    def test_hacker_theme_no_other_accent_colors(self):
-        # Final theme layer mein blue/purple/cyan/green accent nahi;
-        # status bhi red shades, matlab label se saaf.
-        layer = self._hacker_layer().lower()
-        for bad in ("#2ee6a8", "#3ecf8e", "46,230,168", "62,207,142",
-                    "#38bdf8", "#22d3ee", "60,140,255", "150,90,255",
-                    "#ffb020", "#ffd166", "blue", "purple", "cyan",
-                    "teal", "violet", "green"):
-            self.assertNotIn(bad, layer, bad)
-        # Canvas mood rang bhi sirf red shades.
-        mood = HTML[HTML.index("MOOD_COLORS"):][:220]
-        for bad in ("60,140,255", "150,90,255", "255,190,40",
-                    "46,230,168"):
-            self.assertNotIn(bad, mood, bad)
-        self.assertIn('calm:"224,0,0"', mood)
-
-    def test_hacker_buttons_and_inputs(self):
-        # Plain white button nahi: primary blood gradient,
-        # secondary matte black + red border; inputs/switch/slider
-        # bhi usi theme mein.
-        layer = self._hacker_layer()
-        self.assertIn("linear-gradient(135deg,#FF2020,#E00000", layer)
-        self.assertIn("button,.btn,.mode", layer)
-        self.assertIn("background:#0B0B0B", layer)
-        self.assertNotIn("background:#fff", layer)
-        self.assertNotIn("background:white", layer.lower())
-        self.assertIn("accent-color:#E00000", layer)
-        self.assertIn("input[type=range]::-webkit-slider-thumb", layer)
-        self.assertIn("select option{background:#0B0B0B", layer)
-        for feat in FEATURES:
-            self.assertIn(f".feat-{feat}{{", layer, feat)
-
-    def test_hacker_grid_scan_and_terminal(self):
-        layer = self._hacker_layer()
-        self.assertIn("body::before", layer)   # digital grid/circuit
-        self.assertIn("body::after", layer)    # scanning sweep
-        self.assertIn("@keyframes hackerScan", layer)
-        self.assertIn('content:"> "', layer)   # terminal headings
-        self.assertIn("prefers-reduced-motion:reduce", layer)
-        self.assertIn("pointer-events:none", layer)
-
-    def test_hacker_logo_larger_and_responsive(self):
-        layer = self._hacker_layer()
-        # Central purana logo bara + red holographic glow.
-        self.assertIn(".hero-core{width:min(34vw,340px)", layer)
-        self.assertIn("drop-shadow(0 0 34px rgba(224,0,0,.45))", layer)
-        self.assertIn(".brand-mark{\n  width:54px;height:54px", layer)
-        # Chhoti screen par bhi naam/logo clip nahi hota.
-        self.assertIn("@media(max-width:520px)", layer)
-        self.assertIn("@media(max-width:900px)", layer)
-        self.assertIn("@media(max-width:1400px)", layer)
-
-    def _stylish_layer(self):
-        marker = "STYLISH FIX: no white controls, no clipped tiles"
-        self.assertIn(marker, HTML)
-        return HTML[HTML.index(marker):HTML.index("</style>")]
-
-    def test_no_white_button_or_input_backgrounds_anywhere(self):
-        # Screenshot regression: sidebar/chat button aur search input
-        # safed thay. Poori CSS mein safed background nahi, aur final
-        # layer har control (dynamic bhi) ko black/red force karta hai.
-        css = HTML[HTML.index("<style>"):HTML.index("</style>")].lower()
+    def test_no_white_buttons_anywhere(self):
+        css = CSS.lower()
         for bad in ("background:#fff", "background: #fff",
                     "background:white", "background: white",
                     "background-color:#fff", "background-color:white",
                     "background:#ffffff"):
             self.assertNotIn(bad, css, bad)
-        layer = self._stylish_layer()
-        self.assertIn("color-scheme:dark", layer)
-        for sel in ("button,input,select,textarea,summary",
-                    ".pro-nav-btn", ".msg-actions button",
-                    "input[type=search]"):
-            self.assertIn(sel, layer, sel)
-        self.assertIn("#0B0B0B!important", layer)
-        self.assertIn("select option{background:#0B0B0B!important", layer)
-        self.assertIn("-webkit-appearance:none", layer)
+        self.assertIn(".btn.primary{background:linear-gradient", CSS)
+        self.assertIn("accent-color:var(--red)", CSS)
 
-    def test_tiles_never_clipped_at_laptop_width(self):
-        # Screenshot regression: Settings tile right se kata tha.
-        layer = self._stylish_layer()
-        self.assertIn("overflow-x:clip", layer)
-        self.assertIn("@media(max-width:1500px){.topbar-meta{display:none}}",
-                      layer)
-        self.assertIn(
-            "grid-template-columns:minmax(0,1fr) minmax(220px,300px) "
-            "minmax(0,1fr)", layer)
-        self.assertIn(
-            ".holo-dock,.holo-status{\n  display:grid;"
-            "grid-template-columns:repeat(4,minmax(0,1fr))", layer)
-        self.assertIn("@media(max-width:1400px)", layer)
-        self.assertIn("@media(max-width:1240px)", layer)
-        self.assertIn(".app-tile>span:last-child{min-width:0", layer)
-        self.assertIn(".pro-nav-btn{\n  width:100%!important", layer)
-        self.assertIn(".msg-actions button{", layer)
+    def test_responsive_no_clipping(self):
+        self.assertIn("overflow-x:hidden", CSS)
+        self.assertIn("minmax(0,1fr)", CSS)
+        self.assertIn("@media (max-width:820px)", CSS)
+        self.assertIn("@media (max-width:520px)", CSS)
+        self.assertIn("prefers-reduced-motion", CSS)
 
-    def test_room_mode_says_aronic_full(self):
-        # Screenshot regression: ROOM MODE — "ARONI" BOLO (C ghayab).
-        self.assertIn("Room mode — “Aronic” bolo", HTML)
-        self.assertNotIn("“Aroni” bolo", HTML)
-        self.assertNotIn("bas Aroni bolo", HTML)
-        self.assertNotIn("“Aroni Stop”", HTML)
-        self.assertIn("“Aronic Stop”", HTML)
+    def test_robot_agent_and_brand_core(self):
+        self.assertIn('id="brandCore"', HTML)
+        self.assertIn("registerCore", HTML)
+        self.assertIn("drawCore", HTML)
+        self.assertIn("agent-robot", HTML)
+
+    def test_room_and_live_and_stop(self):
+        self.assertIn("Room Mode — “Aronic” bolo", HTML)
+        self.assertIn("setLiveMode", HTML)
+        self.assertIn('id="stopBtn"', HTML)
+        self.assertIn("/api/v4/stop", HTML)
+
+    def test_ack_and_pc_commands_preserved(self):
+        self.assertIn("Abhi kar ke deta hon Malik", HTML)
+        self.assertIn("function parsePcCommand", HTML)
+        self.assertIn("function executePcCommand", HTML)
+        self.assertIn("pendingConfirm", HTML)
+
+    def test_gemini_live_and_auto_mode_preserved(self):
+        self.assertIn("function startGeminiLive", HTML)
+        self.assertIn("BidiGenerateContent", HTML)
+        self.assertIn("let autoMode = false", HTML)
+        self.assertIn("Auto Mode OFF hai (default)", HTML)
+
+    def test_credit_and_personality(self):
+        self.assertIn("Developed by <b>Malik Ahsan</b>", HTML)
+        self.assertIn("PERSONALITIES", HTML)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class OriginalUiTests(unittest.TestCase):
+    def test_no_magic_or_solar_clutter(self):
+        for gone in ('id="magicField"', 'id="cursorGlow"', "initMagicField",
+                     "initCursorGlowAndTilt", "solar-wrap", "golden-rays",
+                     "orbit-spin", "planet", "#f5c542"):
+            self.assertNotIn(gone, HTML, gone)
+        self.assertIn("initWaveform", HTML)
+
+    def test_state_driven_core_glow(self):
+        for state in ("listening", "thinking", "speaking"):
+            self.assertIn(f'body[data-core-state="{state}"]', CSS, state)
+        self.assertIn("document.body.dataset.coreState = state", HTML)
+        self.assertIn('data-core-state="idle"', HTML)
+
+    def test_original_glass_and_core(self):
+        self.assertIn("backdrop-filter:blur(16px) saturate(1.25)", CSS)
+        self.assertIn("agent-scene", CSS)
+        self.assertIn("agent-robot", HTML)
+        self.assertIn("footer-tag", CSS)
+
+    def test_reduced_motion_safe(self):
+        self.assertIn("prefers-reduced-motion", CSS)
+        self.assertIn("overflow-x:clip", CSS)
 
 
 class CacheFixTests(unittest.TestCase):
     def test_build_marker_visible(self):
-        html = read("index.html")
-        self.assertIn("build-marker", html)
-        self.assertIn("2026-12-23-stylish2", html)
-        self.assertIn("#0B0809", html); self.assertIn("#14090C", html)
-        self.assertIn("rgba(255,35,55,.30)", html)
+        self.assertIn("buildMarker", HTML)
+        self.assertIn("Aronic · build 2026-12-23-agent11", HTML)
+        self.assertIn('content="2026-12-23-agent11"', HTML)
+
     def test_ui_never_cached(self):
         src = read("aronic.py")
         self.assertIn('clean_path in ("/", "/index.html")', src)
         self.assertIn("no-store, no-cache, must-revalidate", src)
         self.assertIn("X-Aronic-Build", src)
+
     def test_installer_replaces_old(self):
         self.assertIn("taskkill /IM ARONIC.exe", read("CLEAN-OLD.bat"))
         self.assertIn("taskkill /IM ARONIC.exe", read("INSTALL-APP.bat"))
         self.assertIn("certutil -hashfile", read("INSTALL-APP.bat"))
         self.assertIn("--check-ui", read("BUILD-APP.bat"))
         self.assertIn("EBWebView", read("CLEAN-OLD.bat"))
+
+
+class BuildMarkerTests(unittest.TestCase):
+    def test_build_marker_consistent(self):
+        self.assertIn('BUILD_ID = "2026-12-23-agent11"', read("aronic.py"))
+        self.assertIn("2026-12-23-agent11", read("BUILD-APP.bat"))
+        self.assertIn("aronic.BUILD_ID", read("desktop.py"))
+        self.assertIn('const BUILD = "2026-12-23-agent11"', HTML)
+
+    def test_keys_never_in_localstorage(self):
+        self.assertIn("migrate_credentials", HTML)
+        self.assertIn("get_gemini_keys", HTML)
+        self.assertNotIn('localStorage.setItem("aronic-gemini-key"',
+                         HTML)
+
+
+class ButtonsOnlyTests(unittest.TestCase):
+    def test_home_is_robot_plus_feature_tiles(self):
+        for marker in ("pd-dashboard", "pd-workspace", "pd-col",
+                       "pd-center", "pd-robot", "pd-base",
+                       "footer-tag"):
+            self.assertIn(marker, HTML, marker)
+        self.assertIn("Developed by ", HTML)
+        self.assertIn('el("b", null, "Malik Ahsan")', HTML)
+
+    def test_feature_tiles_clickable(self):
+        self.assertIn('el("button", "pd-module")', HTML)
+        self.assertIn("m.addEventListener", HTML)
+        self.assertIn("navigate(id)", HTML)
+        self.assertIn("pd-modules", HTML)
+        self.assertIn("pd-extra", HTML)
+
+    def test_responsive_and_reduced_motion(self):
+        self.assertIn("@media (max-width:820px)", CSS)
+        self.assertIn("@media (max-width:620px)", CSS)
+        self.assertIn("prefers-reduced-motion", CSS)
+        self.assertIn("overflow-x:clip", CSS)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class AgentWorkstationTests(unittest.TestCase):
+    def test_central_robot_agent_same_as_image(self):
+        for marker in ("pd-robot", "pd-ear left", "pd-ear right",
+                       "pd-eye left", "pd-eye right",
+                       "pd-smile", "pd-heart", "♥", "pd-base",
+                       "#ff303b", "pdFloat"):
+            self.assertIn(marker, HTML, marker)
+
+    def test_features_scattered_both_sides_circuit_lines(self):
+        for marker in ("pd-workspace", "pd-circuit", "pdDash",
+                       "pd-modules", "pd-extra", "pd-orbit"):
+            self.assertIn(marker, HTML, marker)
+        for title in ("Chat", "Voice", "Vision", "Operator", "Research",
+                      "Documents", "Automation", "Plugins", "Memory",
+                      "Guardian", "Connect", "System"):
+            self.assertIn('"' + title + '"', HTML, title)
+
+    def test_backdrop_panels_real_data(self):
+        for marker in ("COMMUNICATION OVERVIEW", "TASKS", "AGENT STATUS",
+                       "ACTIVE PROJECTS", "SYSTEM LOAD",
+                       "agentComm", "agentTasks", "agentStatus",
+                       "agentProjects", "agentNetwork",
+                       'api("/api/v5/status"', 'api("/api/v5/projects"',
+                       'api("/api/final/tasks"', 'api("/api/nextgen"'):
+            self.assertIn(marker, HTML, marker)
+
+    def test_black_red_glass_and_no_white_buttons(self):
+        for marker in ("--bg:#050505", "--red:#e00000",
+                       "backdrop-filter:blur(20px)",
+                       "rgba(255,35,55,.38)"):
+            self.assertIn(marker, HTML, marker)
+        self.assertNotIn("background:#fff", CSS.lower())
+        self.assertNotIn("background:white", CSS.lower())
+
+    def test_responsive_professionally_arranged(self):
+        for marker in ("@media (max-width:1380px)",
+                       "@media (max-width:1080px)",
+                       "@media (max-width:620px)",
+                       "overflow-x:clip", "minmax(0,1fr)",
+                       "prefers-reduced-motion"):
+            self.assertIn(marker, CSS, marker)
+
+    def test_display_and_credit_and_safe_dom(self):
+        self.assertIn('createTextNode("ARONIC")', HTML)
+        self.assertIn("Developed by ", HTML)
+        self.assertIn('el("b", null, "Malik Ahsan")', HTML)
+        self.assertNotIn("innerHTML", HTML)
+
+
+class Agent2WorkstationCopyTests(unittest.TestCase):
+    """Malik correction: image copy, purani left sidebar nahi,
+    theme tasveer ka, colour black + blood-red hacker."""
+
+    def test_no_old_left_sidebar(self):
+        for gone in ('class="rail"', 'id="rail"', 'id="nav"',
+                     'id="menuBtn"', 'id="scrim"', ".rail{",
+                     'class="nav-item"', "38bdf8", "7dd3fc", "04101f"):
+            self.assertNotIn(gone, HTML, gone)
+        for marker in ('id="viewJump"', 'id="homeBtn"', 'id="stopBtn"',
+                       'class="foot-bar"', "build 2026-12-23-agent11"):
+            self.assertIn(marker, HTML, marker)
+
+    def test_dashboard_copy_search_nav_monitors_platform(self):
+        for marker in ("pd-dashboard", "pd-workspace", "pd-circuit",
+                       "pd-robot", "pd-modules", "pd-rail",
+                       "COMMAND CENTER / OVERVIEW",
+                       "COMMUNICATION OVERVIEW", "AGENT STATUS",
+                       "ACTIVE PROJECTS", "SYSTEM LOAD",
+                       "AI CORE: PERSONAL AGENT"):
+            self.assertIn(marker, HTML, marker)
+
+    def test_black_blood_red_hacker_palette(self):
+        for marker in ("--bg:#050505", "--red:#e00000",
+                       "--red-bright:#ff2020", "--red-deep:#7a0008",
+                       "rgba(255,35,55,.38)"):
+            self.assertIn(marker, CSS, marker)
+        self.assertNotIn("background:#fff", CSS.lower())
+        self.assertNotIn("background:white", CSS.lower())
+
+
+class Agent3ViewportTests(unittest.TestCase):
+    """Malik screenshot: robot pehli screen par, box compact neeche,
+    4+4 tiles nerve lines se robot se jude."""
+
+    def test_robot_layout_before_dashboard(self):
+        for marker in ("pd-extra", "pd-circuit", "pd-stage",
+                       '["chat","💬","Chat"]', '["system","⚙","System"]',
+                       '["documents","📄","Documents"]',
+                       "Developed by", "Malik Ahsan"):
+            self.assertIn(marker, HTML, marker)
+        self.assertNotIn("UPTIME</small>", HTML)
+        self.assertNotIn("fonts.googleapis", HTML)
+
+
+class Agent6VoiceRestoreTests(unittest.TestCase):
+    """Malik: Dec22 Ultimate awaz theek thi — wahi queue pipeline."""
+
+    def test_dec22_queue_pipeline_restored(self):
+        for marker in ("enqueueSpeech", "waitSpeechQueue",
+                       "speechQueueWaiters", "prepareTtsText",
+                       "ttsAudioCache", "prefetchSpeech",
+                       "finishSpeaking", "speakSeq",
+                       "opts.priority", "stopPcmPlayback",
+                       "pcmNextTime", "base64 === lastPcmChunk"):
+            self.assertIn(marker, HTML, marker)
+        # speak() pehli awaz kaatta nahi, line mein lagta hai
+        self.assertIn("enqueueSpeech(text, opts)", HTML)
+        self.assertNotIn("speakGen", HTML)
+
+    def test_no_double_full_answer_speech(self):
+        self.assertNotIn("speak(answer)", HTML)
+        for marker in ("flushSpeechRemainder(answer)",
+                       "spokenUpTo = base + end"):
+            self.assertIn(marker, HTML, marker)
+
+    def test_live_waits_for_voice_and_echo_guards(self):
+        self.assertIn("await waitSpeechQueue();   // awaz poori",
+                      HTML)
+        self.assertIn("let ended = false", HTML)
+        self.assertIn("apni awaz mic na sune", HTML)
+        self.assertGreaterEqual(HTML.count("echoCancellation: true"), 3)
+
+
+class Agent7ActiveButtonTests(unittest.TestCase):
+    """Malik: jo button active ho, pata chalay — transparent nahi."""
+
+    def test_active_states_solid_red(self):
+        for marker in (".pd-module.active", ".mode.active",
+                       'button[aria-pressed="true"]',
+                       '[role="tab"][aria-selected="true"]',
+                       ".mic-btn.listening",
+                       "linear-gradient(150deg,#ff2020,#c40000",
+                       "border:2px solid #ff8a8a",
+                       'content:"\u2713"'):
+            self.assertIn(marker, HTML, marker)
+
+    def test_navigate_marks_active_view(self):
+        for marker in ('querySelectorAll("[data-view]")',
+                       'b.setAttribute("aria-current", "page")',
+                       'c.dataset.view = view',
+                       'data-view="home"', 'data-view="settings"'):
+            self.assertIn(marker, HTML, marker)
+
+    def test_toggles_mark_pressed(self):
+        for marker in ("function markToggle", 'markToggle("liveModeBtn", on)',
+                       'markToggle("roomModeBtn", on)',
+                       'markToggle("autoModeBtn", autoMode)',
+                       'markToggle("geminiLiveBtn", true)'):
+            self.assertIn(marker, HTML, marker)

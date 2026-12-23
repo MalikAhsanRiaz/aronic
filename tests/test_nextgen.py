@@ -83,23 +83,20 @@ class MetricsTests(unittest.TestCase):
 
 class NextGenUiTests(unittest.TestCase):
     def test_palette_and_tokens(self):
-        for token in ("#08090D", "#101116", "#15161D", "#E53945",
-                      "#FF5964"):
+        for token in ("--bg:#050507", "--surface:#0d0d13",
+                      "--red:#ff2e4d", "--red-deep:#c1121f"):
             self.assertIn(token, HTML)
 
     def test_display_aronic_only_and_logo(self):
-        self.assertIn('class="logo" aria-label="Aronic">Aron<span>ic</span>',
-                      HTML)
-        self.assertIn('class="holo-title">Aron<span>ic</span>', HTML)
-        self.assertIn('id="core"', HTML)  # purana living-core logo
+        self.assertIn('class="brand-name">Aronic<', HTML)
+        self.assertIn("<title>Aronic</title>", HTML)
+        self.assertIn('id="brandCore"', HTML)  # living-core, redrawn
 
     def test_shell_controls_exist(self):
-        for marker in ('id="ngPalette"', 'id="ngDrawer"', 'id="ngBell"',
-                       'id="ngStopBtn"', 'id="ngConvSelect"',
-                       'id="ngAttach"', 'id="ngToolSelect"',
-                       'id="ngWave"', 'id="ngOpStates"',
-                       'id="ngHealth"', 'id="ngSearchBtn"',
-                       "ng-collapsed", "Ctrl"):
+        for marker in ('id="viewJump"', 'id="bellBtn"', 'id="stopBtn"',
+                       '"convSelect"', "attachFile",
+                       '"micMeter"', "loadSystem",
+                       "ctrlKey"):
             self.assertIn(marker, HTML)
 
     def test_no_innerhtml(self):
@@ -108,7 +105,7 @@ class NextGenUiTests(unittest.TestCase):
     def test_responsive_and_reduced_motion(self):
         self.assertIn("prefers-reduced-motion", HTML)
         self.assertIn("max-width:520px", HTML)
-        self.assertIn("max-width:1400px", HTML)
+        self.assertIn("max-width:1240px", HTML)
 
 
 if __name__ == "__main__":
