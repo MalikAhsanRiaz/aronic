@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "api_version": 1,
   "entry": "plugin.py",
-  "description": "Google Calendar official API (OAuth token env ARONIC_CALENDAR_TOKEN)",
+  "description": "Google Calendar official API (OAuth token env ARONIC_CALENDAR_ACCESS_TOKEN)",
   "actions": [
     "events",
     "health"
@@ -14,6 +14,6 @@
   "config_schema": {},
   "install": "Folder plugins/ mein rakho; token env/keyring mein do.",
   "env": [
-    "ARONIC_CALENDAR_TOKEN"
+    "ARONIC_CALENDAR_ACCESS_TOKEN"
   ]
 }

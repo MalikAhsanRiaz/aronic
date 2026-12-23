@@ -37,7 +37,8 @@ INTENTS = {
 SENSITIVE_ACTIONS = {
     "whatsapp_send", "email_send", "file_delete", "purchase",
     "security_settings", "power", "send_message", "send_email",
-    "delete_file",
+    "delete_file", "shell", "command", "file_write", "plugin_invoke",
+    "shutdown", "restart", "send_gmail", "browser_open_url",
 }
 
 

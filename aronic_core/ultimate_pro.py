@@ -267,14 +267,18 @@ class PluginWorker:
         self.output_cap = max(4096, int(output_cap))
 
     def _run_once(self, folder, entry, action, args, config,
-                  env_allow=()):
+                  env_allow=(), plugin_name=""):
         env = {k: v for k, v in os.environ.items()
                if not re.search(r"(KEY|TOKEN|SECRET|PASSWORD|PIN)",
                                 k, re.I)}
         # Only env vars the manifest explicitly declares (ARONIC_*
         # integration tokens) cross into the worker; nothing else.
+        # Sirf usi service ka token milega jis ka plugin hai —
+        # koi plugin cloud key ya doosri service ka secret nahi le sakta.
+        svc = str(plugin_name).replace("_plugin", "").upper()
         for name in env_allow or ():
             if re.fullmatch(r"ARONIC_[A-Z0-9_]+", str(name)) \
+                    and svc and name.startswith("ARONIC_" + svc + "_") \
                     and name in os.environ:
                 env[name] = os.environ[name]
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -343,14 +347,14 @@ class PluginWorker:
         try:
             return self._run_once(folder, manifest.get("entry", "plugin.py"),
                                   action, args, config,
-                                  env_allow=manifest.get("env") or ())
+                                  env_allow=manifest.get("env") or (), plugin_name=name)
         except RuntimeError:
             if not idempotent:
                 raise
             # Crash recovery: one fresh worker for safe/idempotent work.
             return self._run_once(folder, manifest.get("entry", "plugin.py"),
                                   action, args, config,
-                                  env_allow=manifest.get("env") or ())
+                                  env_allow=manifest.get("env") or (), plugin_name=name)
 
 
 # ------------------------------------------------------------------- tools

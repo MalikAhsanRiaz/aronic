@@ -8,7 +8,9 @@
     "info",
     "health"
   ],
-  "permissions": [],
+  "permissions": [
+    "system.read"
+  ],
   "config_schema": {},
   "install": "Folder plugins/ mein rakho; token env/keyring mein do."
 }

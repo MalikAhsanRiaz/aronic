@@ -8,7 +8,7 @@
 ; Autostart is an opt-in task, unchecked by default.
 
 #define MyAppName "ARONIC AI"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "4.0.0"
 #define MyAppPublisher "Malik Ahsan"
 #define MyAppExeName "ARONIC.exe"
 
@@ -28,6 +28,8 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
+CloseApplications=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -39,7 +41,7 @@ Name: "autostart"; Description: "Laptop on hote hi ARONIC khud khule (sirf agar 
 [Files]
 Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\docs\UPGRADE_PLAN.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

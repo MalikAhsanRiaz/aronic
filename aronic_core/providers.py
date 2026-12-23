@@ -56,6 +56,17 @@ class ProviderChain:
 
 # --- Provider architecture: local-first, cloud only when chosen ---
 import json as _json, os as _os, urllib.request as _urlreq
+from urllib.parse import urlparse as _urlparse
+
+def _valid_ollama_url(u):
+    u=str(u or '').strip().rstrip('/')
+    x=_urlparse(u)
+    return u if x.scheme=='http' and x.hostname in ('127.0.0.1','localhost','::1') and not x.username and not x.password else None
+
+def _valid_cloud_url(u):
+    u=str(u or '').strip().rstrip('/')
+    x=_urlparse(u)
+    return u if x.scheme=='https' and x.hostname and not x.username and not x.password else None
 
 COST_DISCLOSURE = ("Cloud provider istemal par provider apni fees/limits "
     "laga sakta hai. Local Ollama mode mein data PC se bahir nahi jata "
@@ -69,8 +80,23 @@ class ProviderRegistry:
                        "ollama_url": "http://127.0.0.1:11434",
                        "cloud_url": "https://api.openai.com/v1",
                        "retries": 2}
-        if config: self.config.update({k: v for k, v in config.items()
-            if k in self.config})
+        if config:
+            cfg={k:v for k,v in config.items() if k in self.config}
+            # Persisted config bhi validate ho — kharab URL default par wapis.
+            if cfg.get('mode') not in ('local','cloud'): cfg.pop('mode',None)
+            if 'ollama_url' in cfg:
+                v=_valid_ollama_url(cfg['ollama_url'])
+                if v: cfg['ollama_url']=v[:200]
+                else: cfg.pop('ollama_url')
+            if 'cloud_url' in cfg:
+                v=_valid_cloud_url(cfg['cloud_url'])
+                if v: cfg['cloud_url']=v[:200]
+                else: cfg.pop('cloud_url')
+            try: cfg['timeout']=max(1,min(300,int(cfg.get('timeout',30))))
+            except Exception: cfg['timeout']=30
+            try: cfg['retries']=max(0,min(5,int(cfg.get('retries',2))))
+            except Exception: cfg['retries']=2
+            self.config.update(cfg)
         self.http = http; self.environ = environ if environ is not None else _os.environ
     def public_config(self):
         return {**self.config, "cost_disclosure": COST_DISCLOSURE,
@@ -78,26 +104,27 @@ class ProviderRegistry:
                     self.environ.get("ARONIC_CLOUD_API_KEY")),
                 "local_privacy": self.config["mode"] == "local"}
     def switch(self, mode=None, provider=None, model=None, timeout=None, cloud_url=None, ollama_url=None, retries=None):
+        new=dict(self.config)  # pehle sab validate, phir apply
         if mode is not None:
             if mode not in ("local", "cloud"):
                 raise ValueError("mode local ya cloud ho")
-            self.config["mode"] = mode
-            self.config["provider"] = "ollama" if mode == "local" else (provider or "cloud")
-        if provider: self.config["provider"] = str(provider)[:40]
-        if model: self.config["model"] = str(model)[:80]
+            new["mode"] = mode
+            new["provider"] = "ollama" if mode == "local" else (provider or "cloud")
+        if provider: new["provider"] = str(provider)[:40]
+        if model: new["model"] = str(model)[:80]
         if timeout is not None:
-            self.config["timeout"] = max(1, min(300, int(timeout)))
+            new["timeout"] = max(1, min(300, int(timeout)))
         if cloud_url:
-            u=str(cloud_url).strip().rstrip("/")
-            if not u.startswith("https://"): raise ValueError("cloud URL https ho")
-            self.config["cloud_url"]=u[:200]
+            u=_valid_cloud_url(cloud_url)
+            if not u: raise ValueError("cloud URL https ho")
+            new["cloud_url"]=u[:200]
         if ollama_url:
-            u=str(ollama_url).strip().rstrip("/")
-            if not (u.startswith("http://127.0.0.1") or u.startswith("http://localhost")):
-                raise ValueError("Ollama URL local ho")
-            self.config["ollama_url"]=u[:200]
+            u=_valid_ollama_url(ollama_url)
+            if not u: raise ValueError("Ollama URL local ho")
+            new["ollama_url"]=u[:200]
         if retries is not None:
-            self.config["retries"]=max(0,min(5,int(retries)))
+            new["retries"]=max(0,min(5,int(retries)))
+        self.config=new
         return self.public_config()
     def _get(self, url):
         if self.http: return self.http("GET", url, timeout=self.config["timeout"])

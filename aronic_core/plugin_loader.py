@@ -54,13 +54,20 @@ class PluginManager:
                 name = str(data.get("name", "")).lower()
                 if not _NAME.match(name) or name != folder.name.lower():
                     raise ValueError("plugin name folder se match nahi")
-                if int(data.get("api_version", 0)) != API_VERSION:
+                if data.get("api_version") != API_VERSION or isinstance(data.get("api_version"), bool):
                     raise ValueError("api_version compatible nahi")
-                actions = [str(a) for a in data.get("actions", []) if str(a).strip()]
+                if not isinstance(data.get("actions"), list) or not all(isinstance(a, str) for a in data["actions"]):
+                    raise ValueError("actions list ho")
+                actions = [a for a in data["actions"] if a.strip()]
+                data["actions"] = actions
+                if folder.is_symlink() or mf.is_symlink():
+                    raise ValueError("symlink plugin allowed nahi")
+                if not folder.resolve().is_relative_to(self.dir.resolve()):
+                    raise ValueError("plugin folder bahir hai")
                 if not actions:
                     raise ValueError("actions khaali hain")
                 entry = str(data.get("entry", "plugin.py"))
-                if Path(entry).name != entry or not (folder / entry).is_file():
+                if Path(entry).name != entry or not entry.endswith(".py") or not (folder / entry).is_file() or (folder / entry).is_symlink():
                     raise ValueError("entry file nahi mili")
                 data["_folder"] = str(folder)
                 self.manifests[name] = data
@@ -69,7 +76,8 @@ class PluginManager:
         return [self.health(n) for n in sorted(self.manifests)]
 
     def is_enabled(self, name):
-        return bool(self._state.get(str(name).lower(), {}).get("enabled", True))
+        st = self._state.get(str(name).lower(), {})
+        return bool(st.get("enabled", True)) if isinstance(st, dict) else True
 
     def set_enabled(self, name, enabled):
         name = str(name).lower()
@@ -86,8 +94,14 @@ class PluginManager:
 
     def set_config(self, name, config):
         name = str(name).lower()
+        if not self.manifests:
+            self.discover()
+        if name not in self.manifests:
+            raise KeyError(f"Unknown plugin: {name}")
         if not isinstance(config, dict):
             raise ValueError("config object chahiye")
+        if any(re.search(r"(key|token|secret|password)", str(k), re.I) for k in config):
+            raise ValueError("secret config mein nahi, keyring/env istemal karo")
         self._state.setdefault(name, {})["config"] = config
         self._save_state()
 

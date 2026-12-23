@@ -9,7 +9,7 @@
     "health"
   ],
   "permissions": [
-    "browser"
+    "browser.open"
   ],
   "config_schema": {},
   "install": "Folder plugins/ mein rakho; token env/keyring mein do."

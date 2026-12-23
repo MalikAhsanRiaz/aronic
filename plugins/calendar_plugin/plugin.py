@@ -9,6 +9,6 @@ def _call(url,token=None,method="GET",data=None):
 
 class P:
  def __init__(self,c=None): pass
- def events(self): return _call("https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10",os.environ.get("ARONIC_CALENDAR_TOKEN"))
- def health(self): return {"ok":bool(os.environ.get("ARONIC_CALENDAR_TOKEN")),"status":"connected" if os.environ.get("ARONIC_CALENDAR_TOKEN") else "auth_required"}
+ def events(self): return _call("https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10",(os.environ.get("ARONIC_CALENDAR_ACCESS_TOKEN") or os.environ.get("ARONIC_CALENDAR_TOKEN")))
+ def health(self): return {"ok":bool((os.environ.get("ARONIC_CALENDAR_ACCESS_TOKEN") or os.environ.get("ARONIC_CALENDAR_TOKEN"))),"status":"connected" if (os.environ.get("ARONIC_CALENDAR_ACCESS_TOKEN") or os.environ.get("ARONIC_CALENDAR_TOKEN")) else "auth_required"}
 def create_plugin(c=None): return P(c)

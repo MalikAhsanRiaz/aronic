@@ -15,10 +15,10 @@ from .models import SENSITIVE_ACTIONS, ActionResult, Status
 
 def _action_name(action) -> str:
     if isinstance(action, str):
-        return action
+        return action.strip().lower().replace(" ", "_").replace("-", "_")
     # Accept a PlanStep (.action) or Intent (.name) as well as a string.
     return str(getattr(action, "action", None)
-               or getattr(action, "name", "") or action)
+               or getattr(action, "name", "") or action).strip().lower().replace(" ", "_").replace("-", "_")
 
 
 class PermissionManager:

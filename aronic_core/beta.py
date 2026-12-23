@@ -30,7 +30,8 @@ VISION_MODELS = ("llava", "moondream", "qwen2.5vl", "qwen2-vl",
 KNOWN_PERMISSIONS = {"files.read", "files.write", "browser.open",
                      "network", "email.read", "email.send",
                      "calendar.read", "chat.read", "chat.send",
-                     "system.info", "screen.read", "camera"}
+                     "system.info", "screen.read", "camera",
+                     "gmail.read", "discord.read", "slack.read", "system.read"}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 
@@ -51,12 +52,13 @@ def validate_manifest(data, folder_name=""):
         raise ValueError("plugin name theek nahi")
     if folder_name and name != str(folder_name).lower():
         raise ValueError("plugin name folder se match nahi")
-    if int(data.get("api_version", 0)) != 1:
+    if data.get("api_version") != 1 or isinstance(data.get("api_version"), bool):
         raise ValueError("api_version compatible nahi (1 chahiye)")
     version = str(data.get("version") or "")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("version x.y.z ho")
-    actions = [str(a) for a in data.get("actions", []) if str(a).strip()]
+    actions = data.get("actions") if isinstance(data.get("actions"), list) and all(isinstance(a,str) for a in data["actions"]) else []
+    actions = [a for a in actions if a.strip()]
     if not actions or any(not re.fullmatch(r"[a-z][a-z0-9_]*", a)
                            for a in actions):
         raise ValueError("actions theek nahi")

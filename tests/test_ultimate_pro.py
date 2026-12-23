@@ -87,7 +87,7 @@ class PluginWorkerTests(unittest.TestCase):
 
     def test_declared_env_crosses_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            make_plugin(tmp, "gmailish", (
+            make_plugin(tmp, "gmail_plugin", (
                 "import os\n"
                 "class P:\n"
                 " def health(self):\n"
@@ -98,7 +98,7 @@ class PluginWorkerTests(unittest.TestCase):
             os.environ["ARONIC_GMAIL_TOKEN"] = "test-token"
             try:
                 mgr = PluginManager(tmp)
-                self.assertTrue(mgr.invoke("gmailish", "health")["has"])
+                self.assertTrue(mgr.invoke("gmail_plugin", "health")["has"])
             finally:
                 del os.environ["ARONIC_GMAIL_TOKEN"]
 

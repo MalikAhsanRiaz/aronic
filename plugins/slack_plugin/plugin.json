@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "api_version": 1,
   "entry": "plugin.py",
-  "description": "Slack official API (env ARONIC_SLACK_TOKEN)",
+  "description": "Slack official API (env ARONIC_SLACK_BOT_TOKEN)",
   "actions": [
     "auth_test",
     "health"
@@ -14,6 +14,6 @@
   "config_schema": {},
   "install": "Folder plugins/ mein rakho; token env/keyring mein do.",
   "env": [
-    "ARONIC_SLACK_TOKEN"
+    "ARONIC_SLACK_BOT_TOKEN"
   ]
 }

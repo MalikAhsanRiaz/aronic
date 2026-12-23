@@ -1,3 +1,14 @@
+## Audit security patches
+
+- Provider URL validation sakht (spoof local URL reject), persisted
+  config validate/clamp, switch atomic. Plugin ko sirf apni service
+  ka token milega. Permission naam normalize + sensitive list bari.
+- Plugin manifest strict (actions list, api_version, .py entry,
+  symlink reject), secret config reject, browser plugin local/LAN
+  URL block, token naam ek jaisay, .gitignore mazboot, CI workflow,
+  installer version sync. Tafseel: docs/AUDIT.md
+- 516 tests pass (186 main + 330 core).
+
 ## GitHub saaf update (build 2026-12-23-agent11)
 
 - README dobara likha: Windows + Kali installation, requirements,
