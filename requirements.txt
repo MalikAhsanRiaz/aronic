@@ -37,3 +37,6 @@ keyring>=24.0,<26
 
 # Optional 3D mode (aronic_3d.py / START-3D.bat) — lazmi nahi:
 # ursina>=7.0,<9
+
+# Optional tray/background (na ho to Aronic window se chalta hai):
+# pystray>=0.19,<1

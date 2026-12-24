@@ -14,8 +14,14 @@ before changes: **418 pass** (186 main `test_aronic.py` + 232 core
 | Suite | Command | Result |
 | --- | --- | --- |
 | Main | `python3 -m unittest test_aronic` | 186 pass |
-| Core | `python3 -m unittest discover -s tests` | 463 pass |
-| **Total** | | **649 pass, 0 failed, 0 skipped** |
+| Core | `python3 -m unittest discover -s tests` | 484 pass |
+| **Total** | | **670 pass, 0 failed, 0 skipped** |
+
+Latest additions: settings/API-key persistence (encrypted vault,
+restart simulation, broken-keyring fallback — `tests/test_persistence.py`)
+and Windows app/system access (SendInput whitelist, UIA inspect/click,
+PC info, browser incognito, tray state — `tests/test_winaccess.py`,
+Windows mocked; real laptop confirmation pending).
 
 New tests: 24 in `tests/test_ultimate_pro.py` — CSRF tokens,
 CORS same-origin-only, one-time pairing codes with attempt limits,

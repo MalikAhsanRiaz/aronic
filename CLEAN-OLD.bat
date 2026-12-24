@@ -6,7 +6,9 @@ rem purani exe delete/copy nahi hoti aur purani screen khulti hai
 taskkill /IM ARONIC.exe /F >nul 2>nul
 timeout /t 2 /nobreak >nul
 rem WebView2 ka HTTP cache saaf karo (purani UI wahi se ati thi).
-rem Local Storage (keys/settings/memory) ko haath NAHI lagana.
+rem Local Storage, settings.json aur credentials.vault ko
+rem haath NAHI lagana - API key/model/settings reinstall par
+rem bhi mehfooz rehte hain, sirf app ke Reset se saaf hote hain.
 rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\Cache" 2>nul
 rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\Code Cache" 2>nul
 rmdir /s /q "%APPDATA%\ARONIC AI\webview\EBWebView\Default\GPUCache" 2>nul

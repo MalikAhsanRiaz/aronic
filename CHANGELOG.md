@@ -1,4 +1,22 @@
-## Final ZIP (build 2026-12-24-agent22)
+## 2026-12-24-agent24 — Jarvis app/system access baqaida apply
+- Jarvis ke winctl/pcinfo/browser/tray/skills modules deep audit;
+  clean-room `aronic_core/winaccess.py` (code copy nahi, LICENSE
+  maujood nahi tha): SendInput keyboard/media/hotkey/scroll/type
+  (mouse-corner failsafe), UIA element inspect/naam se click/text
+  set, active window, PC info (uptime/IP/OS), whitelist services
+  status, browser incognito/new-window, tray halat, installed check.
+- Roman Urdu commands + Operator activity card + registry tools.
+  Arbitrary shell/Python nahi, har action whitelist.
+
+## 2026-12-24-agent23 — settings/API key hamesha save
+- API key ab keyring na ho to bhi encrypted vault (Windows DPAPI)
+  mein profile folder mein save hoti hai; restart/reinstall par
+  wapis milti hai, bar bar configure nahi karna parta.
+- Settings/mood/character/layout/model restore screen par asal
+  mein lagta hai; cloud API key bhi save hoti hai (masked dikhti hai).
+- 658 tests pass (186 main + 472 core).
+
+## Final ZIP (build 2026-12-24-agent23)
 
 ## 2026-12-24-agent22 — signature features
 - Malik ke Jarvis/GRONI archives complete parhe; clean-room signature module: command cleanup, language detect, Roman-Urdu calculator, units/currency, persistent to-do, focus/pomodoro, namaz auqaat, mausam, clipboard summary, repeat/do-again. Brain + /api/signature + UI wired.

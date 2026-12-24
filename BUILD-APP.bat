@@ -39,13 +39,13 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-findstr /c:"2026-12-24-agent22" index.html >nul
+findstr /c:"2026-12-24-agent24" index.html >nul
 if errorlevel 1 (
     echo index.html purana hai, build marker nahi mila. Nayi zip dobara extract karo.
     pause
     exit /b 1
 )
-python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "ui-settings.css;." --add-data "ui-settings.js;." --add-data "aronic.ico;." --add-data "docs;docs" --add-data "plugins;plugins" --add-data "marketplace;marketplace" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --collect-submodules aronic_core --hidden-import keyring --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
+python -m PyInstaller --onefile --windowed --name ARONIC --clean --noconfirm --add-data "index.html;." --add-data "ui-settings.css;." --add-data "ui-settings.js;." --add-data "aronic.ico;." --add-data "docs;docs" --add-data "plugins;plugins" --add-data "marketplace;marketplace" --icon aronic.ico --collect-all faster_whisper --collect-all ctranslate2 --collect-all pyautogui --collect-all pygetwindow --collect-all pymsgbox --collect-all pytweening --collect-all pyscreeze --collect-all pyrect --collect-all mouseinfo --collect-all pyperclip --collect-all PIL --collect-all edge_tts --exclude-module silero_vad --exclude-module openwakeword --exclude-module torch --collect-submodules aronic_core --collect-all keyring --hidden-import keyring --hidden-import keyring.backends.Windows --hidden-import win32ctypes.core --hidden-import qrcode --hidden-import edge_tts --hidden-import psutil --hidden-import webview --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pyperclip --hidden-import PIL.Image --hidden-import pyscreeze --hidden-import pymsgbox --hidden-import pytweening --hidden-import pyrect --hidden-import mouseinfo %UIA_FLAGS% desktop.py
 if not exist "dist\ARONIC.exe" (
     echo.
     echo Build fail ho gaya, upar wala error dekho.

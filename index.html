@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="aronic-build" content="2026-12-24-agent22">
+<meta name="aronic-build" content="2026-12-24-agent24">
 <title>Aronic</title>
 <link rel="icon" href="aronic.ico">
 <style>
-/* Aronic — agent workstation interface (build 2026-12-24-agent22).
+/* Aronic — agent workstation interface (build 2026-12-24-agent24).
    Central robot agent, black + blood-red hacker glass, sides par features. */
 :root{
   color-scheme:dark;
@@ -532,7 +532,7 @@ body[data-core-state="listening"] .original-core canvas{
  .feature-buttons{grid-template-columns:1fr 1fr}
  .feature-buttons .feature p{display:none}}
 
-/* ---------- UPLOADED UI (build 2026-12-24-agent22) ----------
+/* ---------- UPLOADED UI (build 2026-12-24-agent24) ----------
    Malik ki bheji hui aronic-upgraded.zip wali UI: sticky topbar,
    teen column app-shell (left modes/settings, center core stage,
    right panel), black/red glass cards, pill buttons. Sirf UI liya
@@ -605,7 +605,7 @@ body{background:
 @media (max-width:620px){.uploaded-shell .feature-buttons{grid-template-columns:1fr 1fr}
   .modes{grid-template-columns:1fr 1fr}.core-wrap{padding-bottom:52px}}
 
-/* ---------- AGENT WORKSTATION (build 2026-12-24-agent22) ----------
+/* ---------- AGENT WORKSTATION (build 2026-12-24-agent24) ----------
    Malik ki tasveer copy: full-screen workstation scene, purani left
    sidebar NAHI. Peeche bara glass dashboard, side monitors, center
    robot platform par, sides par feature tiles circuit lines se jude.
@@ -1194,7 +1194,7 @@ body[data-core-state="thinking"] .pd-status-word{
     </div>
     <footer class="foot-bar">
       <span>Developed by <b>Malik Ahsan</b></span>
-      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent22</span>
+      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent24</span>
     </footer>
   </div>
 </div>
@@ -1213,7 +1213,7 @@ body[data-core-state="thinking"] .pd-status-word{
 "use strict";
 /* ================= Aronic original UI engine ================= */
 const $ = id => document.getElementById(id);
-const BUILD = "2026-12-24-agent22";
+const BUILD = "2026-12-24-agent24";
 function el(tag, cls, text){
   const n = document.createElement(tag);
   if(cls) n.className = cls;
@@ -2763,6 +2763,10 @@ defineView("operator", "Kaam", "🖱", "Operator", root => {
     btn("🔄 Activity refresh", "primary", refreshOperatorActivity),
     btn("📸 Screenshot lo", "", () => pcAction("screenshot")),
     btn("🖥 System halat", "", () => pcAction("system_status")),
+    btn("ℹ PC info", "", () => pcAction("pc_info")),
+    btn("🪟 Active window", "", () => pcAction("active_window")),
+    btn("⏯ Play/Pause", "", () =>
+      pcAction("media_control", {media: "play"})),
   ]));
   activity.appendChild(outBox("activityOut"));
   root.appendChild(activity);
@@ -2784,6 +2788,13 @@ async function refreshOperatorActivity(){
       (sys.disk_free_gb ?? "—") + " GB");
     lines.push("Wi-Fi: " + (sys.wifi && sys.wifi.ssid
       ? sys.wifi.ssid : "connected nahi / maloom nahi"));
+    const acc = data.access || {};
+    if(acc.pc) lines.push("PC: " + acc.pc.os + " · on hai " +
+      acc.pc.uptime + " · IP " + (acc.pc.local_ip || "—"));
+    if(acc.tray) lines.push("Tray: " + (acc.tray.available
+      ? "available" : "pystray chahiye")); 
+    const front = (data.running_apps || []).find(a => a.foreground);
+    if(front) lines.push("Saamne wali window: " + front.name);
     (data.history || []).slice(-8).reverse().forEach(h =>
       lines.push((h.ok ? "✓ " : "✗ ") + h.action + " — " +
         (h.message || "")));
@@ -2842,10 +2853,11 @@ async function operatorStatus(){
       (s.controlling ? " · chala raha hai: " + s.controlling : ""));
   }catch(e){ /* status na aye to khamoshi */ }
 }
-async function pcAction(action){
+async function pcAction(action, extra){
   const q = $("quickQ")?.value.trim() || "";
   await run("quickOut", () => api("/api/action",
-    {action, params: {query: q, text: q}}, 120000));
+    {action, params: Object.assign({query: q, text: q}, extra || {})},
+    120000));
 }
 
 /* ---------- Research ---------- */
@@ -3605,6 +3617,49 @@ function parsePcCommand(raw){
     return {action: "remember", text: m[1].trim()};
   if((m = text.match(/(\d+) minute ka timer/)))
     return {action: "timer", minutes: parseInt(m[1], 10)};
+  /* Jarvis app/system access: media, hotkey, UIA, pc info */
+  if(/konsi window|active window|saamne kya|saamne konsi app/.test(text))
+    return {action: "active_window"};
+  if(/screen par kya|elements dikhao|window mein kya hai/.test(text))
+    return {action: "uia_inspect"};
+  if((m = text.match(/^(.+?) (?:par |pe )?click karo$/)) &&
+      !/^(yahan|wahan)$/.test(m[1].trim()))
+    return {action: "uia_click", element: m[1].trim()};
+  if(/pc info|computer info|laptop ki info|uptime|kitni der se on|mera ip|ip address/.test(text))
+    return {action: "pc_info"};
+  if(/services ki halat|services status|konsi services/.test(text))
+    return {action: "services_status"};
+  if(/(gaana|gana|music|video) (pause|roko)|^pause karo$/.test(text))
+    return {action: "media_control", media: "pause"};
+  if(/(gaana|gana|music|video) (chalao|play karo)|^play karo$/.test(text))
+    return {action: "media_control", media: "play"};
+  if(/agla (gaana|gana|song)|next (song|track)/.test(text))
+    return {action: "media_control", media: "next"};
+  if(/pichla (gaana|gana|song)|previous (song|track)/.test(text))
+    return {action: "media_control", media: "previous"};
+  if(/naya tab|new tab/.test(text))
+    return {action: "hotkey", hotkey: "new_tab"};
+  if(/tab band|close tab/.test(text))
+    return {action: "hotkey", hotkey: "close_tab"};
+  if(/fullscreen|full screen/.test(text))
+    return {action: "hotkey", hotkey: "fullscreen"};
+  if(/desktop dikhao|show desktop/.test(text))
+    return {action: "hotkey", hotkey: "show_desktop"};
+  if(/refresh karo|page refresh/.test(text))
+    return {action: "hotkey", hotkey: "refresh"};
+  if((m = text.match(/^(enter|esc|tab|space|backspace) dabao$/)))
+    return {action: "press_key", key: m[1]};
+  if((m = text.match(/^scroll (upar|neeche|niche|up|down)( karo)?$/)))
+    return {action: "scroll_access",
+      direction: (m[1] === "upar" || m[1] === "up") ? "up" : "down"};
+  if((m = text.match(/^incognito (mein )?(.+?) kholo$/))){
+    const site = m[2].trim();
+    return {action: "browser_open", incognito: true,
+      url: site.startsWith("http") ? site
+        : "https://" + (site.includes(".") ? site : site + ".com")};
+  }
+  if((m = text.match(/^(.+?) installed hai( kya)?\??$/)))
+    return {action: "installed_check", app: m[1].trim()};
   /* Signature features (Jarvis/GRONI inspired): calculator, todo,
      focus, namaz, mausam, currency, units, clipboard, repeat */
   if(/^(repeat|dobara bolo|phir se karo|do that again)$/.test(text) ||
@@ -3690,6 +3745,9 @@ async function executePcCommand(cmd, rawText){
           level: cmd.level || "", direction: cmd.direction || "",
           window_action: cmd.window_action || "",
           folder: cmd.folder || "", name: cmd.name || "",
+          key: cmd.key || "", hotkey: cmd.hotkey || "",
+          media: cmd.media || "", element: cmd.element || "",
+          url: cmd.url || "", incognito: !!cmd.incognito,
           command: cmd.command || "", confirm: true},
       }, 120000);
     }
@@ -4097,25 +4155,52 @@ async function chooseChromeProfile(){
     profiles);
   return null;
 }
-/* Settings backup: reinstall ke baad settings wapis. */
+/* Settings backup: reinstall ke baad settings wapis.
+   Sirf settings nahi — mood, character, layout, chrome profile,
+   memory sab profile folder mein backup hoti hain. Restore par
+   values asal `settings` object mein bhi lagti hain (pehle sirf
+   localStorage mein likhti theen, screen purani defaults dikhati
+   thi aur agla save backup ko defaults se overwrite kar deta tha). */
+const BACKUP_KEYS = [SETTINGS_KEY, "aronic-mood", "aronic-mode",
+  "aronic-custom-personality", "aronic-chrome-profile",
+  "aronic-memory-v1", "aronic-layout-settings"];
 async function restoreSettingsBackup(){
   try{
     const data = await api("/api/settings-backup", undefined, 8000);
     const items = data.items || {};
-    if(items[SETTINGS_KEY] &&
-        !localStorage.getItem(SETTINGS_KEY)){
-      localStorage.setItem(SETTINGS_KEY, items[SETTINGS_KEY]);
+    for(const key of BACKUP_KEYS){
+      if(items[key] && !localStorage.getItem(key))
+        localStorage.setItem(key, items[key]);
     }
+    // Screen par asal mein lagao, sirf storage mein nahi
+    try{
+      const saved = JSON.parse(
+        localStorage.getItem(SETTINGS_KEY) || "{}");
+      Object.assign(settings, saved);
+    }catch(e){}
+    currentMood = localStorage.getItem("aronic-mood") || currentMood;
+    try{
+      customPersonality = JSON.parse(localStorage.getItem(
+        "aronic-custom-personality") || "null") || customPersonality;
+    }catch(e){}
+    applyMood();
     return items;
   }catch(e){ return {}; }
 }
 async function backupSettings(){
   try{
-    await api("/api/settings-backup", {items: {
-      [SETTINGS_KEY]: localStorage.getItem(SETTINGS_KEY) || "{}",
-    }}, 8000);
+    const items = {};
+    for(const key of BACKUP_KEYS){
+      const v = localStorage.getItem(key);
+      if(v) items[key] = v;
+    }
+    await api("/api/settings-backup", {items}, 8000);
   }catch(e){ /* backup best-effort hai */ }
 }
+document.addEventListener("visibilitychange", () => {
+  if(document.hidden) backupSettings();
+});
+window.addEventListener("beforeunload", () => { backupSettings(); });
 const _saveSettingsBase = saveSettings;
 saveSettings = function(){
   _saveSettingsBase();
@@ -4279,16 +4364,23 @@ defineView("settings", "System", "⚙", "Settings", root => {
   keys.appendChild(field("Keys",
     input("geminiKeysInput", "password",
       geminiKeys().length
-        ? geminiKeys().length + " key lagi hui hai"
+        ? "Save hai ••••" + geminiKeys()[0].slice(-4)
         : "AIza…")));
   keys.appendChild(btnRow([
     btn("Keys save karo", "primary", async () => {
       const value = $("geminiKeysInput").value.trim();
       if(!value){ toast("Pehle key likho.", true); return; }
-      geminiKeysMemory = value;
-      await run("setOut", () => api("/api/professional",
+      const res = await run("setOut", () => api("/api/professional",
         {action: "set_gemini_keys", keys: value}));
-      $("geminiKeysInput").value = "";
+      if(res && res.ok){
+        geminiKeysMemory = value;
+        $("geminiKeysInput").value = "";
+        $("geminiKeysInput").placeholder =
+          "Save hai " + (res.masked || "");
+        toast("Key save ho gayi Malik — restart ke baad bhi rahegi.");
+      }else{
+        toast("Key save nahi hui — dobara try karo.", true);
+      }
       renderBrainLabel();
     }),
     btn("Keys hatao", "", async () => {
@@ -4300,6 +4392,32 @@ defineView("settings", "System", "⚙", "Settings", root => {
       renderBrainLabel();
     }),
   ]));
+  keys.appendChild(field("Cloud API key (OpenAI-compatible)",
+    input("cloudKeyInput", "password", "sk-… save hai to khaali rakho")));
+  keys.appendChild(btnRow([
+    btn("Cloud key save karo", "", async () => {
+      const value = $("cloudKeyInput").value.trim();
+      if(!value){ toast("Pehle cloud key likho.", true); return; }
+      const res = await run("setOut", () => api("/api/professional",
+        {action: "set_cloud_key", key: value}));
+      if(res && res.ok){
+        $("cloudKeyInput").value = "";
+        $("cloudKeyInput").placeholder = "Save hai " + (res.masked || "");
+        toast("Cloud key save ho gayi Malik.");
+      }else toast("Cloud key save nahi hui.", true);
+    }),
+  ]));
+  const persistNote = el("p", "hint", "Save halat check ho rahi hai…");
+  keys.appendChild(persistNote);
+  api("/api/professional", {action: "persistence_status"}, 8000)
+    .then(st => {
+      persistNote.textContent = "Settings: " +
+        (st.settings_saved ? "save hain" : "abhi save nahi") +
+        " · Gemini key: " + (st.gemini_saved ? "save hai" : "nahi") +
+        " · Cloud key: " + (st.cloud_saved ? "save hai" : "nahi") +
+        " (" + (st.stored || "") + ") — reinstall par bhi rahenge, " +
+        "sirf Reset se saaf honge.";
+    }).catch(() => { persistNote.textContent = ""; });
   root.appendChild(keys);
 
   const setup = card("Setup aur mobile");
@@ -4333,7 +4451,7 @@ defineView("settings", "System", "⚙", "Settings", root => {
           "Settings, keys aur sessions saaf ho jayenge.")) return;
       await run("setupOut", () => api("/api/settings-backup",
         {reset: true}));
-      localStorage.removeItem(SETTINGS_KEY);
+      for(const k of BACKUP_KEYS) localStorage.removeItem(k);
       geminiKeysMemory = "";
       toast("Reset ho gaya Malik.");
     }),
@@ -4617,13 +4735,13 @@ document.addEventListener("keydown", e => {
 })();
 
 (async function init(){
+  await ensureCsrf();
+  await restoreSettingsBackup();
   buildViews();
   initWaveform();
   const start = (location.hash || "#home").slice(1);
   navigate(VIEWS.some(v => v.id === start) ? start : "home");
   requestAnimationFrame(drawCore);
-  await ensureCsrf();
-  await restoreSettingsBackup();
   await Promise.allSettled([loadGeminiKeys(), refreshOllamaModels()]);
   renderBrainLabel();
   setInterval(() => { refreshOllamaModels(); }, 30000);

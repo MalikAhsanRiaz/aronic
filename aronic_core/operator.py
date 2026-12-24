@@ -151,6 +151,10 @@ class AppController:
 
     def running_apps(self):
         self._require()
+        try:
+            front = self.backend.foreground_title()
+        except Exception:
+            front = ""
         apps, seen = [], set()
         for win in self.backend.list_windows():
             key = (win.get("process") or win["title"]).lower()
@@ -161,7 +165,9 @@ class AppController:
                          "title": win["title"],
                          "pid": win.get("pid"),
                          "minimized": bool(win.get("minimized")),
-                         "maximized": bool(win.get("maximized"))})
+                         "maximized": bool(win.get("maximized")),
+                         "foreground": bool(front) and
+                         win["title"] == front})
         return apps
 
     def is_running(self, name):

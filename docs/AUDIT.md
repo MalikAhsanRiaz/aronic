@@ -316,3 +316,29 @@ surface is reviewed as a whole — they are pure but security-critical.
 - Naya add (aronic_core/signature.py, brain + /api/signature + UI wired): filler/punctuation command cleanup, language detect, spoken Roman-Urdu calculator, unit + currency conversion, persistent to-do, focus/pomodoro, prayer times (Aladhan), weather (Open-Meteo), clipboard read/summarize, repeat/do-again context.
 - Skip kyun: Groq-only brain (Aronic local qwen default + optional cloud pehle se), FAISS/LangGraph heavy deps, Tkinter HUD/tray duplicate UI, arbitrary python execution (security), fake demo/agents jo reports se pehle se cover hain, Jarvis face duplicate orb/characters.
 - Network features fixed public endpoints par hain, fail par sach; asal laptop/internet par confirm Malik ka.
+
+## Agent24 Jarvis app/system access (deep audit)
+- Jarvis modules dobara deep parhe: winctl (SendInput keyboard/media,
+  foreground window, mouse-corner failsafe), pcinfo (Start apps,
+  running windows, disk/IP/wifi/uptime/OS, brightness), sysinfo
+  (CPU/RAM/battery), browser (preferred browser, incognito/new
+  window), services (weather/news/search — Aronic mein pehle se),
+  tray (pystray background), panel (Tkinter popup — orb UI duplicate,
+  skip), skills (AppIndex, close/switch, media, shortcuts, power
+  confirm, file find — zyada tar operator mein pehle se tha).
+- Naya clean-room `aronic_core/winaccess.py`: InputController
+  (whitelist keys/hotkeys/media, unicode typing + abort failsafe,
+  scroll), UIAccess (foreground elements inspect, naam se click
+  Invoke/click, Value pattern text), SystemAccess (uptime/IP/OS,
+  whitelist Windows services status sirf parhna), BrowserAccess
+  (chrome/edge/firefox/brave discovery, incognito/new-window,
+  http/https validate), tray_status (pystray optional, sach).
+- Wiring: ALLOWED_ACTIONS + perform_action branch, operator
+  registry tools, /api/operator/status access block, Roman Urdu
+  commands (gaana pause/chalao, agla gaana, naya tab, fullscreen,
+  enter dabao, scroll neeche, konsi window saamne hai, screen par
+  kya hai, X par click karo, pc info, services ki halat, incognito
+  youtube kholo, X installed hai), Operator activity buttons.
+- Security: arbitrary shell/Python nahi, hotkey/key/service
+  whitelist, URL validate, destructive confirm pehle jaisa.
+  Asal SendInput/UIA/tray Malik ke Windows laptop par confirm hoga.

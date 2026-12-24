@@ -53,7 +53,7 @@ from aronic_core.textutil import (  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
-BUILD_ID = "2026-12-24-agent22"  # UI build marker; cache purani screen na dikhaye
+BUILD_ID = "2026-12-24-agent24"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
@@ -613,6 +613,11 @@ ALLOWED_ACTIONS = {
     "close_app", "window_action", "running_apps", "system_status",
     "brightness", "screenshot", "organize_files", "create_folder",
     "workflow",
+    # Jarvis-inspired app/system access (clean-room winaccess)
+    "press_key", "hotkey", "media_control", "scroll_access",
+    "type_access", "active_window", "uia_inspect", "uia_click",
+    "pc_info", "services_status", "browser_open", "tray_status",
+    "installed_check",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
@@ -3653,7 +3658,10 @@ def _operator_registry(opener=None, runner=None, gui=None,
     for name in ("open_app", "open_site", "site_search",
                  "youtube_search", "youtube_home", "google_search",
                  "whatsapp_open", "volume", "brightness",
-                 "close_app", "window_action", "screenshot"):
+                 "close_app", "window_action", "screenshot",
+                 "press_key", "hotkey", "media_control",
+                 "scroll_access", "active_window", "pc_info",
+                 "browser_open"):
         registry.register(name, _tool(name),
                           confirm=(name == "close_app"))
     return registry
@@ -4159,6 +4167,76 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
                 _clean(params.get("command"), 500),
                 confirmed=confirmed)
 
+    if action in ("press_key", "hotkey", "media_control",
+                  "scroll_access", "type_access", "active_window",
+                  "uia_inspect", "uia_click", "pc_info",
+                  "services_status", "browser_open", "tray_status",
+                  "installed_check"):
+        # Jarvis-inspired access engine — sab whitelist, shell nahi
+        from aronic_core import winaccess
+        keys = winaccess.InputController(
+            abort=lambda: keys.mouse_in_corner())
+        if action == "press_key":
+            return keys.press(_clean(params.get("key"), 20))
+        if action == "hotkey":
+            return keys.hotkey(_clean(params.get("hotkey"), 30))
+        if action == "media_control":
+            return keys.media(_clean(params.get("media"), 20))
+        if action == "scroll_access":
+            return keys.scroll(_clean(params.get("direction"), 10)
+                               or "down", params.get("clicks") or 3)
+        if action == "type_access":
+            return keys.type_text(_clean(params.get("text"), 2000))
+        if action == "active_window":
+            from aronic_core.operator import AppController
+            try:
+                running = AppController(window_backend).running_apps()
+            except Exception:
+                running = []
+            front = next((a for a in running if a.get("foreground")),
+                         running[0] if running else None)
+            if not front:
+                return {"ok": False, "message":
+                        "Malik, saamne wali window Windows par hi "
+                        "dikh sakti hai."}
+            return {"ok": True, "window": front,
+                    "message": "Saamne %s khula hai Malik."
+                               % front.get("name", "?")}
+        if action == "uia_inspect":
+            return winaccess.UIAccess().inspect()
+        if action == "uia_click":
+            return winaccess.UIAccess().click_element(
+                _clean(params.get("element"), 120))
+        if action == "pc_info":
+            return winaccess.SystemAccess().pc_info()
+        if action == "services_status":
+            return winaccess.SystemAccess().service_status(
+                _clean(params.get("service"), 40) or None)
+        if action == "browser_open":
+            return winaccess.BrowserAccess(
+                runner=runner, opener=opener).open_url(
+                _clean(params.get("url"), 500),
+                incognito=bool(params.get("incognito")),
+                new_window=bool(params.get("new_window")),
+                preferred=_clean(params.get("browser"), 20) or None)
+        if action == "tray_status":
+            return winaccess.tray_status()
+        if action == "installed_check":
+            name = _clean(params.get("app"), 80)
+            found = find_installed_app(name, apps)
+            total = len(apps) if apps is not None else \
+                len(scan_installed_apps())
+            if found:
+                return {"ok": True, "installed": True,
+                        "app": found.get("name", name),
+                        "message": "Haan Malik, %s installed hai "
+                                   "(kul %d apps mili hain)."
+                                   % (found.get("name", name), total)}
+            return {"ok": True, "installed": False,
+                    "message": "Nahi Malik, %s installed nahi mili "
+                               "(kul %d apps check ki hain)."
+                               % (name, total)}
+
     if action == "volume":
         direction = _clean(params.get("direction"), 10).lower()
         if direction not in ("up", "down", "mute"):
@@ -4199,8 +4277,27 @@ _settings_backup_lock = threading.Lock()
 
 
 def load_settings_backup(path=None):
+    candidates = [path or settings_backup_path()]
+    if path is None:
+        candidates += [
+            os.path.join(os.path.expanduser("~"), ".aronic-ai",
+                         "settings.json"),
+            os.path.join(HERE, "settings.json"),
+            os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                         "ARONIC AI", "settings.json")]
+    for cand in candidates:
+        if not cand or not os.path.exists(cand):
+            continue
+        try:
+            return _load_settings_file(cand)
+        except Exception:
+            continue
+    return {}
+
+
+def _load_settings_file(path):
     try:
-        with open(path or settings_backup_path(), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         items = data.get("items") if isinstance(data, dict) else None
         if isinstance(items, dict):
@@ -4730,7 +4827,8 @@ def _final_services():
 def _credential_store():
     if "credentials" not in _v4_state:
         from aronic_core.credentials import CredentialStore
-        _v4_state["credentials"] = CredentialStore()
+        _v4_state["credentials"] = CredentialStore(
+            vault_dir=_v4_dir())
     return _v4_state["credentials"]
 
 
@@ -4769,33 +4867,62 @@ def _professional(action, data, config):
             raw = {}
         old = {k: v for k, v in raw.items()
                if k in pro.SECRET_SETTING_KEYS and isinstance(v, str)}
-        if old and store.available():
+        if old and store.persistent_available():
             pro.migrate_secret_settings(old, store)
             save_settings_backup({}, deleted=list(old))
             report["backup_cleaned"] = len(old)
         return {"ok": report["ok"], **report}
     if action == "get_gemini_keys":
-        return {"ok": True,
-                "keys": store.get("gemini_api_keys") or "",
-                "keyring_available": store.available()}
+        keys = store.get("gemini_api_keys") or ""
+        return {"ok": True, "keys": keys,
+                "saved": bool(keys),
+                "masked": ("••••" + keys[-4:]) if len(keys) >= 4 else "",
+                "keyring_available": store.available(),
+                "stored": store.storage_backend()}
     if action == "set_gemini_keys":
         keys = str(data.get("keys") or "").strip()
         if not keys:
             raise ValueError("key khaali hai")
-        if not store.available():
+        if not store.persistent_available():
             return {"ok": False, "pending": 1,
                     "keyring_available": False,
-                    "note": "OS keyring nahi hai; key sirf is session "
-                            "ki memory mein rahegi, disk par nahi. "
-                            "pip install keyring karo."}
+                    "note": "Mehfooz jagah nahi mili; key sirf is "
+                            "session ki memory mein rahegi."}
         store.set("gemini_api_keys", keys)
-        return {"ok": True, "stored": "os_keyring"}
+        # Likh kar wapis parho — save ka dawa tab hi jab asal mein ho
+        if store.get("gemini_api_keys") != keys:
+            return {"ok": False, "pending": 1,
+                    "note": "Key save verify nahi hui."}
+        return {"ok": True, "stored": store.storage_backend(),
+                "saved": True, "masked": "••••" + keys[-4:]}
     if action == "clear_gemini_keys":
         try:
             store.delete("gemini_api_keys")
         except Exception:
             pass
         return {"ok": True, "cleared": True}
+    if action == "set_cloud_key":
+        key = str(data.get("key") or "").strip()
+        if not key:
+            raise ValueError("key khaali hai")
+        store.set("cloud_api_key", key)
+        return {"ok": store.get("cloud_api_key") == key,
+                "stored": store.storage_backend(), "saved": True,
+                "masked": "••••" + key[-4:]}
+    if action == "clear_cloud_key":
+        try:
+            store.delete("cloud_api_key")
+        except Exception:
+            pass
+        return {"ok": True, "cleared": True}
+    if action == "persistence_status":
+        return {"ok": True,
+                "settings_path": settings_backup_path(),
+                "settings_saved": bool(load_settings_backup()),
+                "gemini_saved": bool(store.get("gemini_api_keys")),
+                "cloud_saved": bool(store.get("cloud_api_key")),
+                "stored": store.storage_backend(),
+                "keyring_available": store.available()}
     if action == "memory_summary":
         mem = _v4_memory()
         return {"ok": True, **mem.summarize(),
@@ -4997,11 +5124,18 @@ def _provider_registry():
     if "providers" not in _v4_state:
         from aronic_core.providers import ProviderRegistry
         cfg={}
-        try:
-            with open(os.path.join(_v4_dir(),"provider.json")) as fh:
-                cfg=json.load(fh)
-        except Exception: pass
-        _v4_state["providers"]=ProviderRegistry(cfg)
+        for cand in (os.path.join(_v4_dir(), "provider.json"),
+                     os.path.join(os.path.expanduser("~"),
+                                  ".aronic-ai", "provider.json"),
+                     os.path.join(HERE, "provider.json")):
+            try:
+                with open(cand) as fh:
+                    cfg = json.load(fh)
+                break
+            except Exception:
+                continue
+        _v4_state["providers"]=ProviderRegistry(
+            cfg, credential_store=_credential_store())
     return _v4_state["providers"]
 
 def _workflow_library():
@@ -5016,9 +5150,18 @@ def _memory_settings():
             os.path.join(_v4_dir(),"memory-settings.json"),_v4_memory())
     return _v4_state["memory_settings"]
 def _save_provider_config():
-    reg=_provider_registry()
-    with open(os.path.join(_v4_dir(),"provider.json"),"w") as fh:
-        json.dump(reg.config,fh)
+    reg = _provider_registry()
+    target = os.path.join(_v4_dir(), "provider.json")
+    fd, tmp = tempfile.mkstemp(dir=_v4_dir(), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(reg.config, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 _rate_limiter=None
 def _rate_ok(key):
@@ -5404,9 +5547,13 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     running = AppController().running_apps()
                 except Exception:
                     running = []
+                from aronic_core import winaccess
                 self._send_json(200, {
                     "ok": True, "running_apps": running,
                     "system": SystemController().status(),
+                    "access": {
+                        "pc": winaccess.SystemAccess().pc_info(),
+                        "tray": winaccess.tray_status()},
                     "history": _operator_history[-20:]})
             except Exception as exc:
                 self._send_json(502, {"ok": False, "error": str(exc)})
@@ -5645,6 +5792,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     clear_settings_backup()
                     try:
                         _credential_store().delete("gemini_api_keys")
+                        _credential_store().delete("cloud_api_key")
                     except Exception:
                         pass
                     _remote_sessions().revoke_all()

@@ -61,6 +61,14 @@ LISTENING. Nayi asal screenshot jald yahan update hogi.*
 - **Mobile remote** — usi WiFi par phone se PIN ke saath khulta hai.
 - **Connectors** — Gmail, Calendar, Discord, Slack waghera ke liye
   tayyar hai, lekin har account tumhein khud connect karna hoga.
+- **Settings hamesha save** — API key, model aur settings aik dafa
+  set karo; restart ya reinstall ke baad bhi waisi hi milti hain.
+  Key encrypted vault (Windows DPAPI / OS keyring) mein rehti hai,
+  plaintext kabhi nahi, aur save ke baad verify bhi hoti hai.
+- **App/system access** — "screen par kya hai", "Send par click
+  karo", "gaana pause karo", "pc info batao", "konsi window saamne
+  hai", "incognito youtube kholo", "vs code installed hai?" — har
+  action whitelist se chalta hai, arbitrary shell/Python nahi.
 
 ## Requirements
 
@@ -161,8 +169,9 @@ Browser mein `http://127.0.0.1:8765/` kholo. Phone se kholna ho to
   Guardian, System) par click karo — har tile asal screen kholti hai.
   Jo button active hoga wo solid laal nazar ayega.
 - Settings mein character, awaz, model aur memory badal sakte ho.
-  API key lagani ho to wahi se lagao; key OS keyring mein rehti hai,
-  code ya repo mein kabhi nahi jati.
+  API key lagani ho to wahi se lagao; key encrypted vault / OS
+  keyring mein rehti hai, code ya repo mein kabhi nahi jati, aur
+  aik dafa save honay ke baad bar bar configure nahi karna parta.
 - Hassas kaam (message bhejna, file delete, PC band karna) se pehle
   Aronic hamesha tum se poochhega.
 
@@ -191,7 +200,7 @@ python -m unittest test_aronic
 python -m unittest discover -s tests
 ```
 
-Abhi **649 tests** hain (186 main + 463 core) aur sab pass hain.
+Abhi **670 tests** hain (186 main + 484 core) aur sab pass hain.
 Tafseel [TEST-REPORT.md](TEST-REPORT.md) mein hai.
 
 ## Roadmap

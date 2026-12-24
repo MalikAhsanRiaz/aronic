@@ -132,7 +132,7 @@ COST_DISCLOSURE = ("Cloud provider istemal par provider apni fees/limits "
 
 class ProviderRegistry:
     """Configurable providers. Keys come from env/keyring, never config."""
-    def __init__(self, config=None, http=None, environ=None):
+    def __init__(self, config=None, http=None, environ=None, credential_store=None):
         self.config = {"mode": "local", "provider": "ollama",
                        "model": PREFERRED_OLLAMA_MODEL, "timeout": 30,
                        "ollama_url": "http://127.0.0.1:11434",
@@ -158,10 +158,18 @@ class ProviderRegistry:
             except Exception: cfg['retries']=2
             self.config.update(cfg)
         self.http = http; self.environ = environ if environ is not None else _os.environ
+        self.credential_store = credential_store
+    def cloud_key(self):
+        key = self.environ.get("ARONIC_CLOUD_API_KEY", "")
+        if not key and self.credential_store is not None:
+            try:
+                key = self.credential_store.get("cloud_api_key") or ""
+            except Exception:
+                key = ""
+        return key
     def public_config(self):
         return {**self.config, "cost_disclosure": COST_DISCLOSURE,
-                "cloud_key_configured": bool(
-                    self.environ.get("ARONIC_CLOUD_API_KEY")),
+                "cloud_key_configured": bool(self.cloud_key()),
                 "local_privacy": self.config["mode"] == "local"}
     def switch(self, mode=None, provider=None, model=None, timeout=None, cloud_url=None, ollama_url=None, retries=None):
         new=dict(self.config)  # pehle sab validate, phir apply
@@ -202,7 +210,7 @@ class ProviderRegistry:
             except Exception as exc:
                 return {"ok": False, "provider": "ollama",
                         "error": "%s: %s" % (type(exc).__name__, exc)}
-        if not self.environ.get("ARONIC_CLOUD_API_KEY"):
+        if not self.cloud_key():
             return {"ok": False, "provider": self.config["provider"],
                     "error": "cloud API key configured nahi (env/keyring)",
                     "cost_disclosure": COST_DISCLOSURE}
@@ -217,7 +225,7 @@ class ProviderRegistry:
                     "error":"%s: %s"%(type(exc).__name__,exc),
                     "cost_disclosure":COST_DISCLOSURE}
     def _cloud(self, method, path, payload=None):
-        key=self.environ.get("ARONIC_CLOUD_API_KEY","")
+        key=self.cloud_key()
         if not key: raise PermissionError("cloud API key configured nahi")
         if self.http:
             return self.http(method,self.config["cloud_url"]+path,
