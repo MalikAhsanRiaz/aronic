@@ -23,6 +23,15 @@ _URDU_MAP = {
     "حذف": "delete", "بناؤ": "banao", "رک": "ruko", "کیا": "kya",
     "مجھے": "mujhe", "میرا": "mera", "میری": "meri", "پر": "par",
     "اور": "aur", "پھر": "phir", "اب": "ab", "یہ": "ye",
+    "فیس بک": "facebook", "انسٹاگرام": "instagram",
+    "ٹک ٹاک": "tiktok", "نوٹ پیڈ": "notepad",
+    "کیلکولیٹر": "calculator", "اسپوٹیفائی": "spotify",
+    "سپاٹیفائی": "spotify", "کیمرہ": "camera",
+    "براؤزر": "browser", "وی ایس کوڈ": "vs code",
+    "کیپ کٹ": "capcut", "کھول دو": "kholo",
+    "اوپن کرو": "kholo", "اوپن کر دو": "kholo",
+    "بند کر دو": "band karo", "بند کرو": "band karo",
+    "لیپ ٹاپ": "laptop", "کمپیوٹر": "computer",
 }
 # Bigri awaz / aam ghalti -> sahi lafz (sirf command alfaaz, naam nahi)
 _MISHEARD = {

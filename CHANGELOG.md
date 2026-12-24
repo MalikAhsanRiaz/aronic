@@ -1,3 +1,72 @@
+## 2026-12-24-agent29 — merged-zip launcher asal merge
+- Malik: "kehta hai open kar raha lekin karta nahi, jo zip di hai us ke saath merge kar do." Merged zip ka proven execution path (Start Menu/Desktop shortcut `os.startfile` + AppsFolder `explorer.exe shell:AppsFolder`) current agent28 mein asal launcher bana; UI/settings/features/security preserve, blind replace nahi.
+- Asal farq: current expanded discovery registry/common `.exe` ko qareebi score par shortcut/UWP se aage kar sakti thi; builtin apps installed shortcut bypass karte thay; plain `Popen` default cwd/devnull/process-group bypass karta tha; spawn ke baad window na aye to agli candidate/protocol/browser koshish nahi hoti thi, sirf message ata tha.
+- Ab ranking shortcut -> AppsFolder -> exe -> builtin hai; exact app par ghair-zaroori choice nahi; har candidate spawn + window verify hota hai, fail par agli candidate, phir protocol/site/browser fallback. Direct exe/Chrome detached spawn, sahi cwd, stdio DEVNULL, Windows alag process group.
+- App-open par pehle fake ack/"kar raha hon" nahi bolta; verified natija ke baad hi bolta hai. Result/diagnostic mein `launch_attempts` (method, verified, exact error) screen aur voice diagnostic log tak jata hai.
+- 710 tests pass (186 main + 524 core), 8 naye tests/test_merged_launcher_agent29.py (mock spawn/window). Asal apps Malik ke Windows laptop par confirm hongi.
+
+## 2026-12-24-agent28 — merged voice race
+- Malik ki aronic-jarvis-merged.zip ka working mechanism port: browser STT alternatives + Whisper parallel race, candidate scoring (saaf hukm jeete), VAD silence stop, filler/misheard/edit-distance safai frontend+backend. Blind replace nahi, UI/settings/security preserve.
+- 702 tests pass (186 main + 516 core), 4 naye tests/test_merged_voice_race_agent28.py. Asal mic/apps laptop par confirm.
+
+## 2026-12-24-agent27 — Voice app hukm LLM refusal fix
+- Asal wajah: browser ur-PK aur Whisper 'ur' Urdu script transcript
+  dete hain (masalan "واٹس ایپ کھولو"), frontend parser sirf Roman
+  samajhta tha — hukm miss hokar LLM tak jata tha aur jawab ata
+  tha "main open nahi kar sakta", app khulti hi nahi thi.
+- Urdu script -> Roman map (apps + kholo/chalao/band karo), Roman
+  variants (khol do, open kar do, mujhe X kholo, X ko kholo).
+- Backend deterministic safety net /api/voice-command: parser miss
+  par bhi app hukm LLM tak nahi jata, existing launcher chalta hai.
+- Browser STT error/interim transcript phenka nahi jata; WebView2
+  mein speech fail ho to Whisper hamesha try hota hai.
+- Voice diagnostic screen par (suna/action/natija/error) aur
+  profile mein voice-diagnostic.log; error bol kar bhi batata hai.
+- 698 tests pass (186 main + 512 core), 8 naye
+  tests/test_voice_diag_agent27.py. Asal mic/apps laptop par confirm.
+
+## 2026-12-24-agent26 — Voice-controlled PC restore
+- Asal break fix: frontend parser sirf 5 apps ko launcher tak
+  bhejta tha; VS Code/Camera/CapCut/koi bhi installed app LLM par
+  gir kar khulti hi nahi thi. Ab har "X kholo/open karo/chalao"
+  aur "open X" existing launch_installed_app/_visual_generic_app
+  tak jata hai (duplicate launcher nahi banaya).
+- Wake prefix (Aronic), STT variants (watsap, you tube, face book,
+  insta gram, tik tok, krom, notpad, kalkulator) normalize hotay
+  hain; main mic/Voice/Live/Room/chat mic/text sab sendChat se
+  aik hi pipeline. Chat mic conversation mode (Settings toggle,
+  default ON) mein hukm foran bhejta hai, sirf box mein nahi likhta.
+- Launch ke baad window/process verify; na mile to jhooti kamyabi
+  nahi, sach bolta hai. Ambiguous app/window par choice poochh kar
+  number/naam se wahi hukm chalta hai.
+- App close/minimize/maximize/switch/current window/YouTube tab
+  close; close sirf verified process identity par, ambiguous par
+  sawal. Builtin Chrome/Spotify se cmd /c start hata diya.
+- 690 tests pass (186 main + 504 core), 10 naye
+  tests/test_voice_app_restore.py. Asal mic/apps laptop par confirm.
+
+## 2026-12-24-agent25 — Ultimate Master Upgrade (next-gen)
+- Central plugin permission gate: permissioned plugin direct
+  invoke/marketplace/API har rastay se approval ya exact
+  plugin+action+args se bandha single-use token mangta hai;
+  replay aur args-badal kar token nahi chalta.
+- DNS rebinding band: cloud provider aur research fetch host
+  resolve karke har IP public check karte hain, connection usi
+  validated IP par pin hota hai, TLS hostname asal host se verify,
+  har redirect dobara validate (`aronic_core/netguard.py`).
+- 3D mode dynamic port: server asal port runtime.json mein likhta
+  hai, 3D --port/env/runtime/probe se khud dhoondta hai.
+- Trust tier settings/API se settable (confirm + save, ghalat naam
+  fail-closed read-only); performance metrics mein threads/process
+  memory, GPU naap na sakne par sach (fake nahi).
+- Premium UI: bara orb core (620px), obsidian/blood-red glass,
+  koi safed button nahi, panels clip nahi hotay (minmax(0,...),
+  overflow visible), core states executing/processing/success/
+  interrupted, focus-visible, reduced-motion, 1366/1180/760
+  responsive. Display sirf Aronic, orb/voice/settings preserve.
+- Resource warnings fix: test server close, plugin timeout pipes.
+- 680 tests pass (186 main + 494 core).
+
 ## 2026-12-24-agent24 — Jarvis app/system access baqaida apply
 - Jarvis ke winctl/pcinfo/browser/tray/skills modules deep audit;
   clean-room `aronic_core/winaccess.py` (code copy nahi, LICENSE

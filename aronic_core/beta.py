@@ -728,16 +728,16 @@ class LocalMarketplace:
         return {"ok": True, "plugin": self.manager.health(name)}
 
     def invoke(self, name, action, args=None, *, approved=False,
-               timeout=10):
+               timeout=10, approval_token=None):
         self.manager.discover()
         manifest = self.manager.manifests.get(str(name).lower())
         if not manifest:
             raise KeyError("Unknown plugin: %s" % name)
-        if manifest.get("permissions") and not approved:
-            raise PermissionError(
-                "plugin permissions ke liye approval chahiye: " +
-                ", ".join(manifest["permissions"]))
+        # Gate central hai (PluginManager.authorize); marketplace sirf
+        # approval/token aage deta hai, apna alag bypass nahi rakhta.
         return {"ok": True, "result": invoke_plugin_isolated(
             self.manager, name, action, args or {}, timeout=timeout,
+            approved=approved, approval_token=approval_token,
+            approvals=self.approvals,
             config=self.manager._state.get(
                 str(name).lower(), {}).get("config"))}

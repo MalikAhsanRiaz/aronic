@@ -170,22 +170,57 @@ class AppController:
                          win["title"] == front})
         return apps
 
+    # Bola naam -> asal process/title pehchan. Sirf yehi pehchan
+    # band/switch hogi; milta-julta tukra kisi aur app ko nahi marega.
+    _IDENTITIES = {
+        "whatsapp": ("whatsapp",), "watsap": ("whatsapp",),
+        "chrome": ("chrome",), "google chrome": ("chrome",),
+        "krom": ("chrome",), "browser": ("chrome", "msedge", "firefox"),
+        "vs code": ("code",), "vscode": ("code",),
+        "visual studio code": ("code",),
+        "calculator": ("calculator", "calc"),
+        "kalkulator": ("calculator", "calc"),
+        "notepad": ("notepad",), "notpad": ("notepad",),
+        "file explorer": ("explorer",), "explorer": ("explorer",),
+        "spotify": ("spotify",), "camera": ("camera",),
+        "youtube": ("youtube",), "facebook": ("facebook",),
+        "instagram": ("instagram",), "tiktok": ("tiktok",),
+    }
+    _CURRENT = {"window", "current window", "ye window", "is window",
+                "saamne wali window", "active window"}
+
     def is_running(self, name):
         return self.find_window(name) is not None
 
-    def find_window(self, name):
-        self._require()
+    def _matches(self, name):
         wanted = _norm(name)
         if not wanted:
-            return None
-        best = None
+            return []
+        if wanted in self._CURRENT:
+            front = ""
+            try:
+                front = self.backend.foreground_title()
+            except Exception:
+                pass
+            return [w for w in self.backend.list_windows()
+                    if front and w["title"] == front]
+        identities = self._IDENTITIES.get(wanted, (wanted,))
+        exact, titled = [], []
         for win in self.backend.list_windows():
-            hay = _norm((win.get("process") or "") + " " + win["title"])
-            if wanted == hay or wanted in hay.split():
-                return win
-            if wanted in hay and best is None:
-                best = win
-        return best
+            process = _norm(re.sub(r"\.exe$", "",
+                                   str(win.get("process") or ""), flags=re.I))
+            title = _norm(win["title"])
+            if process in identities:
+                exact.append(win)
+            elif any((" " + i + " ") in (" " + title + " ")
+                     for i in identities):
+                titled.append(win)
+        return exact or titled
+
+    def find_window(self, name):
+        self._require()
+        matches = self._matches(name)
+        return matches[0] if matches else None
 
     def window_action(self, name, action, confirmed=False):
         action = str(action or "").lower()
@@ -196,7 +231,21 @@ class AppController:
                     "message": "%s band karun Malik? Kaam save na ho "
                                "to ur sakta hai. “Haan” bolo to band "
                                "kar dunga." % name}
-        win = self.find_window(name)
+        matches = self._matches(name)
+        # Ek naam ki kai alag apps/windows hon to andazay se band
+        # nahi karna — pehle Malik se poochho konsi wali.
+        identities = {(w.get("process") or w["title"]).lower()
+                      for w in matches}
+        if len(identities) > 1:
+            return {"ok": False, "needs_choice": True,
+                    "choice_kind": "window",
+                    "choices": sorted({w["title"] for w in matches}),
+                    "message": "Malik, “%s” naam ki kai khuli windows "
+                               "mili hain: %s. Konsi wali par karun?"
+                               % (name, ", ".join(
+                                   sorted({w["title"]
+                                           for w in matches})))}
+        win = matches[0] if matches else None
         if win is None:
             running = [a["name"] for a in self.running_apps()][:8]
             return {"ok": False, "not_running": True,
@@ -215,7 +264,7 @@ class AppController:
             return {"ok": False,
                     "message": "%s par %s nahi ho saka Malik: %s"
                                % (name, action, last_error)}
-        verified = self._verify(name, action)
+        verified = self._verify(name, action, win)
         labels = {"minimize": "minimize kar diya",
                   "maximize": "bari (maximize) kar di",
                   "restore": "wapis normal size par la diya",
@@ -231,12 +280,18 @@ class AppController:
                                   "ho saki, screen par dekh lo.)")
         return result
 
-    def _verify(self, name, action):
+    def _verify(self, name, action, target=None):
         try:
             self.sleeper(0.25)
-            win = self.find_window(name)
+            windows = self.backend.list_windows()
             if action == "close":
-                return win is None
+                # Wahi hwnd gaya ho tab hi band mana jayega; doosri
+                # isi naam ki window rehna kamyabi nahi rokta.
+                return not any(w.get("hwnd") == (target or {}).get("hwnd")
+                               for w in windows)
+            win = next((w for w in windows
+                        if w.get("hwnd") == (target or {}).get("hwnd")),
+                       None) or self.find_window(name)
             if win is None:
                 return False
             if action == "minimize":
@@ -249,7 +304,7 @@ class AppController:
                 title = ""
                 if hasattr(self.backend, "foreground_title"):
                     title = self.backend.foreground_title()
-                return _norm(name) in _norm(title) or bool(title)
+                return bool(title) and title == win["title"]
         except Exception:
             return False
         return True

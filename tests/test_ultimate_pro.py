@@ -98,7 +98,7 @@ class PluginWorkerTests(unittest.TestCase):
             os.environ["ARONIC_GMAIL_TOKEN"] = "test-token"
             try:
                 mgr = PluginManager(tmp)
-                self.assertTrue(mgr.invoke("gmail_plugin", "health")["has"])
+                self.assertTrue(mgr.invoke("gmail_plugin", "health", approved=True)["has"])
             finally:
                 del os.environ["ARONIC_GMAIL_TOKEN"]
 

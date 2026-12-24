@@ -1,4 +1,4 @@
-"""Ultimate operator (build 2026-12-24-agent24): window/app control,
+"""Ultimate operator (build 2026-12-24-agent29): window/app control,
 system power/status, tool registry, multi-step workflow.
 
 Windows mock hai — asal khulna/band hona Malik ke laptop par
@@ -270,7 +270,7 @@ class WiringTests(unittest.TestCase):
                        "organize_files", "workflow",
                        "refreshOperatorActivity",
                        "/api/operator/status",
-                       "2026-12-24-agent24"):
+                       "2026-12-24-agent29"):
             self.assertIn(marker, html)
 
 

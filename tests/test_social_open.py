@@ -39,7 +39,7 @@ class SocialActionTests(unittest.TestCase):
     def test_open_site_installed_first(self):
         r = aronic.perform_action("open_site", {"site": "facebook"},
             launcher=lambda n: {"name": "Facebook"}, apps=[])
-        self.assertTrue(r["ok"]); self.assertIn("app khol", r["message"])
+        self.assertTrue(r["ok"]); self.assertIn("Facebook kholne ka hukm bhej diya", r["message"])  # verified None par jhooti kamyabi nahi
     def test_open_site_web_fallback_each(self):
         for site in ("facebook", "instagram", "tiktok", "youtube"):
             opened = []

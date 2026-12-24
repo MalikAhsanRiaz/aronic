@@ -1,4 +1,4 @@
-"""Model detection (build 2026-12-24-agent24).
+"""Model detection (build 2026-12-24-agent29).
 
 Malik ke PC par qwen3:8b installed tha (ollama list confirm) lekin
 Aronic "model not found" deta tha — purani saved setting installed
@@ -84,6 +84,7 @@ class MockOllamaServerTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+        cls.server.server_close()
 
     def setUp(self):
         import aronic
@@ -137,7 +138,7 @@ class UiDetectionTests(unittest.TestCase):
         self.assertIn("pickOllamaModel(settings.ollamaModel)", html)
         self.assertIn("await refreshOllamaModels();", html)
         self.assertIn("tayyar hai", html)
-        self.assertIn("2026-12-24-agent24", html)
+        self.assertIn("2026-12-24-agent29", html)
 
     def test_backend_proxy_fixes_model(self):
         src = read("aronic.py")

@@ -324,8 +324,7 @@ def _public_url(url):
         raise ValueError(f"host resolve nahi hua: {exc}")
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local \
-                or ip.is_reserved or ip.is_multicast:
+        if not ip.is_global:
             raise ValueError("private/local address par research band hai "
                              "(SSRF guard)")
     return p.geturl()
@@ -338,13 +337,39 @@ class ResearchEngine:
         if not consent:
             raise PermissionError("web research ke liye pehle ijazat do")
         safe = _public_url(url)
-        req = urllib.request.Request(
-            safe, headers={"User-Agent": "ARONIC-AI research"})
-        open_fn = opener or urllib.request.urlopen
-        with open_fn(req, timeout=15) as resp:
-            raw = resp.read(1024 * 1024)
-            ctype = resp.headers.get_content_type() \
-                if hasattr(resp, "headers") else "text/html"
+        if opener is not None:
+            # Test seam sirf; asal rasta neeche pinned hai.
+            req = urllib.request.Request(
+                safe, headers={"User-Agent": "ARONIC-AI research"})
+            with opener(req, timeout=15) as resp:
+                raw = resp.read(1024 * 1024)
+                ctype = resp.headers.get_content_type() \
+                    if hasattr(resp, "headers") else "text/html"
+        else:
+            # DNS rebinding guard + har redirect dobara validate/pin.
+            from .netguard import pinned_request
+            current = safe
+            for _hop in range(4):
+                status, hdrs, raw = pinned_request(
+                    "GET", current,
+                    headers={"User-Agent": "ARONIC-AI research"},
+                    timeout=15, max_bytes=1024 * 1024)
+                if status in (301, 302, 303, 307, 308):
+                    loc = hdrs.get("Location") if hdrs else None
+                    if not loc:
+                        raise ValueError("redirect location nahi mili")
+                    current = _public_url(
+                        urllib.parse.urljoin(current, loc))
+                    continue
+                if status >= 400:
+                    raise ValueError("research fetch HTTP %d" % status)
+                safe = current
+                ctype = (hdrs.get_content_type() if hdrs is not None
+                         and hasattr(hdrs, "get_content_type")
+                         else "text/html")
+                break
+            else:
+                raise ValueError("bohat zyada redirects")
         text = raw.decode("utf-8", "replace")
         if "html" in str(ctype):
             grab = _TextGrab()

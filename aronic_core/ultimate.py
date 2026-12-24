@@ -825,7 +825,8 @@ class UsageTracker:
 
 
 def invoke_plugin_isolated(manager, name, action, args=None, *,
-                           timeout=10, config=None):
+                           timeout=10, config=None, approved=False,
+                           approval_token=None, approvals=None):
     """Run a plugin action in an isolated worker process.
 
     Delegates to ultimate_pro.PluginWorker: separate process,
@@ -834,6 +835,12 @@ def invoke_plugin_isolated(manager, name, action, args=None, *,
     timeout with process-group kill. Process isolation, not an OS
     sandbox: the plugin still runs as the same user.
     """
+    # Central gate: permissioned plugin direct call se bhi approval
+    # ke baghair nahi chalta (marketplace bypass band).
+    if hasattr(manager, "authorize"):
+        manager.authorize(name, action, args or {}, approved=approved,
+                          approval_token=approval_token,
+                          approvals=approvals)
     from .ultimate_pro import PluginWorker
     return PluginWorker(timeout=timeout).run(
         manager, name, action, args or {}, config=config)

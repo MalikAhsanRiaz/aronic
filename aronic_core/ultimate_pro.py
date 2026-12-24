@@ -297,6 +297,15 @@ class PluginWorker:
             out, err = proc.communicate(payload, timeout=self.timeout)
         except subprocess.TimeoutExpired:
             self._kill(proc)
+            try:
+                proc.communicate(timeout=5)  # pipes band karo
+            except Exception:
+                for stream in (proc.stdin, proc.stdout, proc.stderr):
+                    try:
+                        if stream:
+                            stream.close()
+                    except Exception:
+                        pass
             raise TimeoutError("plugin timeout: %s" % action)
         if len(out or "") > self.output_cap:
             raise RuntimeError("plugin output bohat bara hai")

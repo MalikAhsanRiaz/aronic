@@ -200,7 +200,7 @@ python -m unittest test_aronic
 python -m unittest discover -s tests
 ```
 
-Abhi **670 tests** hain (186 main + 484 core) aur sab pass hain.
+Abhi **710 tests** hain (186 main + 524 core) aur sab pass hain.
 Tafseel [TEST-REPORT.md](TEST-REPORT.md) mein hai.
 
 ## Roadmap

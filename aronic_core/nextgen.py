@@ -209,7 +209,25 @@ def system_metrics(base_dir="."):
            "python": sys.version.split()[0],
            "uptime_seconds": round(time.time() - _STARTED, 1),
            "cpu_percent": None, "ram": None, "disk": None,
+           "threads": threading.active_count(),
+           "process_memory_mb": None, "gpu": None,
            "notes": []}
+    try:
+        import resource
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # Linux KB, macOS bytes.
+        out["process_memory_mb"] = round(
+            rss / 1024 if sys.platform.startswith("linux")
+            else rss / 1048576, 1)
+    except Exception:
+        try:
+            import psutil
+            out["process_memory_mb"] = round(
+                psutil.Process().memory_info().rss / 1048576, 1)
+        except Exception:
+            out["notes"].append("Process memory naap nahi saka")
+    out["notes"].append(
+        "GPU utilization is build mein naapa nahi jata")
     try:
         usage = shutil.disk_usage(base_dir)
         out["disk"] = {

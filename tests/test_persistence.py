@@ -1,4 +1,4 @@
-"""Settings/API key/model persistence (build 2026-12-24-agent24).
+"""Settings/API key/model persistence (build 2026-12-24-agent29).
 
 Restart simulation: naya store/registry wohi profile folder se
 parhta hai — key, model aur settings wapis milne chahiyein.
@@ -112,7 +112,7 @@ class UiPersistenceTests(unittest.TestCase):
         self.assertIn("Save hai ••••", HTML)
         self.assertIn("set_cloud_key", HTML)
         self.assertIn("persistence_status", HTML)
-        self.assertIn("2026-12-24-agent24", HTML)
+        self.assertIn("2026-12-24-agent29", HTML)
 
     def test_clean_old_keeps_settings(self):
         bat = (ROOT / "CLEAN-OLD.bat").read_text(encoding="utf-8",

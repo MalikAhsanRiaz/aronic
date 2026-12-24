@@ -194,9 +194,43 @@ class PluginManager:
                     self.errors[name] = f"{type(exc).__name__}: {exc}"
         return self.list()
 
-    def invoke(self, name, action, **kwargs):
+    def authorize(self, name, action, args=None, *, approved=False,
+                  approval_token=None, approvals=None):
+        """Central plugin permission gate — har rasta yahin se guzre.
+
+        Manifest permissions hon to ya to user ki is-waqt ki wazeh
+        approval (approved=True, sirf UI confirm se) ya exact
+        plugin+action+args+permissions se bandha single-use token
+        chahiye. Direct invoke se marketplace gate bypass nahi hota.
+        """
+        name = str(name).lower()
+        if name not in self.manifests:
+            self.discover()
+        mf = self.manifests.get(name)
+        if not mf:
+            raise KeyError(f"Unknown plugin: {name}")
+        perms = list(mf.get("permissions") or [])
+        if not perms:
+            return True
+        if approval_token and approvals is not None:
+            bound = {"plugin": name, "action": str(action),
+                     "args": args or {}, "permissions": perms}
+            if approvals.consume(approval_token, "plugin_invoke", bound):
+                return True
+            raise PermissionError("plugin approval token valid nahi")
+        if approved:
+            return True
+        raise PermissionError(
+            "plugin permissions ke liye approval chahiye: "
+            + ", ".join(perms))
+
+    def invoke(self, name, action, *, approved=False,
+               approval_token=None, approvals=None, **kwargs):
         name = str(name).lower()
         self.load(name)
+        self.authorize(name, action, kwargs, approved=approved,
+                       approval_token=approval_token,
+                       approvals=approvals)
         from .ultimate_pro import PluginWorker
         config = self._state.get(name, {}).get("config", {})
         return PluginWorker().run(self, name, action, kwargs,

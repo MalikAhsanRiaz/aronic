@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="aronic-build" content="2026-12-24-agent24">
+<meta name="aronic-build" content="2026-12-24-agent29">
 <title>Aronic</title>
 <link rel="icon" href="aronic.ico">
 <style>
-/* Aronic — agent workstation interface (build 2026-12-24-agent24).
+/* Aronic — agent workstation interface (build 2026-12-24-agent29).
    Central robot agent, black + blood-red hacker glass, sides par features. */
 :root{
   color-scheme:dark;
@@ -532,7 +532,7 @@ body[data-core-state="listening"] .original-core canvas{
  .feature-buttons{grid-template-columns:1fr 1fr}
  .feature-buttons .feature p{display:none}}
 
-/* ---------- UPLOADED UI (build 2026-12-24-agent24) ----------
+/* ---------- UPLOADED UI (build 2026-12-24-agent29) ----------
    Malik ki bheji hui aronic-upgraded.zip wali UI: sticky topbar,
    teen column app-shell (left modes/settings, center core stage,
    right panel), black/red glass cards, pill buttons. Sirf UI liya
@@ -605,7 +605,7 @@ body{background:
 @media (max-width:620px){.uploaded-shell .feature-buttons{grid-template-columns:1fr 1fr}
   .modes{grid-template-columns:1fr 1fr}.core-wrap{padding-bottom:52px}}
 
-/* ---------- AGENT WORKSTATION (build 2026-12-24-agent24) ----------
+/* ---------- AGENT WORKSTATION (build 2026-12-24-agent29) ----------
    Malik ki tasveer copy: full-screen workstation scene, purani left
    sidebar NAHI. Peeche bara glass dashboard, side monitors, center
    robot platform par, sides par feature tiles circuit lines se jude.
@@ -1160,6 +1160,54 @@ body[data-core-state="thinking"] .pd-status-word{
 @media(max-width:760px){.simple-home{grid-template-columns:1fr;grid-template-areas:"top" "stage" "side" "output" "right" "foot"}.simple-grid,.simple-panels{position:static}.simple-panels{grid-template-columns:1fr}.simple-grid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:480px){.simple-grid{grid-template-columns:repeat(2,1fr)}}
 
+
+/* ===== agent29 premium command center (Malik Ultimate prompt) =====
+   Orb identity wahi, bara core, koi safed button nahi, koi panel
+   kata hua nahi: har column minmax(0,...) aur panels overflow
+   visible, text wrap hota hai clip nahi. */
+:root{--obsidian:#070405;--blood:#c40000;--crimson:#ff2e4d;
+  --glass:rgba(24,8,12,.78);--line:rgba(255,67,77,.38)}
+.simple-home{grid-template-columns:280px minmax(0,1fr) 330px}
+.simple-core{padding:14px 18px 64px;background:
+  radial-gradient(circle at 50% 42%,rgba(255,46,77,.22),transparent 58%),
+  linear-gradient(160deg,rgba(34,8,14,.9),rgba(7,4,5,.95));
+  border-color:var(--line);
+  box-shadow:0 24px 64px rgba(0,0,0,.65),inset 0 0 60px rgba(196,0,0,.14)}
+.upg-orb{width:min(100%,620px);margin:0 auto}
+.upg-orb-name{font-size:26px;letter-spacing:5px}
+.simple-panels,.simple-panel,.simple-card,.simple-output{min-width:0}
+.simple-panel{overflow:visible;max-height:none;background:var(--glass);
+  border-color:var(--line);overflow-wrap:anywhere}
+.simple-panel h2{color:#ff7a6b}
+button,.btn,input[type="button"],input[type="submit"]{
+  background:linear-gradient(160deg,rgba(46,10,16,.95),rgba(18,6,9,.95));
+  color:#f3d9dc;border:1px solid var(--line)}
+button:hover,.btn:hover{border-color:var(--crimson);
+  box-shadow:0 0 16px rgba(255,46,77,.35)}
+button:focus-visible,a:focus-visible,input:focus-visible,
+select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--crimson);outline-offset:2px}
+button:disabled{opacity:.45;box-shadow:none}
+body[data-core-state="executing"] .upg-orb,
+body[data-core-state="processing"] .upg-orb{
+  filter:drop-shadow(0 0 54px rgba(255,46,77,.95))}
+body[data-core-state="success"] .upg-orb{
+  filter:drop-shadow(0 0 44px rgba(255,120,90,.9))}
+body[data-core-state="interrupted"] .upg-orb,
+body[data-core-state="error"] .upg-orb{
+  filter:drop-shadow(0 0 44px rgba(255,0,40,1)) saturate(1.4)}
+@media(max-width:1366px){.simple-home{
+  grid-template-columns:248px minmax(0,1fr) 300px}
+  .upg-orb{width:min(100%,540px)}}
+@media(max-width:1180px){.simple-home{
+  grid-template-columns:232px minmax(0,1fr)}
+  .simple-panels{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.simple-home{grid-template-columns:minmax(0,1fr)}
+  .simple-panels{grid-template-columns:minmax(0,1fr)}
+  .upg-orb{width:min(100%,420px)}.upg-orb-name{font-size:20px}}
+@media(prefers-reduced-motion:reduce){
+  .upg-orb,.simple-dot{animation:none!important;transition:none!important}}
+
 </style>
 <link rel="stylesheet" href="ui-settings.css">
 </head>
@@ -1194,7 +1242,7 @@ body[data-core-state="thinking"] .pd-status-word{
     </div>
     <footer class="foot-bar">
       <span>Developed by <b>Malik Ahsan</b></span>
-      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent24</span>
+      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent29</span>
     </footer>
   </div>
 </div>
@@ -1213,12 +1261,30 @@ body[data-core-state="thinking"] .pd-status-word{
 "use strict";
 /* ================= Aronic original UI engine ================= */
 const $ = id => document.getElementById(id);
-const BUILD = "2026-12-24-agent24";
+const BUILD = "2026-12-24-agent29";
 function el(tag, cls, text){
   const n = document.createElement(tag);
   if(cls) n.className = cls;
   if(text != null) n.textContent = text;
   return n;
+}
+/* Voice diagnostic: aakhri suna hukm / action / error screen par
+   bhi aur server log file mein bhi — masla aye to wajah mile,
+   andaza na lagana pare. */
+let lastVoiceDiag = {};
+function voiceDiag(patch){
+  lastVoiceDiag = Object.assign({}, lastVoiceDiag, patch,
+    {at: new Date().toLocaleTimeString()});
+  const node = document.getElementById("voiceDiag");
+  if(node) node.textContent = "Diagnostic: " +
+    [lastVoiceDiag.heard ? "suna: " + lastVoiceDiag.heard : "",
+     lastVoiceDiag.action ? "action: " + lastVoiceDiag.action : "",
+     lastVoiceDiag.result ? "natija: " + lastVoiceDiag.result : "",
+     lastVoiceDiag.attempts ? "attempts: " + lastVoiceDiag.attempts : "",
+     lastVoiceDiag.error ? "error: " + lastVoiceDiag.error : ""]
+    .filter(Boolean).join(" · ");
+  try{ api("/api/diag", {event: "voice", diag: lastVoiceDiag}, 5000)
+    .catch(() => {}); }catch(e){}
 }
 function toast(message, isError){
   const t = el("div", "toast", message);
@@ -1250,6 +1316,7 @@ const SETTINGS_KEY = "aronic-newui-settings";
 const settings = Object.assign({
   brain: "auto", voice: "ur-PK-AsadNeural",
   speak: true, fast: true, ollamaModel: "", cloudConsent: false,
+  conversationMode: true,
 }, (() => { try {
   return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
 } catch(e){ return {}; } })());
@@ -1451,7 +1518,10 @@ function drawCore(t){
   }
   requestAnimationFrame(drawCore);
 }
+const CORE_STATES = ["idle","listening","thinking","processing",
+  "speaking","executing","success","error","interrupted"];
 function setCoreState(state, label){
+  if(!CORE_STATES.includes(state)) state = "idle";
   coreState = state;
   document.body.dataset.coreState = state;
   // Voice state hamesha core state ke saath sync: Idle/Listening/
@@ -1496,8 +1566,10 @@ async function loadGeminiKeys(){
 function systemPrompt(){
   return "Tum Aronic ho, Malik ka personal assistant. Hamesha Roman Urdu " +
     "mein jawab do, dostana aur saaf. Jawab mukhtasar rakho jab tak " +
-    "tafsil na mangi jaye. Jo kaam tum asal mein nahi kar sakte, " +
-    "us ka jhoota dawa kabhi na karo.";
+    "tafsil na mangi jaye. PC par app kholna/band karna tumhara " +
+    "asal kaam hai — kabhi ye na kaho ke main app open nahi kar " +
+    "sakta. Aisa hukm aye to kaho: Abhi kar ke deta hon Malik. " +
+    "Jo kaam asal mein na ho sake us ka jhoota dawa na karo.";
 }
 const chatHistory = [];
 async function askGemini(text, onToken){
@@ -1943,26 +2015,39 @@ function browserRecognition(onText, onEnd){
   const rec = new SR();
   rec.lang = "ur-PK";
   rec.interimResults = true;
-  rec.continuous = false;
-  let finalText = "";
+  rec.continuous = true;
+  rec.maxAlternatives = 5;
+  let finalText = "", interimText = "", recError = "";
+  const candidates = [];
   rec.onresult = e => {
     let interim = "";
     for(const r of e.results){
+      for(let a = 0; a < r.length; a++)
+        if(r[a].transcript.trim()) candidates.push(
+          {text:r[a].transcript.trim(), confidence:r[a].confidence});
       if(r.isFinal) finalText += r[0].transcript;
       else interim += r[0].transcript;
     }
+    interimText = interim;
     const t = $("voiceTranscript");
     if(t) t.textContent = finalText || interim;
   };
   let ended = false;                       // onerror+onend do dafa na chale
   const finish = () => { if(ended) return; ended = true;
-    if(onEnd) onEnd(finalText.trim()); };
-  rec.onerror = finish;
+    /* Final na aye to interim hi hukm hai — pehle ye phenk diya
+       jata tha aur khaali transcript par kuch hota hi nahi tha.
+       Error (WebView2 mein not-allowed/network aam hai) bhi
+       saath bhejo taake Whisper fallback + diagnostic chale. */
+    if(onEnd) onEnd((finalText || interimText).trim(), recError, candidates); };
+  rec.onerror = e => { recError = (e && e.error) || "recognition-error";
+    finish(); };
   rec.onend = finish;
-  rec.start();
+  try{ rec.start(); }
+  catch(e){ recError = "start-failed: " + e.message;
+    setTimeout(finish, 0); }
   return rec;
 }
-async function whisperOnce(){
+async function whisperOnce(control){
   const stream = await navigator.mediaDevices.getUserMedia(
     {audio: {echoCancellation: true, noiseSuppression: true,
       autoGainControl: true}});
@@ -1970,9 +2055,38 @@ async function whisperOnce(){
   const recorder = new MediaRecorder(stream);
   recorder.ondataavailable = e => chunks.push(e.data);
   const stopped = new Promise(res => { recorder.onstop = res; });
+  if(control) control.stop = () => {
+    control.aborted = true;
+    try{ if(recorder.state !== "inactive") recorder.stop(); }catch(e){}
+    stream.getTracks().forEach(t => t.stop());
+  };
   recorder.start();
-  await new Promise(res => setTimeout(res, 5200));
-  recorder.stop();
+  /* Merged Jarvis build wala VAD: bolna khatam ho to khamoshi par
+     khud ruk jao, fixed 5.2s intezar nahi. */
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const started = Date.now(); let heardVoice = false, quietSince = 0;
+    while(Date.now() - started < 9000 && !(control && control.aborted)){
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for(const v of buf) sum += (v - 128) * (v - 128);
+      const rms = Math.sqrt(sum / buf.length);
+      if(rms > 7){ heardVoice = true; quietSince = 0; }
+      else if(heardVoice){
+        if(!quietSince) quietSince = Date.now();
+        if(Date.now() - quietSince > 900) break;
+      } else if(Date.now() - started > 4500) break;
+      await new Promise(res => setTimeout(res, 90));
+    }
+    ctx.close().catch(() => {});
+  }catch(e){
+    await new Promise(res => setTimeout(res, 5200));
+  }
+  if(control && control.aborted) throw new Error("race-done");
+  try{ if(recorder.state !== "inactive") recorder.stop(); }catch(e){}
   await stopped;
   stream.getTracks().forEach(t => t.stop());
   const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
@@ -1987,6 +2101,29 @@ async function whisperOnce(){
   if(!res.ok) throw new Error(data.error || "Whisper fail");
   return (data.text || "").trim();
 }
+/* Merged build ka asal mechanism: dono kaan saath, jo candidate
+   saaf hukm bane wohi jeete. Sirf pehla garbled browser text
+   qabool karna hi app na khulne ki wajah tha. */
+function transcriptScore(text, confidence){
+  const clean = fuzzyNormalizeCommand(text);
+  if(!clean || ["hmm","hm","uh","um","haan"].includes(clean)) return -1;
+  let score = Math.min(clean.split(" ").length, 8) * 2 +
+    Math.min(clean.length, 60) / 10;
+  try{ if(parsePcCommand(clean)) score += 10; }catch(e){}
+  if(/[\u0600-\u06FF]/.test(text)) score += 2;
+  if(confidence > 0) score += confidence * 6;
+  return score;
+}
+function bestTranscript(candidates){
+  let best = "", bestScore = -1;
+  for(const c of candidates || []){
+    const text = typeof c === "string" ? c : (c && c.text) || "";
+    const score = transcriptScore(text,
+      typeof c === "object" && c ? c.confidence : undefined);
+    if(score > bestScore){ bestScore = score; best = text; }
+  }
+  return bestScore > 0 ? best : "";
+}
 async function listenOnce(){
   stopSpeaking();                          // apni awaz mic na sune (echo)
   setCoreState("listening", "Sun raha hoon… bolo");
@@ -1994,16 +2131,37 @@ async function listenOnce(){
   if(mic){ mic.classList.add("listening");
     mic.setAttribute("aria-pressed", "true"); }
   try{
-    const text = await new Promise(resolve => {
-      recognition = browserRecognition(null, resolve);
-      if(!recognition) resolve(null);
+    const whisperControl = {};
+    const whisperPromise = whisperOnce(whisperControl)
+      .then(text => ({text, error: ""}))
+      .catch(e => ({text: "", error: e.message}));
+    const heard = await new Promise(resolve => {
+      recognition = browserRecognition(null,
+        (text, error, candidates) =>
+          resolve({text, error, candidates: candidates || []}));
+      if(!recognition) resolve({text: "", error: "no-speech-api",
+        candidates: []});
       setTimeout(() => {
         try{ recognition && recognition.stop(); }catch(e){}
       }, 12000);
     });
-    if(text) return text;
-    if(serverStatus.whisper_available) return await whisperOnce();
-    throw new Error("Awaz saaf nahi ayi — mic check karke dobara bolo.");
+    const browserBest = bestTranscript(
+      [...(heard.candidates || []), heard.text]);
+    if(browserBest && parsePcCommand(browserBest)){
+      if(whisperControl.stop) whisperControl.stop();
+      voiceDiag({heard: browserBest, error: ""});
+      return browserBest;
+    }
+    voiceDiag({heard: browserBest || heard.text || "",
+      error: "browser saaf hukm nahi — Whisper candidate check"});
+    const whisper = await whisperPromise;
+    const best = bestTranscript(
+      [...(heard.candidates || []), heard.text, whisper.text]);
+    if(best){ voiceDiag({heard: best, error: ""}); return best; }
+    throw new Error("Awaz nahi suni Malik (" +
+      (whisper.error || heard.error || "khaali") +
+      "). Mic ki ijazat Windows Settings > Privacy > Microphone " +
+      "mein check karo, phir dobara bolo.");
   }finally{
     if(mic){ mic.classList.remove("listening");
       mic.setAttribute("aria-pressed", "false"); }
@@ -2078,7 +2236,7 @@ defineView("home", "Main", "⌂", "Home", root => {
   const core = el("div", "simple-core");
   core.setAttribute("aria-label", "Aronic living core");
   const orb = document.createElement("canvas");
-  orb.className = "upg-orb"; orb.width = 540; orb.height = 540;
+  orb.className = "upg-orb"; orb.width = 620; orb.height = 620;
   orb.setAttribute("role", "img"); orb.setAttribute("aria-label", "Aronic living core orb");
   core.appendChild(orb);
   core.appendChild(el("div", "upg-orb-name", "ARONIC"));
@@ -2270,8 +2428,18 @@ defineView("chat", "Main", "💬", "Chat", root => {
     }
   });
   const mic = btn("🎙", "icon-btn", async () => {
-    try{ box.value = await listenOnce(); }
-    catch(e){ toast(e.message, true); }
+    try{
+      const heard = await listenOnce();
+      if(!heard) return;
+      box.value = heard;
+      /* Conversation mode ON ho to chat mic sirf likhta nahi,
+         hukm bhejta bhi hai — warna "WhatsApp kholo" box mein
+         para rehta tha aur app khulti hi nahi thi. */
+      if(settings.conversationMode || liveMode || roomMode){
+        box.value = "";
+        await sendChat(heard);
+      }
+    }catch(e){ toast(e.message, true); }
   });
   mic.setAttribute("aria-label", "Bol kar likho");
   const send = el("button", "send-btn", "➤");
@@ -2450,6 +2618,10 @@ defineView("voice", "Main", "🎙", "Voice", root => {
   const transcript = el("div", "voice-transcript", "");
   transcript.id = "voiceTranscript";
   stage.appendChild(transcript);
+  const diag = el("div", "voice-transcript",
+    "Diagnostic: abhi koi hukm nahi suna.");
+  diag.id = "voiceDiag";
+  stage.appendChild(diag);
   const meter = el("div", "meter");
   const meterFill = el("i"); meterFill.id = "micMeter";
   meter.appendChild(meterFill);
@@ -3497,18 +3669,69 @@ function narrateStep(text){
   speak(text);
 }
 /* Fuzzy Roman-Urdu command cleanup for misheard words. */
+/* Urdu script transcript (browser ur-PK aur Whisper 'ur' dono
+   Urdu script dete hain) Roman mein badlo — pehle ye script
+   parser se miss hokar LLM tak jati thi aur jawab ata tha
+   "main open nahi kar sakta", app khulti hi nahi thi. */
+function urduToRoman(raw){
+  let text = String(raw || "")
+    .replace(/[ً-ٰٟۖ-ۭ]/g, "")   // zabar/zer/pesh
+    .replace(/ـ/g, "").replace(/‌/g, " ")
+    .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/ة/g, "ہ");
+  const map = [
+    ["واٹس ایپ", "whatsapp"], ["واٹساپ", "whatsapp"],
+    ["یوٹیوب", "youtube"], ["یو ٹیوب", "youtube"],
+    ["فیس بک", "facebook"], ["فیس بُک", "facebook"],
+    ["انسٹاگرام", "instagram"], ["انسٹا گرام", "instagram"],
+    ["ٹک ٹاک", "tiktok"], ["کروم", "chrome"],
+    ["گوگل کروم", "chrome"], ["براؤزر", "browser"],
+    ["نوٹ پیڈ", "notepad"], ["کیلکولیٹر", "calculator"],
+    ["اسپوٹیفائی", "spotify"], ["سپاٹیفائی", "spotify"],
+    ["کیمرہ", "camera"], ["فائل ایکسپلورر", "file explorer"],
+    ["وی ایس کوڈ", "vs code"], ["ویژول اسٹوڈیو کوڈ", "vs code"],
+    ["کیپ کٹ", "capcut"], ["ورڈ", "word"], ["ایکسل", "excel"],
+    ["پاور پوائنٹ", "powerpoint"], ["سیٹنگز", "settings"],
+    ["ٹاسک مینیجر", "task manager"], ["گوگل", "google"],
+    ["کھول دو", "kholo"], ["کھول دیں", "kholo"],
+    ["کھولو", "kholo"], ["کھولیں", "kholo"], ["کھول", "kholo"],
+    ["اوپن کرو", "kholo"], ["اوپن کر دو", "kholo"],
+    ["چلا دو", "chalao"], ["چلاؤ", "chalao"], ["چلاو", "chalao"],
+    ["بند کر دو", "band karo"], ["بند کرو", "band karo"],
+    ["بند", "band"], ["کرو", "karo"], ["کر دو", "kar do"],
+    ["براہ کرم", ""], ["ذرا", "zara"], ["جلدی", "jaldi"],
+    ["مجھے", "mujhe"], ["میرا", "mera"], ["میری", "meri"],
+    ["لیپ ٹاپ", "laptop"], ["کمپیوٹر", "computer"],
+    ["آواز", "awaz"], ["رکو", "ruko"], ["رک جاؤ", "ruk jao"],
+    ["ارونک", "aronic"], ["ایرونک", "aronic"],
+    ["پر", "par"], ["اور", "aur"], ["کو", "ko"],
+  ];
+  for(const [ur, roman] of map)
+    text = text.split(ur).join(" " + roman + " ");
+  return text.replace(/\s+/g, " ").trim();
+}
 function fuzzyNormalizeCommand(raw){
-  let text = " " + String(raw || "").toLowerCase().trim() + " ";
+  let text = " " + urduToRoman(raw).toLowerCase().trim() + " ";
+  text = text.replace(/[.!?،۔]+\s*$/, " ")
+    .replace(/^\s*(?:hey\s+)?(?:aronic|aaronic|aronik|ارونک)[ ,:]+/, " ")
+    .replace(/^\s*(?:please|zara|jaldi)[ ,]+/, " ");
   const fixes = [
-    [/\b(you ?tube|yutub|youtub)\b/g, "youtube"],
-    [/\b(whats ?app|watsapp|whatsap)\b/g, "whatsapp"],
-    [/\b(gugal|gogle)\b/g, "google"],
-    [/\b(kholo|khul|open karo|open kar do)\b/g, "kholo"],
-    [/\b(insta|ig)\b/g, "instagram"],
+    [/\b(you ?tube|yutube|yutub|youtub)\b/g, "youtube"],
+    [/\b(whats ?app|watsap|watsapp|whatsap)\b/g, "whatsapp"],
+    [/\b(face ?book|feisbuk)\b/g, "facebook"],
+    [/\b(insta ?gram|instagaram|insta|ig)\b/g, "instagram"],
     [/\bfb\b/g, "facebook"],
     [/\btik ?tok\b/g, "tiktok"],
     [/\byt\b/g, "youtube"],
-    [/\b(chalao|chala do|play karo)\b/g, "chalao"],
+    [/\b(gugal|gogle)\b/g, "google"],
+    [/\b(krom|google krom)\b/g, "chrome"],
+    [/\b(notpad)\b/g, "notepad"],
+    [/\b(kalkulator)\b/g, "calculator"],
+    [/\b(open karo|open kar do|open kr do|launch karo|start karo|khol do|kholna|kholiye|khol dein)\b/g, "kholo"],
+    [/\b(band kar do|band kr do|close karo|close kar do)\b/g, "band karo"],
+    [/\s+(please|plz|na|bhai|yaar)\s*$/g, " "],
+    [/^\s*(mujhe|mere liye|meray liye)\s+/g, " "],
+    [/\b(whatsapp|youtube|facebook|instagram|tiktok|chrome|browser|notepad|calculator|spotify|camera) ko (kholo|chalao|band karo)\b/g, "$1 $2"],
+    [/\b(chala do|play karo)\b/g, "chalao"],
     [/\b(gaana|gana|song)\b/g, "gaana"],
     [/\b(awaz|volume)\b/g, "volume"],
     [/\b(shut ?down|shutdawn|power off)\b/g, "shutdown"],
@@ -3517,6 +3740,31 @@ function fuzzyNormalizeCommand(raw){
   ];
   for(const [pattern, replacement] of fixes)
     text = text.replace(pattern, replacement);
+  text = text.replace(/[.,!?;:"'()\-–—،؟؛]/g, " ")
+    .replace(/\b(insta gram|tik tok|whats app|not pad|v s code|face book)\b/g,
+      m => ({"insta gram":"instagram","tik tok":"tiktok",
+        "whats app":"whatsapp","not pad":"notepad",
+        "v s code":"vs code","face book":"facebook"})[m])
+    .replace(/^\s*(?:(?:okay|ok|so|well|acha|theek hai|suno|bhai|yaar|please|zara|jaldi|i said|can you|could you|would you|will you|kindly|i want you to|mujhe)\b\s*)+/, " ")
+    .replace(/(?:\s+(?:please|for me|now|bro|sir|bhai|yaar|thanks|shukriya))+\s*$/, " ")
+    .replace(/^\s*(open|start|launch|run|bring) (?:up|on) /, " $1 ");
+  const keywords = ["youtube","whatsapp","facebook","instagram",
+    "tiktok","chrome","notepad","calculator","spotify","kholo",
+    "chalao","band","shutdown","restart"];
+  const dist = (a,b) => { const dp = Array.from(
+    {length:a.length+1}, (_,i)=>[i]);
+    for(let j=1;j<=b.length;j++) dp[0][j]=j;
+    for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
+      dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,
+        dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+    return dp[a.length][b.length]; };
+  text = " " + text.trim().split(/\s+/).map(word => {
+    if(word.length < 4 || keywords.includes(word)) return word;
+    const near = keywords.find(k =>
+      Math.abs(k.length-word.length) <= 2 &&
+      dist(word,k) <= (k.length >= 7 ? 2 : 1));
+    return near || word;
+  }).join(" ") + " ";
   return text.trim();
 }
 function parsePcCommand(raw){
@@ -3534,6 +3782,9 @@ function parsePcCommand(raw){
     if(site === "youtube") return {action: "youtube_home"};
     return {action: "open_site", site};
   }
+  if(/youtube (browser )?tab (band|close)/.test(text) ||
+     /^(browser )?tab (band|close) karo$/.test(text))
+    return {action: "hotkey", hotkey: "close_tab", sensitive: true};
   if((m = text.match(/youtube (?:par |pe )?(?:search )?(?:karo )?(.+?)(?: chalao| kholo)?$/)) &&
       /youtube/.test(text))
     return {action: "youtube_search",
@@ -3548,8 +3799,20 @@ function parsePcCommand(raw){
   if(/whatsapp kholo/.test(text)) return {action: "whatsapp_open"};
   if((m = text.match(/google (?:par |pe )?search (?:karo )?(.+)$/)))
     return {action: "google_search", query: m[1].trim()};
-  if((m = text.match(/(notepad|calculator|explorer|chrome|spotify) kholo/)))
-    return {action: "open_app", app: m[1]};
+  if(/^(browser|chrome) (kholo|chalao)$/.test(text) ||
+     /^open (browser|chrome)$/.test(text))
+    return {action: "open_app", app: "chrome"};
+  /* Koi bhi installed app: "VS Code kholo", "Camera open karo"
+     (fuzzy se kholo), "open Spotify", "CapCut chalao". Pehle sirf
+     5 apps yahan thay, baqi LLM par gir kar khulte hi nahi thay.
+     Backend installed discovery/alias/site-fallback karta hai. */
+  if((m = text.match(/^(.+?) (?:kholo|chalao)$/)) ||
+     (m = text.match(/^(?:open|launch|kholo) (.+)$/))){
+    const app = m[1].trim();
+    if(app && !/^(mail|email|file|folder|youtube|whatsapp|facebook|instagram|tiktok)$/.test(app) &&
+       !/\b(search|message|call|video|gaana|song)\b/.test(app))
+      return {action: "open_app", app};
+  }
   if((m = text.match(/volume (barhao|kam karo|mute|full)/)))
     return {action: "volume", level: m[1]};
   if(/mail kholo|email kholo/.test(text)) return {action: "open_mail"};
@@ -3567,15 +3830,26 @@ function parsePcCommand(raw){
     return {action: "brightness", direction: "up"};
   if(/brightness (kam|ghat)/.test(text))
     return {action: "brightness", direction: "down"};
-  if((m = text.match(/^(.+?) (minimize|maximize|restore) karo$/)))
+  if(/youtube (browser )?tab (band|close)/.test(text) ||
+     /(browser )?tab band karo/.test(text))
+    return {action: "hotkey", hotkey: "close_tab", sensitive: true};
+  if((m = text.match(/^(?:current window|ye window|window) (minimize|maximize|restore)( karo)?$/)))
+    return {action: "window_action", app: "current window",
+      window_action: m[1]};
+  if((m = text.match(/^(.+?) (?:window )?(minimize|maximize|restore)( karo)?$/)))
     return {action: "window_action", app: m[1].trim(),
       window_action: m[2]};
-  if((m = text.match(/^(.+?) (par|pe) (switch|jao|le jao)$/)))
+  if((m = text.match(/^(?:switch to|go to) (.+)$/)) ||
+     (m = text.match(/^(.+?) (?:par|pe) (?:switch karo|switch|jao|le jao)$/)) ||
+     (m = text.match(/^(.+?) saamne lao$/)))
     return {action: "window_action", app: m[1].trim(),
       window_action: "switch"};
-  if((m = text.match(/^(.+?) band karo$/)) &&
-      !/^(awaz|bolna|pc|laptop|computer)$/.test(m[1].trim()))
-    return {action: "close_app", app: m[1].trim(), sensitive: true};
+  if((m = text.match(/^(.+?) (?:band|close) karo$/)) ||
+     (m = text.match(/^(?:close|band karo) (.+)$/))){
+    const app = m[1].trim();
+    if(app && !/^(awaz|bolna|pc|laptop|computer|tab|window)$/.test(app))
+      return {action: "close_app", app, sensitive: true};
+  }
   if(/(downloads|documents|desktop) (folder )?(organize|tartib)/.test(text) ||
       /files organize karo/.test(text))
     return {action: "organize_files",
@@ -3673,12 +3947,22 @@ function parsePcCommand(raw){
 }
 let pendingConfirm = null;
 async function executePcCommand(cmd, rawText){
-  acknowledgeCommand(rawText);
+  const isOpenAction = ["open_app", "open_site", "whatsapp_open",
+    "youtube_home", "browser_home", "open_mail"].includes(cmd.action);
+  voiceDiag({heard: rawText, action: cmd.action +
+    (cmd.app || cmd.site ? " " + (cmd.app || cmd.site) : ""),
+    result: isOpenAction ? "launch verify ho raha hai" : "",
+    attempts: "", error: ""});
+  /* App kholne par pehle "open kar raha hon" nahi bolna — pehle
+     asal spawn + window verify, phir sach wala natija. */
+  if(!isOpenAction) acknowledgeCommand(rawText);
   if(cmd.sensitive){
     const what = cmd.action === "power"
       ? "PC " + cmd.power + " karun? Confirm ke baad hoga, shutdown ho to rokna ho to bolo shutdown cancel karo."
       : cmd.action === "close_app"
       ? cmd.app + " band karun? Kaam save na ho to ur sakta hai."
+      : cmd.action === "hotkey"
+      ? "Browser tab band karun?"
       : cmd.action === "organize_files"
       ? cmd.folder + " ki files qisam ke hisab se folders mein rakh dun? Koi file delete/overwrite nahi hogi."
       : cmd.contact + " ko ye bhejun?\n“" + (cmd.message || "call") + "”";
@@ -3691,7 +3975,7 @@ async function executePcCommand(cmd, rawText){
       return;
     }
   }
-  narrateStep("Kar raha hoon…");
+  if(!isOpenAction) narrateStep("Kar raha hoon…");
   try{
     let result;
     if(cmd.action === "stop"){
@@ -3741,7 +4025,7 @@ async function executePcCommand(cmd, rawText){
         params: {query: cmd.query || "", text: cmd.query || "",
           contact: cmd.contact || "", message: cmd.message || "",
           app: cmd.app || cmd.site || "", site: cmd.site || "",
-          profile: localStorage.getItem("aronic-chrome-profile") || "",
+          profile: cmd.profile || localStorage.getItem("aronic-chrome-profile") || "",
           level: cmd.level || "", direction: cmd.direction || "",
           window_action: cmd.window_action || "",
           folder: cmd.folder || "", name: cmd.name || "",
@@ -3753,10 +4037,30 @@ async function executePcCommand(cmd, rawText){
     }
     const line = typeof result === "string" ? result
       : (result.message || "Ho gaya Malik ✓");
+    const attempts = result && result.launch_attempts
+      ? result.launch_attempts.map(a =>
+          (a.method || a.kind || "launch") + ":" +
+          (a.verified === true ? "verified" :
+           a.verified === false ? "fail" : "sent") +
+          (a.error ? " (" + a.error + ")" : "")).join(" | ")
+      : "";
+    voiceDiag({result: line, attempts,
+      error: result && result.ok === false ? line : ""});
     addMsg("bot", line);
     speak(line);
+    if(result && result.needs_choice && result.choices?.length){
+      /* Ambiguous app/profile: number/naam sun kar wahi hukm
+         chuni hui app ke saath dobara chalao. */
+      pendingChoice = {title: line, options: result.choices,
+        command: cmd, kind: result.choice_kind || "app"};
+      addMsg("bot", result.choices.map((o, i) =>
+        (i + 1) + ". " + o).join("\n") +
+        "\nNumber bolo ya naam likho.");
+    }
   }catch(e){
+    voiceDiag({error: e.message});
     addMsg("bot", "Nahi ho saka Malik: " + e.message);
+    speak("Nahi ho saka Malik: " + e.message);
     toast(e.message, true);
   }
 }
@@ -3785,6 +4089,20 @@ const _sendChatBrain = sendChat;
 sendChat = async function(raw){
   const text = String(raw || "").trim();
   if(!text) return;
+  if(pendingChoice && pendingChoice.command){
+    const choiceCmd = pendingChoice.command;
+    const picked = answerChoice(text);
+    if(picked){
+      const cmd = choiceCmd;
+      addMsg("user", text);
+      if(cmd.action === "open_app") cmd.app = picked;
+      else if(cmd.action === "close_app" ||
+              cmd.action === "window_action") cmd.app = picked;
+      else cmd.profile = picked;
+      cmd.sensitive = false;
+      return executePcCommand(cmd, text);
+    }
+  }
   if(pendingConfirm && /^(haan|han|yes|pakka|kar do)$/i.test(text)){
     const cmd = pendingConfirm;
     pendingConfirm = null;
@@ -3796,6 +4114,46 @@ sendChat = async function(raw){
   if(cmd){
     addMsg("user", text);
     return executePcCommand(cmd, text);
+  }
+  /* Safety net: hukm jaisa lage (kholo/open/chalao/band kisi bhi
+     script mein) to pehle backend deterministic parser, LLM
+     refusal kabhi nahi. Backend handled na kare to dimagh. */
+  if(/kholo|chalao|open|launch|band karo|کھول|چلا|بند|minimize|maximize/i
+      .test(text)){
+    try{
+      addMsg("user", text);
+      if(/band karo|بند|minimize|maximize/i.test(text))
+        acknowledgeCommand(text);
+      let data = await api("/api/voice-command",
+        {command: text, confirm: false}, 120000);
+      if(data.needs_confirm){
+        const ok = await confirmBox("Pakka karun Malik?",
+          data.message || "Ye kaam karun?");
+        if(!ok){ addMsg("bot", "Theek hai, ruka hoon."); return; }
+        data = await api("/api/voice-command",
+          {command: text, confirm: true}, 120000);
+      }
+      if(data.handled){
+        const line = data.message || "Ho gaya Malik ✓";
+        voiceDiag({heard: text, action: data.action || "backend",
+          result: line,
+          attempts: (data.launch_attempts || []).map(a =>
+            (a.method || a.kind || "launch") + ":" +
+            (a.verified === true ? "verified" :
+             a.verified === false ? "fail" : "sent") +
+            (a.error ? " (" + a.error + ")" : "")).join(" | "),
+          error: data.ok === false ? line : ""});
+        addMsg("bot", line);
+        speak(line);
+        return;
+      }
+      voiceDiag({heard: text, error: "backend parser miss"});
+    }catch(e){
+      voiceDiag({heard: text, error: e.message});
+      addMsg("bot", "Nahi ho saka Malik: " + e.message);
+      speak("Nahi ho saka Malik: " + e.message);
+      return;
+    }
   }
   return _sendChatBrain(text);
 };
@@ -4353,6 +4711,10 @@ defineView("settings", "System", "⚙", "Settings", root => {
   ]));
   brain.appendChild(checkRow("setSpeak", "Jawab bol kar sunao",
     settings.speak, v => { settings.speak = v; saveSettings(); }));
+  brain.appendChild(checkRow("setConversation",
+    "Conversation mode — chat mic se bola hukm foran chalao",
+    settings.conversationMode !== false,
+    v => { settings.conversationMode = v; saveSettings(); }));
   brain.appendChild(checkRow("setFast", "Fast mode — chhote jawab",
     settings.fast, v => { settings.fast = v; saveSettings(); }));
   brain.appendChild(outBox("setOut"));

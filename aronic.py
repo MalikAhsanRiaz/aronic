@@ -53,8 +53,35 @@ from aronic_core.textutil import (  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
-BUILD_ID = "2026-12-24-agent24"  # UI build marker; cache purani screen na dikhaye
+BUILD_ID = "2026-12-24-agent29"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
+
+def runtime_file_path():
+    """Chaltay server ka port yahan likha jata hai (3D mode parhta hai)."""
+    override = os.environ.get("ARONIC_RUNTIME_FILE")
+    if override:
+        return override
+    appdata = os.environ.get("APPDATA")
+    base = os.path.join(appdata, "ARONIC AI") if appdata else \
+        os.path.join(os.path.expanduser("~"), ".aronic-ai")
+    return os.path.join(base, "runtime.json")
+
+
+def write_runtime_file(port, tls=False):
+    """Asal port profile mein likho — 3D/desktop hardcoded na rahen."""
+    try:
+        path = runtime_file_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        data = {"port": int(port), "build": BUILD_ID, "pid": os.getpid(),
+                "url": "%s://127.0.0.1:%d" % (
+                    "https" if tls else "http", int(port))}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.replace(tmp, path)
+        return path
+    except Exception:
+        return ""
 
 # Neural voices ARONIC offers. Anything else is refused, so the
 # endpoint can never be used as a general text-to-speech proxy.
@@ -651,8 +678,9 @@ def _app_command(app):
             "notepad": ["notepad.exe"],
             "calculator": ["calc.exe"],
             "explorer": ["explorer.exe"],
-            "chrome": ["cmd", "/c", "start", "", "chrome"],
-            "spotify": ["cmd", "/c", "start", "", "spotify:"],
+            # cmd /c start kabhi nahi: seedha argument list.
+            "chrome": ["explorer.exe", "https://www.google.com"],
+            "spotify": ["explorer.exe", "spotify:"],
         }[app]
     return {
         "notepad": ["gedit"],
@@ -661,6 +689,75 @@ def _app_command(app):
         "chrome": ["google-chrome"],
         "spotify": ["xdg-open", "https://open.spotify.com"],
     }[app]
+
+
+def _verify_launched_app(name, window_backend=None, sleeper=None,
+                         attempts=8):
+    """Launch ke baad asal window/process confirm karo.
+
+    True = window mili, False = backend tha magar window nahi ayi,
+    None = is machine par verify ka zariya hi nahi (jhoot nahi).
+    """
+    backend = window_backend
+    if backend is None and platform.system() == "Windows":
+        from aronic_core.operator import default_window_backend
+        backend = default_window_backend()
+    if backend is None:
+        return None
+    from aronic_core.operator import AppController
+    import time
+    sleeper = sleeper or time.sleep
+    controller = AppController(backend, sleeper=lambda s: None)
+    for attempt in range(max(1, attempts)):
+        try:
+            if controller.is_running(name):
+                return True
+        except Exception:
+            return None
+        if attempt + 1 < attempts:
+            sleeper(0.4)
+    return False
+
+
+def _launch_result_message(label, verified, fallback=False):
+    if fallback and verified is True:
+        return ("Malik, %s desktop app ki window confirm nahi hui, "
+                "is liye browser mein khol diya hai." % label)
+    if verified is True:
+        return "Malik, %s open kar diya hai." % label
+    if verified is False:
+        return ("Malik, %s nahi khul saka — spawn ke baad uski "
+                "window confirm nahi hui. Diagnostic mein exact "
+                "attempt/error dekh lo." % label)
+    if fallback:
+        return ("Malik, %s desktop app ki window confirm nahi hui, "
+                "is liye browser mein khol diya hai." % label)
+    return ("Malik, %s kholne ka hukm bhej diya hai; is machine "
+            "par window verify ka zariya nahi mila." % label)
+
+
+def _spawn_detached(cmd, runner=None, cwd=None):
+    """Argument-list spawn jo Aronic band honay par app ko na mare.
+
+    Merged zip ka proven rasta shortcut/AppsFolder tha. Direct .exe
+    par working directory shortcut jaisi rakho, stdio band karo aur
+    Windows par alag process group do — warna kuch apps Aronic ke
+    invalid/console handles ya ghalat cwd ki wajah se khamoshi se
+    band ho jati hain. Test runner ko sirf argv milta hai.
+    """
+    argv = [str(x) for x in cmd]
+    if runner is not None:
+        return runner(argv)
+    kwargs = {"stdin": subprocess.DEVNULL,
+              "stdout": subprocess.DEVNULL,
+              "stderr": subprocess.DEVNULL, "close_fds": True}
+    if cwd and os.path.isdir(cwd):
+        kwargs["cwd"] = cwd
+    if platform.system() == "Windows":
+        kwargs["creationflags"] = (
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200) |
+            getattr(subprocess, "DETACHED_PROCESS", 0x8))
+    return subprocess.Popen(argv, **kwargs)
 
 
 def _volume_command(direction):
@@ -2537,9 +2634,17 @@ def _ranked_app_candidates(name, apps=None):
         if exe:
             score = max(score, _app_match_score(wanted, exe) - 2)
         if score >= 55:
-            scored.append((score, -len(key), app))
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    return [(score, app) for score, _neg, app in scored]
+            # Merged zip mein shortcut/AppsFolder asal kaam karta tha.
+            # Registry/common .exe qareebi score par usay hara kar
+            # helper/updater khol sakta tha jo foran band ho jaye.
+            kind_penalty = {"lnk": 0, "appid": 1, "exe": 8,
+                            "builtin": 10}.get(app.get("kind"), 6)
+            scored.append((score - kind_penalty, score, -len(key), app))
+    scored.sort(key=lambda item: (item[0], item[1], item[2]),
+                reverse=True)
+    # Effective score wapis karo taake ambiguity bhi proven-kind
+    # tartib se faisla kare, raw score se ulta nahi.
+    return [(eff, app) for eff, _score, _neg, app in scored]
 
 
 def find_installed_app(name, apps=None):
@@ -2555,7 +2660,15 @@ def find_installed_app_candidates(name, apps=None, limit=5):
     if not ranked:
         return []
     top_score, top = ranked[0]
-    if top_score >= 95:
+    wanted = _norm_app_name(name)
+    alias = APP_ALIASES.get(wanted)
+    exact_exists = any(
+        _norm_app_name(app.get("name")) in (wanted, alias)
+        for _score, app in ranked)
+    if top_score >= 95 or exact_exists:
+        # Exact app maujood hai; proven shortcut pehle try hoga aur
+        # window na aye to chain exact candidate tak khud jayegi,
+        # Malik se ghair-zaroori sawal nahi.
         return [top]
     if len(ranked) == 1 or top_score - ranked[1][0] >= 12:
         return [top]
@@ -2799,24 +2912,117 @@ def _youtube_best(query, results):
     return best, clear or len(results) == 1
 
 
+def _launch_candidate(app, opener=None, runner=None):
+    """Ek installed candidate ko merged-zip walay tareeqay se kholo."""
+    kind = app.get("kind")
+    if kind == "lnk":
+        if opener is not None:
+            opener(app["path"])
+            return "shortcut-opener"
+        if platform.system() == "Windows":
+            os.startfile(app["path"])  # noqa: S606 - installed shortcut
+            return "shortcut-startfile"
+        _spawn_detached(["xdg-open", app["path"]], runner=runner)
+        return "shortcut-xdg-open"
+    if kind == "exe":
+        _spawn_detached([app["path"]], runner=runner,
+                        cwd=os.path.dirname(app["path"]))
+        return "exe-detached-cwd"
+    if kind == "builtin":
+        cmd = _app_command(_norm_app_name(app["name"]))
+        cwd = os.path.dirname(cmd[0]) if os.path.isabs(cmd[0]) else None
+        _spawn_detached(cmd, runner=runner, cwd=cwd)
+        return "builtin-detached"
+    if kind == "protocol":
+        opened = (opener or webbrowser.open)(app["url"])
+        if opened is False:
+            raise OSError("protocol handler ne %s nahi khola" % app["url"])
+        return "protocol"
+    # AppsFolder (Store/UWP app) — merged zip ka proven rasta.
+    _spawn_detached(
+        ["explorer.exe", "shell:AppsFolder\\" + app["appid"]],
+        runner=runner)
+    return "appsfolder-explorer"
+
+
+def _candidate_key(app):
+    return (app.get("kind"), app.get("path") or app.get("appid") or
+            app.get("url") or _norm_app_name(app.get("name")))
+
+
 def launch_installed_app(name, apps=None, opener=None, runner=None):
     """Installed app asal desktop par kholo. Mili hui app wapis karo."""
     app = find_installed_app(name, apps)
     if app is None:
         raise ValueError(app_not_found_message(name, apps))
-    if app["kind"] == "lnk":
-        if opener is not None:
-            opener(app["path"])
-        elif platform.system() == "Windows":
-            os.startfile(app["path"])  # noqa: S606 - installed shortcut
-        else:
-            subprocess.Popen(["xdg-open", app["path"]])
-    elif app["kind"] == "exe":
-        (runner or (lambda cmd: subprocess.Popen(cmd)))([app["path"]])
-    else:  # AppsFolder (Store app)
-        (runner or (lambda cmd: subprocess.Popen(cmd)))(
-            ["explorer.exe", "shell:AppsFolder\\" + app["appid"]])
+    _launch_candidate(app, opener=opener, runner=runner)
     return app
+
+
+def _launch_installed_verified(name, apps=None, opener=None, runner=None,
+                               window_backend=None, sleeper=None,
+                               launcher=None, extra_candidates=()):
+    """Candidates tartib se try karo; window na aye to agli koshish.
+
+    Pehle spawn kamyab samajh kar ruk jate thay, chahe app khamoshi
+    se band ho gayi ho. Ab exact attempt/error diagnostic mein jata
+    hai aur shortcut -> AppsFolder -> exe -> builtin/protocol chain
+    verified window par hi rukti hai. Verify ka zariya na ho
+    (verified None) to duplicate launch nahi karte.
+    """
+    attempts = []
+    if launcher is not None:
+        try:
+            app = dict(launcher(name))
+        except Exception as exc:
+            attempts.append({"name": name, "kind": "launcher",
+                             "method": "launcher", "verified": False,
+                             "error": "%s: %s" % (type(exc).__name__, exc)})
+            return None, False, attempts
+        verified = _verify_launched_app(
+            app.get("name") or name, window_backend, sleeper)
+        attempts.append({"name": app.get("name") or name,
+                         "kind": app.get("kind") or "launcher",
+                         "method": "launcher", "verified": verified,
+                         "error": "" if verified is not False else
+                         "window confirm nahi hui"})
+        return app, verified, attempts
+
+    ranked = [app for _score, app in
+              _ranked_app_candidates(name, apps)]
+    candidates, seen = [], set()
+    for app in ranked + list(extra_candidates):
+        key = _candidate_key(app)
+        if key not in seen:
+            seen.add(key)
+            candidates.append(app)
+    if not candidates:
+        raise ValueError(app_not_found_message(name, apps))
+    last_app = None
+    for index, app in enumerate(candidates[:6]):
+        record = {"name": app.get("name") or name,
+                  "kind": app.get("kind") or "unknown",
+                  "target": app.get("path") or app.get("appid") or
+                  app.get("url") or "", "method": "",
+                  "verified": False, "error": ""}
+        try:
+            record["method"] = _launch_candidate(
+                app, opener=opener, runner=runner)
+        except Exception as exc:
+            record["error"] = "%s: %s" % (type(exc).__name__, exc)
+            attempts.append(record)
+            continue
+        last_app = app
+        verified = _verify_launched_app(
+            app.get("name") or name, window_backend, sleeper,
+            attempts=8 if index == 0 else 5)
+        record["verified"] = verified
+        if verified is False:
+            record["error"] = "spawn ho gaya lekin window confirm nahi hui"
+        attempts.append(record)
+        if verified is not False:
+            return app, verified, attempts
+    return last_app, False, attempts
 
 
 def _type_visible(gui, text, interval=0.02):
@@ -2836,21 +3042,36 @@ def _type_visible(gui, text, interval=0.02):
 
 
 def _visual_open_whatsapp(launcher=None, apps=None, opener=None,
-                          runner=None):
-    """WhatsApp DESKTOP app kholo — web kabhi nahi."""
-    if launcher is not None:
-        return launcher("whatsapp")
+                          runner=None, window_backend=None,
+                          sleeper=None):
+    """WhatsApp desktop candidates, phir protocol; verified result.
+
+    Return app dict mein verified + launch_attempts lazmi hain taake
+    caller jhooti kamyabi na bolay aur exact error diagnostic mein
+    dikha sakay.
+    """
+    extra = []
+    if platform.system() == "Windows":
+        extra.append({"name": "WhatsApp", "kind": "protocol",
+                      "url": "whatsapp://"})
     try:
-        return launch_installed_app("whatsapp", apps=apps,
-                                    opener=opener, runner=runner)
+        app, verified, attempts = _launch_installed_verified(
+            "whatsapp", apps=apps, opener=opener, runner=runner,
+            window_backend=window_backend, sleeper=sleeper,
+            launcher=launcher, extra_candidates=extra)
     except ValueError:
-        if platform.system() == "Windows":
-            # Desktop app ka protocol — browser/web nahi khulta
-            (opener or webbrowser.open)("whatsapp://")
-            return {"name": "WhatsApp", "kind": "protocol"}
-        raise ValueError(
-            "WhatsApp desktop app laptop par installed nahi mili Malik. "
-            "Pehle wo install karke login kar lo, phir bolo.")
+        if not extra:
+            raise
+        app, verified, attempts = _launch_installed_verified(
+            "whatsapp", apps=[], opener=opener, runner=runner,
+            window_backend=window_backend, sleeper=sleeper,
+            extra_candidates=extra)
+    if app is None:
+        app = {"name": "WhatsApp", "kind": "protocol"}
+    app = dict(app)
+    app["verified"] = verified
+    app["launch_attempts"] = attempts
+    return app
 
 
 def _focus_search_and_type(gui, text, sleeper, steps, positions,
@@ -3174,25 +3395,63 @@ def _visual_whatsapp_call_button(gui, sleeper, steps, video=False):
 
 def _visual_generic_app(app_name, search="", text="", gui=None,
                         launcher=None, apps=None, opener=None,
-                        runner=None, sleeper=None):
-    """Koi bhi installed app kholo, phir search/likhna saamne karo."""
+                        runner=None, sleeper=None,
+                        window_backend=None):
+    """Koi bhi installed app kholo, phir search/likhna saamne karo.
+
+    Sirf kholna ho to merged-zip chain verified hai: shortcut /
+    AppsFolder pehle, window na aye to agli candidate, phir builtin.
+    Search/text ho to window saamne lana hi verification hai.
+    """
     import time
     sleeper = sleeper or time.sleep
     if search or text:
-        # Pehle mouse/keyboard check — app khol kar khamosh rukna
-        # hi asal shikayat thi
         gui = _require_gui(gui)
-    if launcher is not None:
-        app = launcher(app_name)
-    elif _norm_app_name(app_name) in ALLOWED_APPS:
-        (runner or (lambda cmd: subprocess.Popen(cmd)))(
-            _app_command(_norm_app_name(app_name)))
-        app = {"name": app_name.title(), "kind": "builtin"}
+    norm = _norm_app_name(app_name)
+    extra = []
+    if norm in ALLOWED_APPS:
+        extra.append({"name": norm, "kind": "builtin"})
+    if search or text:
+        if launcher is not None:
+            app = dict(launcher(app_name))
+            attempts = [{"name": app.get("name") or app_name,
+                         "kind": "launcher", "method": "launcher",
+                         "verified": None, "error": ""}]
+        else:
+            try:
+                app = dict(launch_installed_app(
+                    app_name, apps=apps, opener=opener, runner=runner))
+                attempts = [{"name": app.get("name") or app_name,
+                             "kind": app.get("kind"), "method": "candidate",
+                             "verified": None, "error": ""}]
+            except ValueError:
+                if not extra:
+                    raise
+                app = dict(extra[0])
+                _launch_candidate(app, opener=opener, runner=runner)
+                attempts = [{"name": app["name"], "kind": "builtin",
+                             "method": "builtin-detached",
+                             "verified": None, "error": ""}]
+        verified = None
     else:
-        app = launch_installed_app(app_name, apps=apps, opener=opener,
-                                   runner=runner)
+        app, verified, attempts = _launch_installed_verified(
+            app_name, apps=apps, opener=opener, runner=runner,
+            window_backend=window_backend, sleeper=sleeper,
+            launcher=launcher, extra_candidates=extra)
+        if app is None:
+            app = {"name": app_name.title(), "kind": "unknown"}
+        app = dict(app)
+    app["verified"] = verified
+    app["launch_attempts"] = attempts
     steps = []
-    _log_step(steps, "%s khol diya hai." % app["name"])
+    if verified is True:
+        _log_step(steps, "%s khol diya hai." % app["name"])
+    elif verified is False:
+        _log_step(steps, "%s nahi khul saka — window confirm nahi hui."
+                  % app["name"])
+    else:
+        _log_step(steps, "%s kholne ka hukm bhej diya hai."
+                  % app["name"])
     if not (search or text) and platform.system() == "Windows":
         # Khuli hui app peeche na reh jaye — window saamne lao
         try:
@@ -3355,7 +3614,9 @@ def _launch_browser_profile(profile_id, profiles=None, runner=None,
     if url:
         cmd.append(url)
     _visual_log("Browser launch: %s" % " ".join(cmd[1:]))
-    (runner or (lambda c: subprocess.Popen(c)))(cmd)
+    _spawn_detached(cmd, runner=runner,
+                    cwd=os.path.dirname(cmd[0])
+                    if os.path.isabs(cmd[0]) else None)
     return match
 
 
@@ -3457,15 +3718,16 @@ def _visual_browser(gui, sleeper, runner=None, opener=None,
         _launch_browser_profile(chosen, profiles=known,
                                 runner=runner, url=url)
     elif url:
-        (runner or (lambda c: subprocess.Popen(c)))(
-            [_chrome_exe(), "--no-first-run",
-             "--no-default-browser-check", url])
+        exe = _chrome_exe()
+        _spawn_detached(
+            [exe, "--no-first-run", "--no-default-browser-check", url],
+            runner=runner,
+            cwd=os.path.dirname(exe) if os.path.isabs(exe) else None)
     else:
         try:
             launch_installed_app("chrome", opener=opener, runner=runner)
         except Exception:
-            (runner or (lambda c: subprocess.Popen(c)))(
-                _app_command("chrome"))
+            _spawn_detached(_app_command("chrome"), runner=runner)
     return _bring_window_front(["chrome", "google chrome"], gui,
                                sleeper, steps,
                                required=require_window)
@@ -3604,11 +3866,12 @@ def _visual_settings(topic, gui, sleeper, opener=None):
 
 
 def _open_url_fast(url, profile=None, profiles=None, runner=None,
-                   opener=None, steps=None):
-    """URL foran kholo — chuna/default profile, warna default browser.
+                   opener=None, steps=None, attempts=None):
+    """URL kholo; Chrome spawn fail ho to default browser fallback.
 
-    Visual rasta ruk jaye (window focus na mile waghera) to ye
-    fallback hai: site har haal mein khulegi, khamosh rukna nahi.
+    attempts list mile to har method/error diagnostic ke liye record
+    hota hai. Sirf spawn par success ka dawa nahi — caller window
+    verify karke hi final message bolta hai.
     """
     steps = steps if steps is not None else []
     known = profiles if profiles is not None else scan_chrome_profiles()
@@ -3616,18 +3879,42 @@ def _open_url_fast(url, profile=None, profiles=None, runner=None,
     if chosen is None:
         fallback = _default_profile(known)
         chosen = fallback["id"] if fallback else None
+    method = "chrome-profile" if chosen else "chrome-exe"
     try:
         if chosen:
             _launch_browser_profile(chosen, profiles=known,
                                     runner=runner, url=url)
         elif runner is not None:
-            runner([_chrome_exe(), "--no-first-run",
-                    "--no-default-browser-check", url])
+            exe = _chrome_exe()
+            _spawn_detached(
+                [exe, "--no-first-run",
+                 "--no-default-browser-check", url], runner=runner,
+                cwd=os.path.dirname(exe) if os.path.isabs(exe) else None)
         else:
-            (opener or webbrowser.open)(url)
-    except Exception:
-        (opener or webbrowser.open)(url)
-    _log_step(steps, "Seedha khol diya hai, saamne dekho.")
+            method = "default-browser"
+            if (opener or webbrowser.open)(url) is False:
+                raise OSError("default browser ne URL nahi khola")
+        if attempts is not None:
+            attempts.append({"name": "Browser", "kind": "browser",
+                             "target": url, "method": method,
+                             "verified": None, "error": ""})
+    except Exception as exc:
+        if attempts is not None:
+            attempts.append({"name": "Browser", "kind": "browser",
+                             "target": url, "method": method,
+                             "verified": False,
+                             "error": "%s: %s" %
+                             (type(exc).__name__, exc)})
+        if (opener or webbrowser.open)(url) is False:
+            _spawn_detached(["explorer.exe", url], runner=runner)
+            method = "explorer-url"
+        else:
+            method = "default-browser"
+        if attempts is not None:
+            attempts.append({"name": "Browser", "kind": "browser",
+                             "target": url, "method": method,
+                             "verified": None, "error": ""})
+    _log_step(steps, "Browser mein kholne ka hukm bhej diya hai.")
     return steps
 
 
@@ -3665,6 +3952,119 @@ def _operator_registry(opener=None, runner=None, gui=None,
         registry.register(name, _tool(name),
                           confirm=(name == "close_app"))
     return registry
+
+
+def diag_log_path():
+    override = os.environ.get("ARONIC_DIAG_LOG")
+    if override:
+        return override
+    appdata = os.environ.get("APPDATA")
+    base = os.path.join(appdata, "ARONIC AI") if appdata else \
+        os.path.join(os.path.expanduser("~"), ".aronic-ai")
+    return os.path.join(base, "voice-diagnostic.log")
+
+
+def write_diag_log(entry):
+    """Voice diagnostic hamesha file mein — suna hukm, action,
+    natija, error. Masla aye to Malik screenshot/log bhej sake,
+    andaza na lagana pare. File 256KB par ghum jati hai."""
+    try:
+        import time
+        path = diag_log_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        if os.path.isfile(path) and os.path.getsize(path) > 262144:
+            os.replace(path, path + ".old")
+        safe = {k: str(v)[:500] for k, v in dict(entry or {}).items()
+                if k in ("event", "heard", "action", "result",
+                         "error", "at", "build")}
+        safe["build"] = BUILD_ID
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("[%s] %s\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"),
+                json.dumps(safe, ensure_ascii=False)))
+        return path
+    except Exception:
+        return ""
+
+
+def voice_command_fallback(command, confirm=False, **kw):
+    """Deterministic safety net: frontend parser miss kare to bhi
+    app hukm LLM tak na jaye (wahi 'main open nahi kar sakta'
+    wala jawab ata tha). Urdu script/Roman dono, existing
+    perform_action/launcher hi chalata hai, duplicate nahi."""
+    from aronic_core.mind import normalize_mixed
+    text = normalize_mixed(command)
+    text = re.sub(r"[.,!?;:\"'()\-–—،؟؛]", " ", text)
+    for bad, good in (("insta gram", "instagram"),
+                      ("tik tok", "tiktok"), ("whats app", "whatsapp"),
+                      ("not pad", "notepad"), ("v s code", "vs code"),
+                      ("face book", "facebook"), ("crome", "chrome"),
+                      ("watsapp", "whatsapp"), ("yutube", "youtube")):
+        text = re.sub(r"\b" + bad + r"\b", good, text)
+    text = re.sub(r"^(?:(?:okay|ok|so|well|acha|theek hai|suno|"
+                  r"bhai|yaar|please|zara|jaldi|i said|can you|"
+                  r"could you|would you|will you|kindly|"
+                  r"i want you to|mujhe)\b\s*)+", "", text)
+    text = re.sub(r"(?:\s+(?:please|for me|now|bro|sir|bhai|"
+                  r"yaar|thanks|shukriya))+$", "", text)
+    text = re.sub(r"^(open|start|launch|run|bring) (?:up|on) ",
+                  r"\1 ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\b(khol do|open karo|open kar do|launch karo|"
+                  r"start karo)\b", "kholo", text)
+    text = re.sub(r"\b(band kar do|close karo)\b", "band karo", text)
+    text = re.sub(r"^(?:hey )?(?:aronic|aaronic|aronik)[ ,:]+", "",
+                  text).strip()
+    social = {"whatsapp": "whatsapp_open", "youtube": "youtube_home"}
+    m = re.match(r"^(?:open |kholo )?(whatsapp|youtube|facebook|"
+                 r"instagram|tiktok)(?: kholo| chalao| open)?$", text)
+    if m:
+        site = m.group(1)
+        action = social.get(site, "open_site")
+        result = perform_action(action, {"site": site, "app": site},
+                                **kw)
+        return {"handled": True, "action": action, **result}
+    m = re.match(r"^(.+?) (minimize|maximize|restore)( karo)?$", text)
+    if m:
+        result = perform_action(
+            "window_action",
+            {"app": m.group(1).strip(), "window_action": m.group(2)},
+            **kw)
+        return {"handled": True, "action": "window_action", **result}
+    m = re.match(r"^(?:switch to|go to) (.+)$", text) or \
+        re.match(r"^(.+?) (?:par|pe) (?:switch karo|jao)$", text)
+    if m:
+        result = perform_action(
+            "window_action",
+            {"app": m.group(1).strip(), "window_action": "switch"},
+            **kw)
+        return {"handled": True, "action": "window_action", **result}
+    m = re.match(r"^(.+?) band karo$", text) or \
+        re.match(r"^band karo (.+)$", text)
+    if m and m.group(1).strip() not in ("awaz", "bolna", "tab",
+                                        "window", "pc", "laptop"):
+        if not confirm:
+            return {"handled": True, "needs_confirm": True,
+                    "action": "close_app",
+                    "message": "%s band karun Malik? Kaam save na "
+                               "ho to ur sakta hai."
+                               % m.group(1).strip()}
+        result = perform_action(
+            "close_app", {"app": m.group(1).strip(), "confirm": True},
+            **kw)
+        return {"handled": True, "action": "close_app", **result}
+    m = re.match(r"^(.+?) (?:kholo|chalao)$", text) or \
+        re.match(r"^(?:open|launch|kholo) (.+)$", text)
+    if m:
+        app = re.sub(r"\s+(please|na|bhai)$", "",
+                     m.group(1).strip())
+        app = re.sub(r"^(mujhe|mere liye)\s+", "", app)
+        app = re.sub(r"\s+ko$", "", app)
+        if app and not re.search(r"\b(search|message|call|video|"
+                                 r"gaana|song)\b", app):
+            result = perform_action("open_app", {"app": app}, **kw)
+            return {"handled": True, "action": "open_app", **result}
+    return {"handled": False, "normalized": text}
 
 
 def perform_action(action, params=None, opener=None, runner=None,
@@ -3708,7 +4108,9 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
     """
     params = params or {}
     opener = opener or webbrowser.open
-    runner = runner or (lambda cmd: subprocess.Popen(cmd))
+    # runner None rakho: helpers _spawn_detached (cwd/devnull/alag
+    # process group) istemal karte hain. Pehle yahan plain Popen
+    # default ban jata tha aur wo sab bypass ho jata tha.
     if action not in ALLOWED_ACTIONS:
         raise ValueError("action allowed nahi hai: %s" % action)
 
@@ -3810,42 +4212,56 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         steps = []
         contact = re.sub(r"\s+", " ",
                          _clean(params.get("contact"), 80))
-        try:
-            _visual_open_whatsapp(launcher, apps, opener, runner)
-        except Exception:
-            if contact:
-                raise
-            steps = _open_url_fast("https://web.whatsapp.com/",
-                                   params.get("profile"), profiles,
-                                   runner, opener, steps)
-            return {"ok": True, "visual": True, "fallback": True,
-                    "steps": steps, "url": "https://web.whatsapp.com/",
-                    "message": "WhatsApp desktop app nahi mili Malik, "
-                               "browser mein khol diya hai."}
-        _log_step(steps, "Desktop app khol di hai.")
-        vgui = visual_gui()
+        app = _visual_open_whatsapp(
+            launcher, apps, opener, runner,
+            window_backend=window_backend, sleeper=sleeper)
+        attempts = list(app.get("launch_attempts") or [])
+        verified = app.get("verified")
         if contact:
-            # "WhatsApp par Ali search karo / Ali ki chat kholo"
+            if verified is False:
+                return {"ok": False, "visual": True,
+                        "verified": False, "steps": steps,
+                        "launch_attempts": attempts,
+                        "message": _launch_result_message(
+                            "WhatsApp", False)}
             vgui = _require_gui(gui)
             _visual_whatsapp_chat(contact, vgui, sleeper, steps)
-            return {"ok": True, "visual": True, "steps": steps,
+            return {"ok": True, "visual": True, "verified": True,
+                    "steps": steps, "launch_attempts": attempts,
                     "message": "%s ki chat khol di hai, saamne dekh lo."
                                % contact}
-        if vgui is not None:
-            try:
-                _bring_window_front(["whatsapp"], vgui, sleeper, steps,
-                                    required=True)
-            except Exception:
-                steps = _open_url_fast("https://web.whatsapp.com/",
-                                       params.get("profile"), profiles,
-                                       runner, opener, steps)
-                return {"ok": True, "visual": True, "fallback": True,
-                        "steps": steps,
-                        "url": "https://web.whatsapp.com/",
-                        "message": "WhatsApp app saamne nahi ayi Malik, "
-                                   "browser mein khol diya hai."}
-        return {"ok": True, "visual": True, "steps": steps,
-                "message": "Desktop app khol di hai, saamne dekh lo."}
+        if verified is not False:
+            vgui = visual_gui()
+            if vgui is not None:
+                try:
+                    _bring_window_front(["whatsapp"], vgui, sleeper,
+                                        steps, required=True)
+                    verified = True
+                except Exception as exc:
+                    attempts.append({
+                        "name": "WhatsApp", "kind": "window",
+                        "method": "bring-front", "verified": False,
+                        "error": "%s: %s" % (type(exc).__name__, exc)})
+                    verified = False
+        if verified is False:
+            steps = _open_url_fast(
+                "https://web.whatsapp.com/", params.get("profile"),
+                profiles, runner, opener, steps, attempts=attempts)
+            browser_verified = _verify_launched_app(
+                "whatsapp", window_backend, sleeper)
+            return {"ok": browser_verified is not False,
+                    "visual": True, "fallback": True,
+                    "verified": browser_verified, "steps": steps,
+                    "launch_attempts": attempts,
+                    "url": "https://web.whatsapp.com/",
+                    "message": _launch_result_message(
+                        "WhatsApp", browser_verified, fallback=True)
+                    if browser_verified is not False else
+                    _launch_result_message("WhatsApp", False)}
+        _log_step(steps, "Desktop app khol di hai.")
+        return {"ok": True, "visual": True, "verified": verified,
+                "steps": steps, "launch_attempts": attempts,
+                "message": _launch_result_message("WhatsApp", verified)}
 
     if action == "whatsapp_message":
         # Newline typewrite mein Enter ban jata hai — message adhoora
@@ -3865,8 +4281,10 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         # rukna hi asal shikayat thi
         vgui = _require_gui(gui)
         steps = []
-        _visual_open_whatsapp(launcher, apps, opener, runner)
-        _log_step(steps, "Desktop app khol di hai.")
+        _visual_open_whatsapp(launcher, apps, opener, runner,
+                              window_backend=window_backend,
+                              sleeper=sleeper)
+        _log_step(steps, "Desktop app kholne ka hukm bhej diya hai.")
         _visual_whatsapp_chat(who, vgui, sleeper, steps)
         _visual_whatsapp_message_box(message, vgui, sleeper, steps)
         _log_step(steps, "Message type kar diya hai.")
@@ -3914,8 +4332,10 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         who = contact or phone or "us banday"
         vgui = _require_gui(gui)
         steps = []
-        _visual_open_whatsapp(launcher, apps, opener, runner)
-        _log_step(steps, "Desktop app khol di hai.")
+        _visual_open_whatsapp(launcher, apps, opener, runner,
+                              window_backend=window_backend,
+                              sleeper=sleeper)
+        _log_step(steps, "Desktop app kholne ka hukm bhej diya hai.")
         _visual_whatsapp_chat(who, vgui, sleeper, steps)
         kind = "Video" if video else "Voice"
         # "Call karo" wazeh hukm hai — Auto OFF par sirf chat khol
@@ -3942,9 +4362,6 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
                               " — screen par dekh lo, call ja "
                               "rahi hai")}
     if action == "open_site":
-        # Facebook/Insta/TikTok/YouTube: installed app pehle, na mile
-        # to browser URL. Pehle ye open_app mein gir kar "installed
-        # nahi mili" par ruk jate thay, kuch khulta hi nahi tha.
         site = _clean(params.get("site") or params.get("app"), 30).lower()
         site = {"insta": "instagram", "ig": "instagram", "fb": "facebook",
                 "yt": "youtube", "tik tok": "tiktok"}.get(site, site)
@@ -3956,21 +4373,37 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         if site not in urls:
             raise ValueError("ye site allowed nahi hai Malik: %s" % site)
         label = site.title()
+        attempts = []
         try:
-            app = launcher(site) if launcher is not None else \
-                launch_installed_app(site, apps=apps, opener=opener,
-                                     runner=runner)
-            return {"ok": True, "visual": True, "app": app["name"],
-                    "message": "%s app khol di hai Malik, saamne dekho."
-                               % label}
-        except Exception:
-            pass  # app nahi mili — browser wala rasta
+            app, verified, attempts = _launch_installed_verified(
+                site, apps=apps, opener=opener, runner=runner,
+                window_backend=window_backend, sleeper=sleeper,
+                launcher=launcher)
+            if verified is not False:
+                return {"ok": True, "visual": True,
+                        "app": (app or {}).get("name") or label,
+                        "verified": verified,
+                        "launch_attempts": attempts,
+                        "message": _launch_result_message(label, verified)}
+        except Exception as exc:
+            attempts.append({"name": label, "kind": "installed",
+                             "method": "candidate-chain",
+                             "verified": False,
+                             "error": "%s: %s" %
+                             (type(exc).__name__, exc)})
         steps = _open_url_fast(urls[site], params.get("profile"),
-                               profiles, runner, opener, [])
-        return {"ok": True, "visual": True, "fallback": True,
+                               profiles, runner, opener, [],
+                               attempts=attempts)
+        browser_verified = _verify_launched_app(
+            label, window_backend, sleeper)
+        return {"ok": browser_verified is not False, "visual": True,
+                "fallback": True, "verified": browser_verified,
                 "steps": steps, "url": urls[site],
-                "message": "%s browser mein khol diya hai Malik, "
-                           "saamne dekho." % label}
+                "launch_attempts": attempts,
+                "message": _launch_result_message(
+                    label, browser_verified, fallback=True)
+                if browser_verified is not False else
+                _launch_result_message(label, False)}
 
     if action == "site_search":
         site = _clean(params.get("site"), 30).lower()
@@ -4081,47 +4514,124 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
                         "message": "Malik, “%s” naam ki kai apps mili "
                                    "hain. Konsi kholun?" % app_name}
         if _app_norm in ("chrome", "google chrome"):
-            steps = []
+            steps, attempts = [], []
             vgui = visual_gui()
-            if vgui is not None:
-                _visual_browser(vgui, sleeper, runner, opener,
-                                params.get("profile"), profiles, steps,
-                                require_window=False)
-                _log_step(steps, "Browser saamne khol diya hai.")
-            elif True:
-                _open_url_fast("https://www.google.com",
-                               params.get("profile"), profiles,
-                               runner, opener, steps)
-            else:
-                (runner or (lambda c: subprocess.Popen(c)))(
-                    _app_command("chrome"))
-            return {"ok": True, "visual": True, "app": "Chrome",
-                    "steps": steps,
-                    "message": "Browser khol diya hai, saamne dekho."}
+            verified = None
+            try:
+                if vgui is not None:
+                    window = _visual_browser(
+                        vgui, sleeper, runner, opener,
+                        params.get("profile"), profiles, steps,
+                        require_window=False)
+                    attempts.append({
+                        "name": "Google Chrome", "kind": "browser",
+                        "method": "chrome-profile-or-exe",
+                        "verified": bool(window), "error": ""})
+                    verified = True if window else \
+                        _verify_launched_app("chrome", window_backend,
+                                             sleeper)
+                else:
+                    steps = _open_url_fast(
+                        "https://www.google.com", params.get("profile"),
+                        profiles, runner, opener, steps,
+                        attempts=attempts)
+                    verified = _verify_launched_app(
+                        "chrome", window_backend, sleeper)
+            except Exception as exc:
+                attempts.append({
+                    "name": "Google Chrome", "kind": "browser",
+                    "method": "chrome-profile-or-exe", "verified": False,
+                    "error": "%s: %s" % (type(exc).__name__, exc)})
+                verified = False
+            if verified is False:
+                # Merged chain: installed shortcut/AppsFolder, phir
+                # explorer URL/default browser. Har koshish record.
+                try:
+                    app, verified, more = _launch_installed_verified(
+                        "chrome", apps=apps, opener=opener,
+                        runner=runner, window_backend=window_backend,
+                        sleeper=sleeper, launcher=launcher,
+                        extra_candidates=[{"name": "chrome",
+                                           "kind": "builtin"}])
+                    attempts.extend(more)
+                except Exception as exc:
+                    attempts.append({
+                        "name": "Google Chrome", "kind": "installed",
+                        "method": "candidate-chain", "verified": False,
+                        "error": "%s: %s" % (type(exc).__name__, exc)})
+            if verified is False:
+                steps = _open_url_fast(
+                    "https://www.google.com", params.get("profile"),
+                    profiles, runner, opener, steps, attempts=attempts)
+                verified = _verify_launched_app(
+                    "chrome", window_backend, sleeper)
+            return {"ok": verified is not False, "visual": True,
+                    "app": "Chrome", "verified": verified,
+                    "steps": steps, "launch_attempts": attempts,
+                    "message": _launch_result_message("Browser", verified)}
         try:
             app, steps = _visual_generic_app(
                 params.get("app_id") or app_name,
                 search=search, text=text, gui=gui,
                 launcher=launcher, apps=apps, opener=opener,
-                runner=runner, sleeper=sleeper)
-        except ValueError:
-            # Installed nahi mili — mashhoor site ho to browser mein,
-            # warna Roman Urdu error + qareebi naam tajweez
+                runner=runner, sleeper=sleeper,
+                window_backend=window_backend)
+        except ValueError as exc:
             site_key = APP_ALIASES.get(_norm_app_name(app_name),
                                        _norm_app_name(app_name))
             url = SITE_FALLBACKS.get(site_key) or \
                 SITE_FALLBACKS.get(_norm_app_name(app_name))
             if url and not search and not text:
+                attempts = [{"name": app_name, "kind": "installed",
+                             "method": "candidate-chain",
+                             "verified": False,
+                             "error": "%s: %s" %
+                             (type(exc).__name__, exc)}]
                 steps = _open_url_fast(url, params.get("profile"),
-                                       profiles, runner, opener, [])
-                return {"ok": True, "visual": True, "fallback": True,
-                        "url": url, "steps": steps,
-                        "message": "Malik, %s app installed nahi mili, "
-                                   "is liye browser mein khol diya hai."
-                                   % app_name.title()}
-            raise ValueError(app_not_found_message(app_name, apps))
-        return {"ok": True, "visual": True, "app": app["name"],
-                "steps": steps, "message": steps[-1]}
+                                       profiles, runner, opener, [],
+                                       attempts=attempts)
+                browser_verified = _verify_launched_app(
+                    app_name, window_backend, sleeper)
+                return {"ok": browser_verified is not False,
+                        "visual": True, "fallback": True,
+                        "verified": browser_verified, "url": url,
+                        "steps": steps, "launch_attempts": attempts,
+                        "message": _launch_result_message(
+                            app_name.title(), browser_verified,
+                            fallback=True)
+                        if browser_verified is not False else
+                        _launch_result_message(app_name.title(), False)}
+            raise
+        verified = app.get("verified") if not (search or text) else True
+        attempts = list(app.get("launch_attempts") or [])
+        if verified is False and not (search or text):
+            site_key = APP_ALIASES.get(_norm_app_name(app_name),
+                                       _norm_app_name(app_name))
+            url = SITE_FALLBACKS.get(site_key) or \
+                SITE_FALLBACKS.get(_norm_app_name(app_name))
+            if url:
+                steps = _open_url_fast(url, params.get("profile"),
+                                       profiles, runner, opener, steps,
+                                       attempts=attempts)
+                browser_verified = _verify_launched_app(
+                    app_name, window_backend, sleeper)
+                return {"ok": browser_verified is not False,
+                        "visual": True, "fallback": True,
+                        "app": app["name"],
+                        "verified": browser_verified, "url": url,
+                        "steps": steps, "launch_attempts": attempts,
+                        "message": _launch_result_message(
+                            app_name.title(), browser_verified,
+                            fallback=True)
+                        if browser_verified is not False else
+                        _launch_result_message(app_name.title(), False)}
+        message = steps[-1]
+        if not (search or text):
+            message = _launch_result_message(app["name"], verified)
+        return {"ok": verified is not False, "visual": True,
+                "app": app["name"], "verified": verified,
+                "steps": steps, "launch_attempts": attempts,
+                "message": message}
 
     if action in ("close_app", "window_action", "running_apps",
                   "system_status", "brightness", "screenshot",
@@ -4241,7 +4751,7 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         direction = _clean(params.get("direction"), 10).lower()
         if direction not in ("up", "down", "mute"):
             raise ValueError("volume direction ghalat hai")
-        runner(_volume_command(direction))
+        _spawn_detached(_volume_command(direction), runner=runner)
         label = {"up": "Awaz barha di hai.", "down": "Awaz kam kar di hai.",
                  "mute": "Awaz band/on kar di hai."}[direction]
         return {"ok": True, "message": label}
@@ -4694,7 +5204,9 @@ def _v4_tasks():
         from aronic_core.permissions import PermissionManager
         from aronic_core.recovery import CheckpointStore
         from aronic_core.audit import AuditLog
-        perms = PermissionManager()
+        saved_tier = load_settings_backup().get("aronic-trust-tier")
+        perms = PermissionManager(
+            trust_tier=saved_tier if saved_tier else "workspace")
         _v4_state["permissions"] = perms
         def executor(step):
             # Brain adapters se asal kaam; plan step ko brain handle karta hai
@@ -5239,6 +5751,7 @@ def v4_status():
             "agent_tasks": _v4_agent().list(5),
             "stopped": _v4_agent().stopped,
             "pending_approvals": _v4_approvals().pending(),
+            "trust_tier": _v4_permissions().trust_tier,
             "usage": _v4_usage().status(),
             "backups": _v4_backup().list()[:5],
             "provider": _provider_registry().public_config(),
@@ -5649,6 +6162,8 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
             self._handle_wake_check()
         elif path == "/api/action":
             self._handle_action()
+        elif path in ("/api/diag", "/api/voice-command"):
+            self._handle_voice_diag(path)
         elif path == "/api/core/plan":
             if not self._require_pin():
                 return
@@ -5857,6 +6372,19 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
 
 
     def _handle_v4(self, path, data):
+        if path == "/api/v4/permissions":
+            perms = _v4_permissions()
+            if str(data.get("action") or "") == "set_trust_tier":
+                if not data.get("confirm"):
+                    raise PermissionError(
+                        "trust tier badalne ke liye confirm chahiye")
+                tier = perms.set_trust_tier(data.get("tier"))
+                save_settings_backup({"aronic-trust-tier": tier})
+                return {"ok": True, "trust_tier": tier}
+            from aronic_core.permissions import TRUST_TIERS
+            return {"ok": True, "trust_tier": perms.trust_tier,
+                    "tiers": list(TRUST_TIERS),
+                    "stopped": perms.is_stopped}
         if path == "/api/v4/stop":
             if str(data.get("action") or "") == "reset":
                 _v4_agent().reset_stop()
@@ -5921,6 +6449,9 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     mgr, data.get("name"), data.get("plugin_action"),
                     data.get("args") or {},
                     timeout=data.get("timeout", 10),
+                    approved=bool(data.get("confirm")),
+                    approval_token=data.get("approval_token"),
+                    approvals=_v4_approvals(),
                     config=mgr._state.get(
                         str(data.get("name")).lower(), {}).get("config"))}
             if action == "config":
@@ -6308,6 +6839,7 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                     data.get("name"), data.get("plugin_action"),
                     data.get("args") or {},
                     approved=bool(data.get("confirm")),
+                    approval_token=data.get("approval_token"),
                     timeout=data.get("timeout", 10))
             return market.list()
         raise ValueError("unknown beta endpoint")
@@ -6498,6 +7030,47 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json(200, {"ok": True, "available": True,
                               "engine": "openwakeword", **result})
 
+    def _handle_voice_diag(self, path):
+        if not self._require_pin():
+            return
+        body = self._read_body(65536)
+        if body is None:
+            self._send_json(400, {"error": "bad request body"})
+            return
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except (ValueError, UnicodeDecodeError):
+            self._send_json(400, {"error": "body must be JSON"})
+            return
+        if path == "/api/diag":
+            diag = data.get("diag") or {}
+            if isinstance(diag, dict):
+                write_diag_log({"event": data.get("event", "voice"),
+                                **diag})
+            self._send_json(200, {"ok": True,
+                                  "log": diag_log_path()})
+            return
+        command = str(data.get("command") or "")[:500]
+        try:
+            result = voice_command_fallback(
+                command, confirm=bool(data.get("confirm")))
+        except ValueError as exc:
+            write_diag_log({"event": "voice-command",
+                            "heard": command, "error": str(exc)})
+            self._send_json(400, {"ok": False, "handled": True,
+                                  "error": str(exc)})
+            return
+        except Exception as exc:
+            write_diag_log({"event": "voice-command",
+                            "heard": command, "error": str(exc)})
+            self._send_json(502, {"ok": False, "handled": True,
+                                  "error": "action fail: %s" % exc})
+            return
+        write_diag_log({"event": "voice-command", "heard": command,
+                        "action": result.get("action", ""),
+                        "result": result.get("message", "")})
+        self._send_json(200, {"ok": True, **result})
+
     def _handle_action(self):
         if not self._require_pin():
             return
@@ -6658,6 +7231,7 @@ def make_server(port, directory=HERE, lan=False, pin=None,
         server.socket = ctx.wrap_socket(server.socket, server_side=True)
     config.port = server.server_address[1]
     server.aronic_config = config
+    write_runtime_file(config.port, tls=bool(config.tls))
     return server
 
 

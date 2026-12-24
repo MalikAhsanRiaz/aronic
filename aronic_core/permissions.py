@@ -92,6 +92,12 @@ class PermissionManager:
         tier = re.sub(r"[^a-z]+", "-", str(trust_tier).strip().lower()).strip("-")
         self.trust_tier = tier if tier in TRUST_TIERS else "read-only"
 
+    def set_trust_tier(self, tier) -> str:
+        """Settings se tier badlo; ghalat naam fail-closed read-only."""
+        t = re.sub(r"[^a-z]+", "-", str(tier).strip().lower()).strip("-")
+        self.trust_tier = t if t in TRUST_TIERS else "read-only"
+        return self.trust_tier
+
     # -- emergency stop latch -------------------------------------------
     @property
     def is_stopped(self) -> bool:

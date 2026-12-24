@@ -14,10 +14,15 @@ before changes: **418 pass** (186 main `test_aronic.py` + 232 core
 | Suite | Command | Result |
 | --- | --- | --- |
 | Main | `python3 -m unittest test_aronic` | 186 pass |
-| Core | `python3 -m unittest discover -s tests` | 484 pass |
-| **Total** | | **670 pass, 0 failed, 0 skipped** |
+| Core | `python3 -m unittest discover -s tests` | 524 pass |
+| **Total** | | **710 pass, 0 failed, 0 skipped** |
 
-Latest additions: settings/API-key persistence (encrypted vault,
+Latest additions (agent29): merged-zip proven launcher merge — shortcut/AppsFolder preference, detached exe spawn with cwd, verified candidate/protocol/browser fallback chain, exact launch_attempts diagnostic, no fake ack before verified open (`tests/test_merged_launcher_agent29.py`, 8; mock spawn/window, real Windows laptop confirmation pending). Earlier (agent28): Urdu-script STT transcript parser fix + backend voice-command safety net + diagnostic log (`tests/test_voice_diag_agent27.py`, 8). Earlier (agent26): voice-to-app pipeline restore — generic installed-app commands, STT variants, chat-mic conversation submit, launch verification, identity-safe close/switch (`tests/test_voice_app_restore.py`, 10). Earlier (agent25): central plugin permission gate
+(direct-invoke bypass blocked, single-use args-bound token, replay
+refused), DNS-rebinding pinned connections for cloud/research,
+3D dynamic port discovery, settable trust tier, performance
+metrics, premium UI rules — `tests/test_nextgen_upgrade.py` (10).
+Earlier: settings/API-key persistence (encrypted vault,
 restart simulation, broken-keyring fallback — `tests/test_persistence.py`)
 and Windows app/system access (SendInput whitelist, UIA inspect/click,
 PC info, browser incognito, tray state — `tests/test_winaccess.py`,

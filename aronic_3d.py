@@ -1,8 +1,8 @@
 """Aronic optional 3D mode (Ursina) — Malik ke diye hue HUD code par mabni.
 
 Ye sirf ek optional 3D front-end hai: asal app web UI (index.html) hi hai.
-Card click karne par browser mein Aronic ka wahi view khulta hai
-(http://127.0.0.1:8765/#chat waghera), aur status /api/status se asal
+Card click karne par browser mein Aronic ka wahi view khulta hai,
+aur status /api/status se asal
 data leta hai — server band ho to saaf "offline" likhta hai, fake number nahi.
 
 Chalana:
@@ -12,12 +12,67 @@ Ursina na ho to ye file saaf message de kar band ho jati hai, crash nahi.
 """
 import json
 import math
+import os
 import sys
 import threading
 import urllib.request
 import webbrowser
 
-BASE_URL = "http://127.0.0.1:8765"
+
+def _runtime_candidates():
+    """Port dhoondne ki tartib: --port, env, runtime.json, probe."""
+    ports = []
+    argv = sys.argv[1:]
+    for i, arg in enumerate(argv):
+        if arg == "--port" and i + 1 < len(argv):
+            ports.append(argv[i + 1])
+        elif arg.startswith("--port="):
+            ports.append(arg.split("=", 1)[1])
+    if os.environ.get("ARONIC_PORT"):
+        ports.append(os.environ["ARONIC_PORT"])
+    runtime = os.environ.get("ARONIC_RUNTIME_FILE")
+    if not runtime:
+        appdata = os.environ.get("APPDATA")
+        base = os.path.join(appdata, "ARONIC AI") if appdata else \
+            os.path.join(os.path.expanduser("~"), ".aronic-ai")
+        runtime = os.path.join(base, "runtime.json")
+    try:
+        with open(runtime, encoding="utf-8") as fh:
+            ports.append(json.load(fh).get("port"))
+    except Exception:
+        pass
+    ports.extend(range(8765, 8775))
+    seen, out = set(), []
+    for port in ports:
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535 and port not in seen:
+            seen.add(port)
+            out.append(port)
+    return out
+
+
+def discover_base_url(probe=None):
+    """Chalta hua Aronic server dhoondo; na mile to default port."""
+    for port in _runtime_candidates():
+        url = "http://127.0.0.1:%d" % port
+        try:
+            if probe is not None:
+                ok = probe(url)
+            else:
+                with urllib.request.urlopen(
+                        url + "/api/status", timeout=0.6) as resp:
+                    ok = b'"build"' in resp.read(8192)
+        except Exception:
+            ok = False
+        if ok:
+            return url
+    return "http://127.0.0.1:8765"
+
+
+BASE_URL = discover_base_url()
 MODULES = [  # (title, view id, icon, px, py)
     ("Chat", "chat", "O", 459, 237),
     ("Voice", "voice", "|", 544, 380),

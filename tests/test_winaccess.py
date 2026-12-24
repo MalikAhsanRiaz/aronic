@@ -1,4 +1,4 @@
-"""Jarvis app/system access (build 2026-12-24-agent24): winaccess
+"""Jarvis app/system access (build 2026-12-24-agent29): winaccess
 clean-room engine — mock sender/UIA/runner, asal Windows laptop par."""
 import os
 import sys
@@ -173,9 +173,10 @@ class TestCommandsAndWiring(unittest.TestCase):
             "installed_check", {"app": "vs code"},
             apps=[{"name": "Visual Studio Code", "id": "vscode"}])
         self.assertTrue(res["installed"])
-        html = open(os.path.join(ROOT, "index.html"),
-                    encoding="utf-8").read()
-        for needle in ("2026-12-24-agent24", "media_control",
+        with open(os.path.join(ROOT, "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+        for needle in ("2026-12-24-agent29", "media_control",
                        "uia_click", "pc_info", "Active window"):
             self.assertIn(needle, html)
 

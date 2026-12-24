@@ -55,7 +55,16 @@ SOCIAL_SITES = {
     "tiktok": "https://www.tiktok.com", "tik tok": "https://www.tiktok.com",
 }
 _OPEN_WORDS = ("open", "launch", "start", "kholo", "khol", "kholna",
-               "کھولو", "کھول")
+               "chalao", "chala do", "کھولو", "کھول")
+_STT_FIXES = [
+    (r"\bwhats\s+app\b|\bwatsap\b|\bwhatsap\b", "whatsapp"),
+    (r"\byou\s+tube\b|\byutube\b|\byoutub\b", "youtube"),
+    (r"\bface\s+book\b|\bfeisbuk\b", "facebook"),
+    (r"\binsta\s+gram\b|\binstagaram\b", "instagram"),
+    (r"\btik\s+tok\b", "tiktok"),
+    (r"\bkrom\b", "chrome"), (r"\bnotpad\b", "notepad"),
+    (r"\bkalkulator\b", "calculator"),
+]
 # Urdu-script keyword -> latin concept, used for substring checks.
 _UR = {
     "chrome": "کروم", "youtube": "یوٹیوب", "whatsapp": "واٹس",
@@ -167,6 +176,8 @@ def _intent(name, text, lang, slots=None, confidence=0.95):
 
 def _parse_segment(raw: str, lang: str) -> Intent:
     text = _strip_wake(raw.strip(" .,!?"))
+    for pattern, replacement in _STT_FIXES:
+        text = re.sub(pattern, replacement, text, flags=re.I)
     low = text.lower()
     norm = normalize(text)
     words = norm.split()
@@ -182,6 +193,22 @@ def _parse_segment(raw: str, lang: str) -> Intent:
     if is_stop_command(text) or norm in ("stop aroni", "stop aronic",
                                          "rukjao"):
         return _intent("emergency_stop", text, lang, {}, 1.0)
+
+    # 1b. Explicit window control har app section se pehle:
+    # "switch to WhatsApp" whatsapp_open nahi, switch hai.
+    m = re.search(r"^(?:switch\s+to|go\s+to)\s+(.+?)$", text, re.I) or \
+        re.search(r"^(.+?)\s+(?:par|pe)\s+(?:switch\s+karo|jao|le\s+jao)$",
+                  text, re.I)
+    if m:
+        return _intent("window_control", text, lang,
+                       {"action": "switch",
+                        "target": _clean(m.group(1)).lower()})
+    m = re.search(r"^(?:current\s+window|ye\s+window|window)\s+"
+                  r"(minimize|maximize|restore)\b", text, re.I)
+    if m:
+        return _intent("window_control", text, lang,
+                       {"action": m.group(1).lower(),
+                        "target": "current window"})
 
     # 2. Email send (before generic message/whatsapp) -------------------
     if has("email", "e-mail", "ای میل") and has(
@@ -512,6 +539,13 @@ def _parse_segment(raw: str, lang: str) -> Intent:
             return _intent(name, text, lang, slots)
 
     # 11. Window control / close app ---------------------------------------
+    m = re.search(r"^(?:switch\s+to|go\s+to)\s+(.+?)$", text, re.I) or \
+        re.search(r"^(.+?)\s+(?:par|pe)\s+(?:switch\s+karo|jao|le\s+jao)$",
+                  text, re.I)
+    if m:
+        return _intent("window_control", text, lang,
+                       {"action": "switch",
+                        "target": _clean(m.group(1)).lower()})
     if has("minimize", "minimise", "chota karo", "chhota karo"):
         return _intent("window_control", text, lang,
                        {"action": "minimize",
@@ -597,12 +631,13 @@ def _parse_segment(raw: str, lang: str) -> Intent:
         app = ""
         # "facebook open karo" pehle app="karo" ban raha tha: X-verb
         # wali shakal pehle, verb-X baad mein.
-        m = re.search(r"^(.+?)\s+(?:kholo|khol|open|launch|start|کھولو|کھول)\b",
+        m = re.search(r"^(.+?)\s+(?:kholo|khol|open|launch|start|chalao|"
+                      r"chala\s+do|کھولو|کھول)\b",
                       text, re.I)
         if m and _clean(m.group(1)).lower() not in ("open", "launch", "start"):
             app = _clean(m.group(1))
         if not app:
-            m = re.search(r"\b(?:open|launch|start)\s+(?:the\s+|a\s+)?(.+?)$",
+            m = re.search(r"\b(?:open|launch|start|kholo)\s+(?:the\s+|a\s+)?(.+?)$",
                           text, re.I)
             if m:
                 app = _clean(m.group(1))

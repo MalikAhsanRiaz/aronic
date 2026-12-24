@@ -63,7 +63,7 @@ class AlphaTests(unittest.TestCase):
    self.assertIn("config_schema",mgr.health(n))
   os.environ.pop("ARONIC_GMAIL_TOKEN",None)
   mgr.load("gmail_plugin")
-  self.assertEqual(mgr.invoke("gmail_plugin","health")["status"],"auth_required")
+  self.assertEqual(mgr.invoke("gmail_plugin","health",approved=True)["status"],"auth_required")
  def test_dashboard_alpha_controls_no_v_display(self):
   html=(ROOT/"index.html").read_text(encoding="utf-8")
   for x in ("setBrain","setModel","/api/setup","/api/providers","/api/workflows"):

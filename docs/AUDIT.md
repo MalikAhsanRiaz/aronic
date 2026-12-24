@@ -342,3 +342,27 @@ surface is reviewed as a whole — they are pure but security-critical.
 - Security: arbitrary shell/Python nahi, hotkey/key/service
   whitelist, URL validate, destructive confirm pehle jaisa.
   Asal SendInput/UIA/tray Malik ke Windows laptop par confirm hoga.
+
+## Agent25 Ultimate Master Upgrade — checklist sachai
+- Baseline: supplied ZIP hash delivered agent24 se identical tha;
+  baseline 670 pass (186+484) reproduce hua.
+- Done: plugin central gate (direct bypass band, token replay/args
+  binding), DNS rebinding pinning (cloud + research, redirect
+  revalidate), 3D dynamic port (runtime.json + probe), trust tier
+  settings/API, performance metrics (threads/process memory),
+  premium black/red UI (bara orb, no white buttons, no clipping,
+  responsive, core states), resource-warning fixes, docs.
+- Preserve: orb identity, voice/characters, settings/API-key
+  persistence, display sirf Aronic (version suffix nahi).
+- Limits (sach): plugin isolation process-level hai OS sandbox
+  nahi; GPU utilization naapa nahi jata; asal Windows
+  mic/camera/UIA/tray/installer Malik ke laptop par confirm hoga;
+  index.html/aronic.py monolith ka mukammal split is build mein
+  nahi hua (gradual extraction pehle se jari hai, netguard naya
+  module usi simt hai); hosted marketplace nahi, local hai.
+
+## Agent29 merged-zip launcher merge
+- Comparison: merged zip sirf Start Menu/Desktop `.lnk` (`os.startfile`) aur AppsFolder/UWP (`explorer.exe shell:AppsFolder\...`) launch karta tha. Agent28 registry/App Paths/common-folder `.exe` aur builtin commands bhi rakhta tha, lekin ranking qareebi score par exe ko proven shortcut/UWP se aage kar sakti thi, builtin shortcut bypass karta tha, `perform_action` ka default plain `Popen` cwd/devnull/process-group nahi deta tha, aur window verify fail honay par agli candidate try nahi hoti thi.
+- Merge: shortcut -> AppsFolder -> exe -> builtin/protocol/browser verified chain; exact match par choice sawal nahi; direct exe/Chrome `_spawn_detached` (cwd, DEVNULL stdio, close_fds, Windows CREATE_NEW_PROCESS_GROUP|DETACHED_PROCESS); WhatsApp protocol phir web, social/site browser, Chrome installed shortcut phir URL fallback.
+- Ack timing: open actions par spoken ack/narration verified result se pehle nahi; diagnostic `launch_attempts` mein method/target/verified/exact error.
+- Tests: 710 pass (186 main + 524 core), 8 naye mock spawn/window tests. Asal Windows apps/mic Malik ke laptop par confirm hongay; yahan real launch claim nahi.

@@ -1,4 +1,4 @@
-"""Agent workstation UI (build 2026-12-24-agent24).
+"""Agent workstation UI (build 2026-12-24-agent29).
 
 Malik ki tasveer: center cute robot agent, peeche glass workstation
 panels asal data ke saath, sides par feature tiles circuit lines se
@@ -146,8 +146,8 @@ class OriginalUiTests(unittest.TestCase):
 class CacheFixTests(unittest.TestCase):
     def test_build_marker_visible(self):
         self.assertIn("buildMarker", HTML)
-        self.assertIn("Aronic · build 2026-12-24-agent24", HTML)
-        self.assertIn('content="2026-12-24-agent24"', HTML)
+        self.assertIn("Aronic · build 2026-12-24-agent29", HTML)
+        self.assertIn('content="2026-12-24-agent29"', HTML)
 
     def test_ui_never_cached(self):
         src = read("aronic.py")
@@ -165,10 +165,10 @@ class CacheFixTests(unittest.TestCase):
 
 class BuildMarkerTests(unittest.TestCase):
     def test_build_marker_consistent(self):
-        self.assertIn('BUILD_ID = "2026-12-24-agent24"', read("aronic.py"))
-        self.assertIn("2026-12-24-agent24", read("BUILD-APP.bat"))
+        self.assertIn('BUILD_ID = "2026-12-24-agent29"', read("aronic.py"))
+        self.assertIn("2026-12-24-agent29", read("BUILD-APP.bat"))
         self.assertIn("aronic.BUILD_ID", read("desktop.py"))
-        self.assertIn('const BUILD = "2026-12-24-agent24"', HTML)
+        self.assertIn('const BUILD = "2026-12-24-agent29"', HTML)
 
     def test_keys_never_in_localstorage(self):
         self.assertIn("migrate_credentials", HTML)
@@ -259,7 +259,7 @@ class Agent2WorkstationCopyTests(unittest.TestCase):
                      'class="nav-item"', "38bdf8", "7dd3fc", "04101f"):
             self.assertNotIn(gone, HTML, gone)
         for marker in ('id="viewJump"', 'id="homeBtn"', 'id="stopBtn"',
-                       'class="foot-bar"', "build 2026-12-24-agent24"):
+                       'class="foot-bar"', "build 2026-12-24-agent29"):
             self.assertIn(marker, HTML, marker)
 
     def test_dashboard_copy_search_nav_monitors_platform(self):

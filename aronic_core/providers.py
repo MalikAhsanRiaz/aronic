@@ -232,10 +232,17 @@ class ProviderRegistry:
                 timeout=self.config["timeout"],json=payload,
                 headers={"Authorization":"Bearer "+key})
         data=_json.dumps(payload).encode() if payload is not None else None
-        req=_urlreq.Request(self.config["cloud_url"]+path,data=data,method=method,
-            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-        with _OPENER.open(req,timeout=self.config["timeout"]) as r:
-            return r.status,_read_json(r)
+        # DNS rebinding guard: host resolve+validate, connection usi
+        # public IP par pin, TLS hostname asal host se verify. Redirect
+        # follow nahi hota (Authorization kahin aur na jaye).
+        from .netguard import pinned_request
+        status, _hdrs, raw = pinned_request(
+            method, self.config["cloud_url"]+path,
+            headers={"Authorization":"Bearer "+key,
+                     "Content-Type":"application/json"},
+            body=data, timeout=self.config["timeout"],
+            max_bytes=_MAX_RESPONSE)
+        return status, _json.loads(raw.decode("utf-8") or "{}")
     def models(self):
         if self.config["mode"]=="local":
             t=self.test_connection(); return {"ok":t.get("ok",False),"models":t.get("models",[]),
