@@ -178,6 +178,12 @@ Browser mein `http://127.0.0.1:8765/` kholo. Phone se kholna ho to
 - Plugin isolation process-level hai, poora OS sandbox nahi.
 - Ye internal tests hain, koi external security certification nahi.
 
+## Signature roz-marra commands
+"2500 guna 18 kitne hue", "100 dollar kitne rupees", "5 km to miles",
+"add task FYP report", "todo list batao", "pomodoro 25 minutes",
+"next namaz kab hai", "Lahore ka mausam", "clipboard summarize karo",
+"dobara bolo", "phir se karo".
+
 ## Tests
 
 ```bash
@@ -185,7 +191,7 @@ python -m unittest test_aronic
 python -m unittest discover -s tests
 ```
 
-Abhi **625 tests** hain (186 main + 439 core) aur sab pass hain.
+Abhi **649 tests** hain (186 main + 463 core) aur sab pass hain.
 Tafseel [TEST-REPORT.md](TEST-REPORT.md) mein hai.
 
 ## Roadmap

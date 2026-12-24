@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="aronic-build" content="2026-12-24-agent20">
+<meta name="aronic-build" content="2026-12-24-agent22">
 <title>Aronic</title>
 <link rel="icon" href="aronic.ico">
 <style>
-/* Aronic — agent workstation interface (build 2026-12-24-agent20).
+/* Aronic — agent workstation interface (build 2026-12-24-agent22).
    Central robot agent, black + blood-red hacker glass, sides par features. */
 :root{
   color-scheme:dark;
@@ -532,7 +532,7 @@ body[data-core-state="listening"] .original-core canvas{
  .feature-buttons{grid-template-columns:1fr 1fr}
  .feature-buttons .feature p{display:none}}
 
-/* ---------- UPLOADED UI (build 2026-12-24-agent20) ----------
+/* ---------- UPLOADED UI (build 2026-12-24-agent22) ----------
    Malik ki bheji hui aronic-upgraded.zip wali UI: sticky topbar,
    teen column app-shell (left modes/settings, center core stage,
    right panel), black/red glass cards, pill buttons. Sirf UI liya
@@ -605,7 +605,7 @@ body{background:
 @media (max-width:620px){.uploaded-shell .feature-buttons{grid-template-columns:1fr 1fr}
   .modes{grid-template-columns:1fr 1fr}.core-wrap{padding-bottom:52px}}
 
-/* ---------- AGENT WORKSTATION (build 2026-12-24-agent20) ----------
+/* ---------- AGENT WORKSTATION (build 2026-12-24-agent22) ----------
    Malik ki tasveer copy: full-screen workstation scene, purani left
    sidebar NAHI. Peeche bara glass dashboard, side monitors, center
    robot platform par, sides par feature tiles circuit lines se jude.
@@ -1194,7 +1194,7 @@ body[data-core-state="thinking"] .pd-status-word{
     </div>
     <footer class="foot-bar">
       <span>Developed by <b>Malik Ahsan</b></span>
-      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent20</span>
+      <span class="build-line" id="buildMarker">Aronic · build 2026-12-24-agent22</span>
     </footer>
   </div>
 </div>
@@ -1213,7 +1213,7 @@ body[data-core-state="thinking"] .pd-status-word{
 "use strict";
 /* ================= Aronic original UI engine ================= */
 const $ = id => document.getElementById(id);
-const BUILD = "2026-12-24-agent20";
+const BUILD = "2026-12-24-agent22";
 function el(tag, cls, text){
   const n = document.createElement(tag);
   if(cls) n.className = cls;
@@ -2756,8 +2756,42 @@ defineView("operator", "Kaam", "🖱", "Operator", root => {
   ]));
   agent.appendChild(outBox("agentOut"));
   root.appendChild(agent);
+
+  const activity = card("Agent activity",
+    "Khuli apps, system halat aur aakhri kaamon ki history.");
+  activity.appendChild(btnRow([
+    btn("🔄 Activity refresh", "primary", refreshOperatorActivity),
+    btn("📸 Screenshot lo", "", () => pcAction("screenshot")),
+    btn("🖥 System halat", "", () => pcAction("system_status")),
+  ]));
+  activity.appendChild(outBox("activityOut"));
+  root.appendChild(activity);
   operatorStatus();
+  refreshOperatorActivity();
 });
+async function refreshOperatorActivity(){
+  const box = $("activityOut");
+  if(!box) return;
+  try{
+    const data = await api("/api/operator/status", undefined, 20000);
+    const sys = data.system || {};
+    const lines = [];
+    lines.push("Khuli apps: " + ((data.running_apps || [])
+      .map(a => a.name).join(", ") || "koi nahi / Windows par dikhegi"));
+    lines.push("CPU " + (sys.cpu_percent ?? "—") + "% · RAM " +
+      (sys.ram_percent ?? "—") + "% · Battery " +
+      (sys.battery_percent ?? "—") + "% · Disk khaali " +
+      (sys.disk_free_gb ?? "—") + " GB");
+    lines.push("Wi-Fi: " + (sys.wifi && sys.wifi.ssid
+      ? sys.wifi.ssid : "connected nahi / maloom nahi"));
+    (data.history || []).slice(-8).reverse().forEach(h =>
+      lines.push((h.ok ? "✓ " : "✗ ") + h.action + " — " +
+        (h.message || "")));
+    box.textContent = lines.join("\n");
+  }catch(e){
+    box.textContent = "Activity nahi ayi Malik: " + e.message;
+  }
+}
 function operatorArgs(){
   const action = $("opAction").value;
   const target = $("opTarget").value.trim();
@@ -3508,6 +3542,40 @@ function parsePcCommand(raw){
     return {action: "volume", level: m[1]};
   if(/mail kholo|email kholo/.test(text)) return {action: "open_mail"};
   if(/browser kholo/.test(text)) return {action: "browser_home"};
+  /* Window/app control + system (Ultimate operator) */
+  if(/khuli apps|running apps|konsi apps khuli/.test(text))
+    return {action: "running_apps"};
+  if(/system (ki )?halat|battery kitni|cpu|ram kitni|disk kitni/.test(text))
+    return {action: "system_status"};
+  if(/screenshot (lo|le lo|karo)/.test(text))
+    return {action: "screenshot"};
+  if((m = text.match(/brightness (\d+)/)))
+    return {action: "brightness", level: parseInt(m[1], 10)};
+  if(/brightness (barhao|zyada)/.test(text))
+    return {action: "brightness", direction: "up"};
+  if(/brightness (kam|ghat)/.test(text))
+    return {action: "brightness", direction: "down"};
+  if((m = text.match(/^(.+?) (minimize|maximize|restore) karo$/)))
+    return {action: "window_action", app: m[1].trim(),
+      window_action: m[2]};
+  if((m = text.match(/^(.+?) (par|pe) (switch|jao|le jao)$/)))
+    return {action: "window_action", app: m[1].trim(),
+      window_action: "switch"};
+  if((m = text.match(/^(.+?) band karo$/)) &&
+      !/^(awaz|bolna|pc|laptop|computer)$/.test(m[1].trim()))
+    return {action: "close_app", app: m[1].trim(), sensitive: true};
+  if(/(downloads|documents|desktop) (folder )?(organize|tartib)/.test(text) ||
+      /files organize karo/.test(text))
+    return {action: "organize_files",
+      folder: (text.match(/downloads|documents|desktop/) ||
+        ["Downloads"])[0], sensitive: true};
+  if((m = text.match(/(downloads|documents|desktop) (?:folder )?(?:mein|main) (.+?) dhoondo/)))
+    return {action: "file_search", query: m[2].trim()};
+  if(/chrome kholo/.test(text) && /youtube/.test(text) &&
+      /search/.test(text))
+    return {action: "workflow", command: raw};
+  if((text.match(/kholo/g) || []).length >= 2 && /aur|,/.test(text))
+    return {action: "workflow", command: raw};
   /* Power: Dec22 wali shaklein wapis. Bare "band karo" upar stop
      hai (awaz rokna), laptop/pc ke saath hi shutdown hai. Cancel
      pehle, warna "shutdown cancel karo" shutdown ban jata tha. */
@@ -3518,6 +3586,15 @@ function parsePcCommand(raw){
   if(/\brestart\b/.test(text) &&
      /(karo|kar do|kr do|laptop|pc|computer)/.test(text))
     return {action: "power", power: "restart", sensitive: true};
+  if(/\b(sleep|sula do|so jao)\b/.test(text) &&
+      /(laptop|pc|computer|karo)/.test(text))
+    return {action: "power", power: "sleep", sensitive: true};
+  if(/hibernate/.test(text))
+    return {action: "power", power: "hibernate", sensitive: true};
+  if(/(pc|laptop|computer) lock|lock karo/.test(text))
+    return {action: "power", power: "lock", sensitive: true};
+  if(/sign ?out|log ?out karo/.test(text))
+    return {action: "power", power: "signout", sensitive: true};
   if(/khabrain|news sunao/.test(text)) return {action: "news"};
   if(/subah ki report|morning briefing|din ka haal/.test(text))
     return {action: "briefing"};
@@ -3528,6 +3605,15 @@ function parsePcCommand(raw){
     return {action: "remember", text: m[1].trim()};
   if((m = text.match(/(\d+) minute ka timer/)))
     return {action: "timer", minutes: parseInt(m[1], 10)};
+  /* Signature features (Jarvis/GRONI inspired): calculator, todo,
+     focus, namaz, mausam, currency, units, clipboard, repeat */
+  if(/^(repeat|dobara bolo|phir se karo|do that again)$/.test(text) ||
+     /\b(focus|pomodoro|namaz|prayer|mausam|weather|clipboard)\b/.test(text) ||
+     /^(add task|todo|to-do|task add)/.test(text) ||
+     /\b(guna|jama|taqseem|percent of|kitne hue|kitna hua|calculate)\b/.test(text) ||
+     /\d+\s*(dollar|usd|euro|pound|riyal|dirham)\b.*\b(rupee|pkr|rupay)\b/.test(text) ||
+     /^(convert\s+)?\d+(\.\d+)?\s*(km|mile|miles|meter|feet|inch|kg|gram|pound|celsius|fahrenheit)\s+(to|mein|main)\s+\w+$/.test(text))
+    return {action: "signature", command: raw};
   return null;
 }
 let pendingConfirm = null;
@@ -3535,7 +3621,11 @@ async function executePcCommand(cmd, rawText){
   acknowledgeCommand(rawText);
   if(cmd.sensitive){
     const what = cmd.action === "power"
-      ? "PC " + cmd.power + " karun? Confirm ke baad 3 second mein hoga, rokna ho to bolo shutdown cancel karo."
+      ? "PC " + cmd.power + " karun? Confirm ke baad hoga, shutdown ho to rokna ho to bolo shutdown cancel karo."
+      : cmd.action === "close_app"
+      ? cmd.app + " band karun? Kaam save na ho to ur sakta hai."
+      : cmd.action === "organize_files"
+      ? cmd.folder + " ki files qisam ke hisab se folders mein rakh dun? Koi file delete/overwrite nahi hogi."
       : cmd.contact + " ko ye bhejun?\n“" + (cmd.message || "call") + "”";
     const ok = await confirmBox("Pakka karun Malik?", what +
       "\n\nChat mein “haan” likh kar bhi confirm kar sakte ho.");
@@ -3577,6 +3667,13 @@ async function executePcCommand(cmd, rawText){
       result = await api("/api/v4/memory",
         {action: "remember", text: cmd.text});
       result = "Yaad kar liya Malik: " + cmd.text;
+    }else if(cmd.action === "signature"){
+      result = await api("/api/signature", {command: cmd.command});
+      if(result && result.repeat_action){
+        const again = parsePcCommand(result.repeat_action);
+        if(again && again.action !== "signature")
+          return executePcCommand(again, result.repeat_action);
+      }
     }else if(cmd.action === "timer"){
       setTimeout(() => {
         toast("Timer khatam Malik!");
@@ -3590,7 +3687,10 @@ async function executePcCommand(cmd, rawText){
           contact: cmd.contact || "", message: cmd.message || "",
           app: cmd.app || cmd.site || "", site: cmd.site || "",
           profile: localStorage.getItem("aronic-chrome-profile") || "",
-          level: cmd.level || ""},
+          level: cmd.level || "", direction: cmd.direction || "",
+          window_action: cmd.window_action || "",
+          folder: cmd.folder || "", name: cmd.name || "",
+          command: cmd.command || "", confirm: true},
       }, 120000);
     }
     const line = typeof result === "string" ? result

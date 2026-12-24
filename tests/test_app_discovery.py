@@ -1,4 +1,4 @@
-"""Har installed app chalana (build 2026-12-24-agent20).
+"""Har installed app chalana (build 2026-12-24-agent22).
 
 Discovery (Start Menu .lnk + UWP AppsFolder + registry + common
 folders), fuzzy/Roman Urdu naam match, ambiguous par sawal, na mile

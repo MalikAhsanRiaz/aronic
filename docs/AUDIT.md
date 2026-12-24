@@ -303,3 +303,16 @@ into `textutil` or `searchtext.py`; then app-name normalisation
 (`_norm_app_name`, `find_installed_app*` scoring). Leave
 `_host_allowed`/`_origin_allowed`/`check_pin` until the security
 surface is reviewed as a whole — they are pure but security-critical.
+
+## Agent21 Ultimate operator gap report
+- Supplied zip hash current agent20 ZIP se identical tha; source replace nahi kiya.
+- Pehle se tha: app discovery/launch, social fallback, shutdown/restart, volume, file search, mind/planner, voice wake/barge-in, memory controls.
+- Gap jo band hue: window close/minimize/maximize/restore/switch/running detect, hibernate/sign-out, brightness, disk/Wi-Fi/Bluetooth status, screenshot action, organize dry-run, tool registry verification/recovery/history, compound workflow executor, UI activity/history.
+- Unverified: asal Windows windows/apps/power/brightness/Wi-Fi/Bluetooth Malik ke laptop par; plugin permissions advisory (OS sandbox nahi); trust tier settings se set nahi hota.
+
+## Agent22 signature feature matrix (Jarvis + GRONI archives)
+- Inventory: Jarvis 55 files (27 modules: agents/app/audio/brain/briefing/browser/compat/config/dialog/docs/extras/extras2/face/features/memory/modes/net/newsdesk/panel/pcinfo/services/skills/sysinfo/tray/tts/ui/urdu/winctl + tests/installer; koi LICENSE nahi, is liye sirf ideas, code copy nahi). GRONI 38 files (agents base/file/personality/planner/system/web, core executor/llm/memory, cli, config, langdetect/safety, voice stub, tests; pyproject MIT likha hai magar LICENSE file maujood nahi, is liye clean-room implementation).
+- Pehle se Aronic mein tha: wake/barge-in, app discovery/control, operator/system, mind/planner/memory, briefing/news, research/docs/reports, WhatsApp/YouTube visual, Urdu/Roman, characters/mood, 3D mode, plugins/security.
+- Naya add (aronic_core/signature.py, brain + /api/signature + UI wired): filler/punctuation command cleanup, language detect, spoken Roman-Urdu calculator, unit + currency conversion, persistent to-do, focus/pomodoro, prayer times (Aladhan), weather (Open-Meteo), clipboard read/summarize, repeat/do-again context.
+- Skip kyun: Groq-only brain (Aronic local qwen default + optional cloud pehle se), FAISS/LangGraph heavy deps, Tkinter HUD/tray duplicate UI, arbitrary python execution (security), fake demo/agents jo reports se pehle se cover hain, Jarvis face duplicate orb/characters.
+- Network features fixed public endpoints par hain, fail par sach; asal laptop/internet par confirm Malik ka.

@@ -39,7 +39,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-findstr /c:"2026-12-24-agent20" index.html >nul
+findstr /c:"2026-12-24-agent22" index.html >nul
 if errorlevel 1 (
     echo index.html purana hai, build marker nahi mila. Nayi zip dobara extract karo.
     pause

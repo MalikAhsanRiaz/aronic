@@ -53,7 +53,7 @@ from aronic_core.textutil import (  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 8765
-BUILD_ID = "2026-12-24-agent20"  # UI build marker; cache purani screen na dikhaye
+BUILD_ID = "2026-12-24-agent22"  # UI build marker; cache purani screen na dikhaye
 OLLAMA_URL = "http://127.0.0.1:11434"
 
 # Neural voices ARONIC offers. Anything else is refused, so the
@@ -610,6 +610,9 @@ ALLOWED_ACTIONS = {
     "whatsapp_message", "whatsapp_call", "google_search",
     "open_app", "volume", "open_mail", "browser_home",
     "site_search", "open_site",
+    "close_app", "window_action", "running_apps", "system_status",
+    "brightness", "screenshot", "organize_files", "create_folder",
+    "workflow",
 }
 ALLOWED_APPS = {"notepad", "calculator", "explorer", "chrome", "spotify"}
 
@@ -3626,10 +3629,40 @@ def _open_url_fast(url, profile=None, profiles=None, runner=None,
 _action_lock = threading.Lock()
 
 
+_operator_history = []
+
+
+def _operator_registry(opener=None, runner=None, gui=None,
+                       launcher=None, apps=None, sleeper=None,
+                       profiles=None, window_backend=None):
+    """Workflow tools: asal perform_action hi chalata hai, taake
+    har step wahi whitelist/confirm/profile rules follow kare."""
+    from aronic_core.operator import ToolRegistry
+    registry = ToolRegistry(
+        audit=lambda event, **kw: _visual_log(
+            "Operator %s %s" % (event, kw.get("tool", ""))))
+
+    def _tool(action):
+        def handler(**params):
+            return _perform_action_inner(
+                action, params, opener, runner, None, None, None,
+                gui, launcher, apps, sleeper, profiles,
+                window_backend)
+        return handler
+
+    for name in ("open_app", "open_site", "site_search",
+                 "youtube_search", "youtube_home", "google_search",
+                 "whatsapp_open", "volume", "brightness",
+                 "close_app", "window_action", "screenshot"):
+        registry.register(name, _tool(name),
+                          confirm=(name == "close_app"))
+    return registry
+
+
 def perform_action(action, params=None, opener=None, runner=None,
                    youtube_fetcher=None, automator=None, speaker=None,
                    gui=None, launcher=None, apps=None, sleeper=None,
-                   profiles=None):
+                   profiles=None, window_backend=None):
     """Ek waqt mein ek hi PC action.
 
     Live transcript dobara aye ya Malik susti par hukm dohra de to
@@ -3641,10 +3674,15 @@ def perform_action(action, params=None, opener=None, runner=None,
         raise ValueError("Malik, pehla kaam abhi chal raha hai — "
                          "wo mukammal honay do, phir dobara bolo.")
     try:
-        return _perform_action_inner(
+        result = _perform_action_inner(
             action, params, opener, runner, youtube_fetcher,
             automator, speaker, gui, launcher, apps, sleeper,
-            profiles)
+            profiles, window_backend)
+        _operator_history.append({
+            "action": action, "ok": bool(result.get("ok", True)),
+            "message": result.get("message", "")})
+        del _operator_history[:-100]
+        return result
     finally:
         _action_lock.release()
 
@@ -3652,7 +3690,7 @@ def perform_action(action, params=None, opener=None, runner=None,
 def _perform_action_inner(action, params=None, opener=None, runner=None,
                    youtube_fetcher=None, automator=None, speaker=None,
                    gui=None, launcher=None, apps=None, sleeper=None,
-                   profiles=None):
+                   profiles=None, window_backend=None):
     """Whitelist PC action chalao. Dict wapis: ok/message/url.
 
     Har kaam screen par saamne hota hai: desktop app khulti hai, naam
@@ -4077,6 +4115,50 @@ def _perform_action_inner(action, params=None, opener=None, runner=None,
         return {"ok": True, "visual": True, "app": app["name"],
                 "steps": steps, "message": steps[-1]}
 
+    if action in ("close_app", "window_action", "running_apps",
+                  "system_status", "brightness", "screenshot",
+                  "organize_files", "create_folder", "workflow"):
+        from aronic_core.operator import (
+            AppController, SystemController, ToolRegistry,
+            WorkflowExecutor)
+        confirmed = bool(params.get("confirm"))
+        if action == "running_apps":
+            apps_now = AppController(window_backend).running_apps()
+            return {"ok": True, "apps": apps_now,
+                    "message": "Khuli apps: " + (", ".join(
+                        a["name"] for a in apps_now) or "koi nahi")}
+        if action in ("close_app", "window_action"):
+            win_action = "close" if action == "close_app" else \
+                _clean(params.get("window_action"), 20).lower()
+            return AppController(window_backend).window_action(
+                _clean(params.get("app"), 80), win_action,
+                confirmed=confirmed)
+        system = SystemController()
+        if action == "system_status":
+            return system.status()
+        if action == "brightness":
+            level = params.get("level")
+            return system.brightness(
+                level=int(level) if str(level).isdigit() else None,
+                direction=_clean(params.get("direction"), 10) or None)
+        if action == "screenshot":
+            return system.screenshot()
+        if action == "organize_files":
+            return system.organize_files(
+                _clean(params.get("folder"), 80) or "Downloads",
+                dry_run=not confirmed, confirmed=confirmed)
+        if action == "create_folder":
+            return system.create_folder(
+                _clean(params.get("name"), 80),
+                _clean(params.get("folder"), 80) or "Documents")
+        if action == "workflow":
+            registry = _operator_registry(opener, runner, gui,
+                                          launcher, apps, sleeper,
+                                          profiles, window_backend)
+            return WorkflowExecutor(registry).run(
+                _clean(params.get("command"), 500),
+                confirmed=confirmed)
+
     if action == "volume":
         direction = _clean(params.get("direction"), 10).lower()
         if direction not in ("up", "down", "mute"):
@@ -4278,6 +4360,15 @@ def system_info():
             info["charging"] = bool(battery.power_plugged)
     except Exception:
         info["note"] = "Asal battery/CPU numbers ke liye: pip install psutil"
+    try:
+        from aronic_core.operator import SystemController
+        extra = SystemController().status()
+        for key in ("disk_free_gb", "disk_total_gb", "disk_percent",
+                    "wifi", "bluetooth"):
+            if key in extra:
+                info[key] = extra[key]
+    except Exception:
+        pass
     return info
 
 
@@ -4309,7 +4400,8 @@ def fetch_news(feed="urdu", fetcher=None, limit=5):
     return titles
 
 
-POWER_ACTIONS = {"lock", "sleep", "restart", "shutdown",
+POWER_ACTIONS = {"lock", "sleep", "hibernate", "signout",
+                 "restart", "shutdown",
                  "cancel_shutdown"}
 
 
@@ -4327,6 +4419,8 @@ def perform_power(action, confirm=False, runner=None):
             "lock": ["rundll32.exe", "user32.dll,LockWorkStation"],
             "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState",
                       "0,1,0"],
+            "hibernate": ["shutdown", "/h"],
+            "signout": ["shutdown", "/l"],
             "restart": ["shutdown", "/r", "/f", "/t", "3"],
             "shutdown": ["shutdown", "/s", "/f", "/t", "3"],
             "cancel_shutdown": ["shutdown", "/a"],
@@ -4335,6 +4429,8 @@ def perform_power(action, confirm=False, runner=None):
         cmd = {
             "lock": ["loginctl", "lock-session"],
             "sleep": ["systemctl", "suspend"],
+            "hibernate": ["systemctl", "hibernate"],
+            "signout": ["loginctl", "terminate-session", "self"],
             "restart": ["systemctl", "reboot"],
             "shutdown": ["systemctl", "poweroff"],
             "cancel_shutdown": ["shutdown", "-c"],
@@ -4375,6 +4471,8 @@ def perform_power(action, confirm=False, runner=None):
             % result.returncode)
     label = {"lock": "PC lock kar diya hai.",
              "sleep": "PC sleep par ja raha hai.",
+             "hibernate": "PC hibernate ho raha hai.",
+             "signout": "Sign out ho raha hai Malik.",
              "restart": "Laptop 3 second mein restart ho raha hai. "
                         "Rokna ho to bolo: shutdown cancel karo.",
              "shutdown": "Laptop 3 second mein band ho raha hai. "
@@ -5296,6 +5394,23 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                 return
             self._send_json(200, system_info())
             return
+        if path == "/api/operator/status":
+            if not self._require_pin():
+                return
+            try:
+                from aronic_core.operator import (
+                    AppController, SystemController)
+                try:
+                    running = AppController().running_apps()
+                except Exception:
+                    running = []
+                self._send_json(200, {
+                    "ok": True, "running_apps": running,
+                    "system": SystemController().status(),
+                    "history": _operator_history[-20:]})
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
+            return
         if path == "/api/news":
             if not self._require_pin():
                 return
@@ -5545,6 +5660,23 @@ class AronicHandler(http.server.SimpleHTTPRequestHandler):
                                                "huin: %s" % exc})
                 return
             self._send_json(200, {"ok": True, "saved": len(saved)})
+        elif path == "/api/signature":
+            if not self._require_pin():
+                return
+            body = self._read_body(65536)
+            if body is None:
+                self._send_json(400, {"error": "bad request body"})
+                return
+            try:
+                data = json.loads(body.decode("utf-8"))
+                from aronic_core.signature import SignatureAssistant
+                sig = _v4_state.setdefault("signature", SignatureAssistant(
+                    os.path.join(_v4_dir(), "signature.json")))
+                result = sig.handle(str(data.get("command") or ""))
+                self._send_json(200, result or {
+                    "ok": False, "message": "ye signature command nahi hai"})
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
         elif path in ("/api/files/open", "/api/power"):
             if not self._require_pin():
                 return

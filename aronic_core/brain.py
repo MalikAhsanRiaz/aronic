@@ -596,6 +596,26 @@ class AronicBrain:
                     "results": [result.to_dict()], "stopped": True,
                     "warnings": list(self.warnings)}
 
+        # Signature features (Jarvis/GRONI se inspired, clean-room):
+        # calculator/todo/focus/namaz/mausam/currency/clipboard/repeat
+        try:
+            from .signature import SignatureAssistant
+            sig = getattr(self, "_signature", None)
+            if sig is None:
+                sig = self._signature = SignatureAssistant()
+            sig_result = sig.handle(command)
+        except Exception:
+            sig_result = None
+        if sig_result is not None:
+            status = Status.OK if sig_result.get("ok") else Status.ERROR
+            return {"command": command, "status": status.value,
+                    "plan": Plan(command=command).to_dict(),
+                    "results": [ActionResult(
+                        status, sig_result["message"],
+                        {k: v for k, v in sig_result.items()
+                         if k not in ("message", "reply")}).to_dict()],
+                    "stopped": False, "warnings": list(self.warnings),
+                    "signature": sig_result}
         understanding = None
         if self.mind is not None:
             try:

@@ -1,4 +1,4 @@
-"""Optional Ursina 3D mode (build 2026-12-24-agent20)."""
+"""Optional Ursina 3D mode (build 2026-12-24-agent22)."""
 import ast
 import importlib.util
 import pathlib

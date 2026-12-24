@@ -21,7 +21,7 @@ class CharacterTests(unittest.TestCase):
         self.assertIn("aronic-custom-personality", HTML)
         self.assertIn("customName", HTML)
         self.assertIn("Character save karo", HTML)
-        self.assertIn("2026-12-24-agent20", HTML)
+        self.assertIn("2026-12-24-agent22", HTML)
 
 if __name__ == "__main__":
     unittest.main()

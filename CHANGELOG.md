@@ -1,4 +1,15 @@
-## Final ZIP (build 2026-12-24-agent20)
+## Final ZIP (build 2026-12-24-agent22)
+
+## 2026-12-24-agent22 — signature features
+- Malik ke Jarvis/GRONI archives complete parhe; clean-room signature module: command cleanup, language detect, Roman-Urdu calculator, units/currency, persistent to-do, focus/pomodoro, namaz auqaat, mausam, clipboard summary, repeat/do-again. Brain + /api/signature + UI wired.
+- 649 tests pass (186 main + 463 core).
+
+## 2026-12-24-agent22 — Ultimate operator
+- Naya aronic_core/operator.py: AppController (khuli apps, close/minimize/maximize/restore/switch, verify + recovery), SystemController (sleep/hibernate/lock/sign-out/shutdown/restart confirm ke saath, volume/brightness, CPU/RAM/disk/battery/Wi-Fi/Bluetooth status, screenshot, file search, organize dry-run/confirm, folder banana), ToolRegistry (confirm gate, verification, recovery retry, history/audit), WorkflowExecutor (multi-step plan, progress, fail par sach).
+- UI: "chrome band karo", "whatsapp minimize karo", "khuli apps", "system halat", "screenshot lo", "brightness 70", "downloads organize karo", "chrome kholo, youtube open karo aur ... search karo" workflow; Operator view mein Agent activity card (khuli apps/system/history).
+- Display sirf Aronic, version suffix nahi; orb UI/voice/characters preserve.
+- 641 tests pass (186 main + 455 core), Windows mock se verify; asal laptop test Malik ka.
+
 
 ## 2026-12-24-agent20 — har installed app + strong mind
 - App discovery: Start Menu/Desktop shortcuts, UWP AppsFolder, registry (Uninstall/App Paths), common install folders; cache refresh.

@@ -1,4 +1,4 @@
-"""Aronic mind strong (build 2026-12-24-agent20): mixed language
+"""Aronic mind strong (build 2026-12-24-agent22): mixed language
 samajh, context, planning, tool selection, clarification, self-check,
 correction se seekhna, deterministic pehle LLM fallback."""
 import os
