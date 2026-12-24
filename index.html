@@ -2061,7 +2061,7 @@ async function whisperOnce(control){
     stream.getTracks().forEach(t => t.stop());
   };
   recorder.start();
-  /* Merged Jarvis build wala VAD: bolna khatam ho to khamoshi par
+  /* Aronic VAD: bolna khatam ho to khamoshi par
      khud ruk jao, fixed 5.2s intezar nahi. */
   try{
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2101,7 +2101,7 @@ async function whisperOnce(control){
   if(!res.ok) throw new Error(data.error || "Whisper fail");
   return (data.text || "").trim();
 }
-/* Merged build ka asal mechanism: dono kaan saath, jo candidate
+/* Aronic ka asal mechanism: dono kaan saath, jo candidate
    saaf hukm bane wohi jeete. Sirf pehla garbled browser text
    qabool karna hi app na khulne ki wajah tha. */
 function transcriptScore(text, confidence){
@@ -3891,7 +3891,7 @@ function parsePcCommand(raw){
     return {action: "remember", text: m[1].trim()};
   if((m = text.match(/(\d+) minute ka timer/)))
     return {action: "timer", minutes: parseInt(m[1], 10)};
-  /* Jarvis app/system access: media, hotkey, UIA, pc info */
+  /* Aronic app/system access: media, hotkey, UIA, pc info */
   if(/konsi window|active window|saamne kya|saamne konsi app/.test(text))
     return {action: "active_window"};
   if(/screen par kya|elements dikhao|window mein kya hai/.test(text))
@@ -3934,7 +3934,7 @@ function parsePcCommand(raw){
   }
   if((m = text.match(/^(.+?) installed hai( kya)?\??$/)))
     return {action: "installed_check", app: m[1].trim()};
-  /* Signature features (Jarvis/GRONI inspired): calculator, todo,
+  /* Signature features: calculator, todo,
      focus, namaz, mausam, currency, units, clipboard, repeat */
   if(/^(repeat|dobara bolo|phir se karo|do that again)$/.test(text) ||
      /\b(focus|pomodoro|namaz|prayer|mausam|weather|clipboard)\b/.test(text) ||
